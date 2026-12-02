@@ -134,12 +134,12 @@ for(const [id,name]of [['usefulness-stars','usefulness'],['feedback-quality-star
 function paintStars(){for(const id of ['usefulness-stars','feedback-quality-stars']){const inputs=[...$(id).querySelectorAll('input')],selected=Number(inputs.find(i=>i.checked)?.value||0);for(const input of inputs)input.nextElementSibling.classList.toggle('selected',Number(input.value)<=selected);}}
 async function loadRating(id){
   $('rating-form').reset();paintStars();$('rating-status').textContent='Загружаем оценки…';$('save-rating').disabled=true;
-  try{const {rating}=await api('smart/ratings/'+id);if(state.session?.id!==id)return;if(rating){for(const name of ['usefulness','feedbackQuality'])$('rating-form').elements[name].value=String(rating[name]);paintStars();$('rating-status').textContent='Оценки сохранены. Можно изменить их и сохранить снова.';}else $('rating-status').textContent='Оценки добровольные. Можно перейти к другой цели.';}
+  try{const {rating}=await api('smart/ratings/'+id);if(state.session?.id!==id)return;if(rating){for(const name of ['usefulness','feedbackQuality'])$('rating-form').elements[name].value=String(rating[name]);$('rating-improvement').value=rating.improvement||'';paintStars();$('rating-status').textContent='Анкета сохранена. Можно изменить ответы и сохранить снова.';}else $('rating-status').textContent='Анкета добровольная. Можно перейти к другой цели.';}
   catch(error){if(state.session?.id===id)$('rating-status').textContent=error.message;}
   finally{if(state.session?.id===id)$('save-rating').disabled=false;}
 }
 $('rating-form').onsubmit=async event=>{event.preventDefault();const id=state.session?.id;if(!id)return;$('save-rating').disabled=true;$('rating-status').textContent='Сохраняем…';
-  try{await api('smart/ratings/'+id,{usefulness:Number($('rating-form').elements.usefulness.value),feedbackQuality:Number($('rating-form').elements.feedbackQuality.value)});if(state.session?.id===id)$('rating-status').textContent='Спасибо! Обе оценки сохранены.';}
+  try{await api('smart/ratings/'+id,{usefulness:Number($('rating-form').elements.usefulness.value),feedbackQuality:Number($('rating-form').elements.feedbackQuality.value),improvement:$('rating-improvement').value});if(state.session?.id===id)$('rating-status').textContent='Спасибо! Оценки и ответ сохранены.';}
   catch(error){if(state.session?.id===id)$('rating-status').textContent=error.message;}finally{$('save-rating').disabled=false;}
 };
 const metric=value=>value===null||value===undefined?'-':new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(value);
@@ -153,6 +153,7 @@ async function loadStatistics(){
     $('statistics-status').textContent=data.storage.durableAcrossDeploys?'Статистика сохраняется в базе данных.':'Внимание: постоянное серверное хранение не подтверждено. Скачай Excel перед перезапуском или обновлением сервера. Выгрузка сохраняет данные на момент скачивания.';
     const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings],['Польза / 5',data.totals.usefulness],['Качество ОС / 5',data.totals.feedbackQuality]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
     $('statistics-rows').replaceChildren();for(const item of data.employees){const row=el('tr');for(const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt)])row.append(el('td','',String(value)));$('statistics-rows').append(row);}$('statistics-empty').hidden=Boolean(data.employees.length);
+    const suggestions=data.items.filter(item=>item.improvement?.trim());$('statistics-suggestions').replaceChildren();for(const item of suggestions){const card=el('article','employee-suggestion');card.append(el('h3','',item.name),el('p','small-note',new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(item.ratedAt)),el('p','employee-suggestion-text',item.improvement));$('statistics-suggestions').append(card);}$('statistics-no-suggestions').hidden=suggestions.length>0;
   }catch(error){$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}
 }
 $('nav-statistics').onclick=openStatistics;

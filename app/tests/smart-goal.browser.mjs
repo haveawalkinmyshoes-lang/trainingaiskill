@@ -40,8 +40,9 @@ try{
   await page.locator('#continue-improving').click();await send('До конца месяца сократить среднее время ответа до двух рабочих часов',3);await page.locator('#continue-improving').click();await send('Проверять новые обращения каждый час',4);
   assert(await page.locator('#chat-complete').isHidden());assert.equal(app.stats.report().totals.completed,0);await page.locator('#finish-conversation').click();
   await page.locator('#chat-complete').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(calls,4);
-  await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-4"]').click();await page.locator('#save-rating').click();await page.getByText('Спасибо! Обе оценки сохранены.',{exact:true}).waitFor();
-  await page.reload();await page.locator('label[for="usefulness-5"].selected').waitFor();assert.equal(await page.locator('#feedbackQuality-4').isChecked(),true);
+  const improvement='Больше примеров.\nСохранять <уточнения> & рекомендации.';
+  await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-4"]').click();await page.locator('#rating-improvement').fill(improvement);await page.locator('#save-rating').click();await page.getByText('Спасибо! Оценки и ответ сохранены.',{exact:true}).waitFor();
+  await page.reload();await page.locator('label[for="usefulness-5"].selected').waitFor();assert.equal(await page.locator('#feedbackQuality-4').isChecked(),true);assert.equal(await page.locator('#rating-improvement').inputValue(),improvement);
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-desktop.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-mobile.png',fullPage:true,animations:'disabled'});
@@ -49,12 +50,13 @@ try{
   await page.locator('#nav-statistics').click();await page.locator('#statistics-code').fill('wrong');await page.locator('#statistics-login button').click();await page.waitForFunction(()=>document.querySelector('#statistics-status').textContent.includes('не подошел'));
   await page.locator('#statistics-code').fill(analyticsCode(secret));await page.locator('#statistics-login button').click();await page.locator('#statistics-content').waitFor({state:'visible'});
   assert.match(await page.locator('#statistics-rows').textContent(),/Петров Иван/);assert.equal(app.stats.report().totals.ratings,1);assert.equal(app.stats.report().totals.completed,1);
+  assert.equal(await page.locator('.employee-suggestion-text').textContent(),improvement);assert.equal(await page.locator('.employee-suggestion-text').locator('уточнения').count(),0);
   const download=page.waitForEvent('download');await page.locator('#statistics-excel').click();await (await download).saveAs('outputs/smart-goal-2026-12-02/statistics.xlsx');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-mobile.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-desktop.png',fullPage:true,animations:'disabled'});
   await page.locator('#new-training').click();await page.locator('#enter-smart').click();await page.locator('#start-session').click();await send('Моя корректная рабочая цель',1);
   assert.equal(await page.locator('#chat-guide .smart-met').count(),5);assert(await page.locator('#message-form').isHidden());await page.locator('#finish-conversation').click();await page.locator('#chat-complete').waitFor({state:'visible'});assert.match(await page.locator('#completion-text').textContent(),/корректно/);assert.equal(calls,5);
   await page.locator('#sign-out').click();await page.locator('#login-view').waitFor({state:'visible'});assert.equal(app.smartTrainer.sessions.size,0);
-  assert.deepEqual(errors,[]);const result={desktop:true,mobile:true,topicSelection:true,independentCriteriaColors:true,choicesAfterTwo:true,moreThanThreeAnswers:true,explicitFinish:true,earlyCompletion:true,reload:true,loginWithoutJobProfile:true,logout:true,oldBlocksAbsent:true,starsSaved:true,adminGate:true,excelDownload:true,canonicalName:true,errors,paidApiCalls:0};
+  assert.deepEqual(errors,[]);const result={desktop:true,mobile:true,topicSelection:true,independentCriteriaColors:true,choicesAfterTwo:true,moreThanThreeAnswers:true,explicitFinish:true,earlyCompletion:true,reload:true,loginWithoutJobProfile:true,logout:true,oldBlocksAbsent:true,starsSaved:true,freeAnswerSaved:true,freeAnswerInAdmin:true,adminGate:true,excelDownload:true,canonicalName:true,errors,paidApiCalls:0};
   await writeFile('outputs/smart-goal-2026-12-02/browser-verification.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
 }finally{await browser.close();app.server.closeAllConnections();await new Promise(r=>app.server.close(r));}

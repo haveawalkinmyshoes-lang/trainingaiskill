@@ -17,8 +17,10 @@ export class SmartStats{
       session_id TEXT PRIMARY KEY REFERENCES trainings(id),
       usefulness INTEGER NOT NULL CHECK(usefulness BETWEEN 1 AND 5),
       feedback_quality INTEGER NOT NULL CHECK(feedback_quality BETWEEN 1 AND 5),
+      improvement TEXT NOT NULL DEFAULT '',
       saved_at INTEGER NOT NULL
     );`);
+    if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
   identity(employee,owner){const fullName=(employee?.fullName||'Локальный участник').normalize('NFKC').trim().replace(/\s+/g,' ');return {id:employee?.fullName?fullName.toLowerCase().replaceAll('ё','е'):'local:'+owner,name:fullName.split(' ').slice(0,2).join(' ')};}
@@ -30,20 +32,22 @@ export class SmartStats{
       .run(s.id,person.id,person.name,s.createdAt,s.answers,status,s.accepted?1:0,s.complete?Date.now():null);
   }
   own(id,employee,owner){const record=this.db.prepare('SELECT * FROM trainings WHERE id=? AND employee_id=?').get(id,this.identity(employee,owner).id);if(!record)throw fail('Тренировка не найдена',404);return record;}
-  rating(id,employee,owner){this.own(id,employee,owner);return this.db.prepare('SELECT usefulness,feedback_quality AS feedbackQuality,saved_at AS savedAt FROM ratings WHERE session_id=?').get(id)||null;}
+  rating(id,employee,owner){this.own(id,employee,owner);return this.db.prepare('SELECT usefulness,feedback_quality AS feedbackQuality,improvement,saved_at AS savedAt FROM ratings WHERE session_id=?').get(id)||null;}
   rate(id,employee,owner,input){
     const record=this.own(id,employee,owner);
     if(record.status!=='completed')throw fail('Оцени тренажёр после завершения тренировки',409);
     if(['usefulness','feedbackQuality'].some(k=>!Number.isInteger(input[k])||input[k]<1||input[k]>5))throw fail('Выбери оценку от 1 до 5 для каждого вопроса');
-    this.db.prepare(`INSERT INTO ratings(session_id,usefulness,feedback_quality,saved_at) VALUES(?,?,?,?)
-      ON CONFLICT(session_id) DO UPDATE SET usefulness=excluded.usefulness,feedback_quality=excluded.feedback_quality,saved_at=excluded.saved_at`).run(id,input.usefulness,input.feedbackQuality,Date.now());
+    const improvement=input.improvement===undefined?'':input.improvement;
+    if(typeof improvement!=='string'||improvement.length>3000)throw fail('Свободный ответ должен быть текстом до 3000 символов');
+    this.db.prepare(`INSERT INTO ratings(session_id,usefulness,feedback_quality,improvement,saved_at) VALUES(?,?,?,?,?)
+      ON CONFLICT(session_id) DO UPDATE SET usefulness=excluded.usefulness,feedback_quality=excluded.feedback_quality,improvement=excluded.improvement,saved_at=excluded.saved_at`).run(id,input.usefulness,input.feedbackQuality,improvement.trim(),Date.now());
     return {ok:true,rating:this.rating(id,employee,owner)};
   }
   report(period='all'){
     if(!['7','30','90','all'].includes(period))throw fail('Неизвестный период');
     const after=period==='all'?0:Date.now()-Number(period)*86400000;
     const items=this.db.prepare(`SELECT t.id,t.name,t.employee_id AS employeeId,t.started_at AS startedAt,t.answers,t.status,t.accepted,t.finished_at AS finishedAt,
-      r.usefulness,r.feedback_quality AS feedbackQuality,r.saved_at AS ratedAt FROM trainings t LEFT JOIN ratings r ON r.session_id=t.id WHERE t.started_at>=? ORDER BY t.started_at DESC,t.id`).all(after);
+      r.usefulness,r.feedback_quality AS feedbackQuality,r.improvement,r.saved_at AS ratedAt FROM trainings t LEFT JOIN ratings r ON r.session_id=t.id WHERE t.started_at>=? ORDER BY t.started_at DESC,t.id`).all(after);
     const groups=new Map();
     for(const item of items){let group=groups.get(item.employeeId);if(!group){group={name:item.name,opened:0,started:0,completed:0,accepted:0,unfinished:0,ratings:0,usefulness:[],feedbackQuality:[],lastAt:0};groups.set(item.employeeId,group);}
       group.opened++;if(item.answers>0)group.started++;if(item.status==='completed')group.completed++;else if(item.answers>0)group.unfinished++;if(item.accepted&&item.status==='completed')group.accepted++;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import {DatabaseSync} from 'node:sqlite';
 import {once} from 'node:events';
 import {SmartStats} from '../lib/smart-stats.mjs';
 import {EmployeeAccess} from '../lib/access.mjs';
@@ -16,9 +17,19 @@ test('SQLite saves separate ratings and deduplicated completions across closing 
   const folder=await mkdtemp(path.join(os.tmpdir(),'smart-stats-'));t.after(()=>rm(folder,{recursive:true,force:true}));const filename=path.join(folder,'stats.sqlite');
   let store=new SmartStats(filename);store.capture(sample('a'));store.capture(sample('a',{answers:1,complete:true,finishedByUser:true,accepted:true}));store.capture(sample('a',{answers:1,complete:true,finishedByUser:true,accepted:true}));
   store.capture(sample('b',{answers:3,complete:true,finishedByUser:true}));store.capture(sample('c',{answers:1,complete:true}));
-  store.rate('a',person,'another-browser',{usefulness:5,feedbackQuality:2});store.rate('a',person,'another-browser',{usefulness:4,feedbackQuality:3});store.close();
-  store=new SmartStats(filename);try{const report=store.report();assert.equal(report.totals.completed,2);assert.equal(report.totals.started,3);assert.equal(report.totals.accepted,1);assert.equal(report.totals.ratings,1);assert.equal(report.totals.usefulness,4);assert.equal(report.totals.feedbackQuality,3);assert.equal(report.employees[0].name,'Петров Иван');assert.equal(report.employees[0].unfinished,1);assert.equal(store.rating('a',person,'new').usefulness,4);assert.equal(store.storage().persistent,true);}
+  store.rate('a',person,'another-browser',{usefulness:5,feedbackQuality:2,improvement:'Первое предложение'});store.rate('a',person,'another-browser',{usefulness:4,feedbackQuality:3,improvement:'  Больше примеров.\nКороче ответы.  '});store.close();
+  store=new SmartStats(filename);try{const report=store.report();assert.equal(report.totals.completed,2);assert.equal(report.totals.started,3);assert.equal(report.totals.accepted,1);assert.equal(report.totals.ratings,1);assert.equal(report.totals.usefulness,4);assert.equal(report.totals.feedbackQuality,3);assert.equal(report.employees[0].name,'Петров Иван');assert.equal(report.employees[0].unfinished,1);assert.equal(store.rating('a',person,'new').usefulness,4);assert.equal(store.rating('a',person,'new').improvement,'Больше примеров.\nКороче ответы.');assert.equal(report.items.find(i=>i.id==='a').improvement,'Больше примеров.\nКороче ответы.');assert.equal(store.storage().persistent,true);}
   finally{store.close();}
+});
+test('Existing rating database migrates without losing old stars; optional text is validated and editable',async t=>{
+  const folder=await mkdtemp(path.join(os.tmpdir(),'smart-migration-'));t.after(()=>rm(folder,{recursive:true,force:true}));const filename=path.join(folder,'old.sqlite');
+  const old=new DatabaseSync(filename);old.exec('CREATE TABLE ratings(session_id TEXT PRIMARY KEY,usefulness INTEGER NOT NULL,feedback_quality INTEGER NOT NULL,saved_at INTEGER NOT NULL)');old.prepare('INSERT INTO ratings VALUES(?,?,?,?)').run('legacy',4,3,Date.now());old.close();
+  const store=new SmartStats(filename);try{store.capture(sample('legacy',{answers:2,complete:true,finishedByUser:true}));const rating=store.rating('legacy',person,'o');assert.equal(rating.usefulness,4);assert.equal(rating.feedbackQuality,3);assert.equal(rating.improvement,'');
+    for(const improvement of [null,5,{},'a'.repeat(3001)])assert.throws(()=>store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,improvement}),{status:400});
+    store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,improvement:'Новый ответ'});assert.equal(store.report().totals.ratings,1);assert.equal(store.rating('legacy',person,'o').improvement,'Новый ответ');
+    store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,improvement:''});assert.equal(store.rating('legacy',person,'o').improvement,'');
+  }finally{store.close();}
+  const reopened=new SmartStats(filename);assert.equal(reopened.rating('legacy',person,'o').usefulness,5);reopened.close();
 });
 test('Input order maps to canonical surname-first reports without merging ambiguous identities',()=>{
   const access=new EmployeeAccess([person]),store=new SmartStats(':memory:');
