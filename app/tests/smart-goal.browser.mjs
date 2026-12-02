@@ -20,14 +20,17 @@ try{
   const page=await browser.newPage({viewport:{width:1440,height:1050}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:'+app.server.address().port);await page.locator('#login-view').waitFor({state:'visible'});
   const loginPortraits=await page.locator('#login-avatars img').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('src')));assert.equal(loginPortraits.length,3);assert.equal(new Set(loginPortraits).size,3);
+  assert.equal(await page.locator('.login-brand .brand-symbol').count(),0);assert.equal(await page.locator('.login-brand-name').textContent(),'Твой Нейротренер');assert.equal(await page.locator('.login-brand-caption').textContent(),'Практика рабочих навыков');
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/login-desktop.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/login-mobile.png',fullPage:true,animations:'disabled'});await page.setViewportSize({width:1440,height:1050});
   assert.match(await page.locator('#login-view').textContent(),/Достаточно фамилии и имени. Порядок любой./);
   assert.match(await page.locator('#login-view').textContent(),/Если ФИО есть в одобренном списке,\s*Твой Нейротренер станет доступен./);
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
+  assert.equal(await page.locator('#breadcrumb-topics').textContent(),'Выбор навыка');assert(await page.locator('#breadcrumb-current').isHidden());
   assert(await page.locator('#setup-view').isHidden());assert.match(await page.locator('#topics-view .topic-card').textContent(),/Постановка задач по SMART/);assert.equal(await page.locator('#enter-smart').evaluate(node=>node.tagName),'BUTTON');
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/topics-desktop.png',fullPage:true,animations:'disabled'});
   await page.locator('#enter-smart').click();await page.locator('#setup-view').waitFor({state:'visible'});
+  assert.equal(await page.locator('#breadcrumb-current').textContent(),'Постановка задач по SMART');assert(await page.locator('#breadcrumb-current').isVisible());await page.locator('#breadcrumb-topics').click();await page.locator('#topics-view').waitFor({state:'visible'});assert(await page.locator('#breadcrumb-current').isHidden());await page.locator('#enter-smart').click();
   assert.equal(await page.locator('#employee-top-name').textContent(),'Твой Нейротренер');
   assert.equal(await page.locator('[data-topic],#scenario-list,#nav-leaderboard,#show-result').count(),0);
   assert.equal(await page.locator('#setup-guide .smart-guide-item').count(),5);
