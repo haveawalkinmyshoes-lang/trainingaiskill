@@ -1,6 +1,7 @@
 import {createApi} from '/api.js';
 import {startTypography} from '/typography.js';
 import {accountPortrait,alternatePortrait,portraitFiles} from '/avatars.js';
+import {createComposerInputs} from '/composer-inputs.js';
 const $=id=>document.getElementById(id);
 const initialGoalPlaceholder = $('message-input').placeholder;
 const state={csrf:'',session:null,busy:false,employee:null,connection:null,pending:null,hosted:false};
@@ -59,14 +60,17 @@ function startSetupTimer(open) {
   }
   tick();
 }
-function showView(name){refreshBrandAvatar();for(const id of ['topics','setup','chat','statistics'])$(id+'-view').hidden=name!==id;startSetupTimer(name==='setup');$('nav-statistics').classList.toggle('active',name==='statistics');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});}
+function showView(name){refreshBrandAvatar();for(const id of ['topics','setup','chat','statistics'])$(id+'-view').hidden=name!==id;startSetupTimer(name==='setup');$('nav-statistics').classList.toggle('active',name==='statistics');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;state.continuingFor=-1;sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;showView('topics');}toast(message);
 }});
+const composerInputs = createComposerInputs({api, activeSession:() =>
+  !state.busy && !state.session?.complete && !$('chat-view').hidden && !$('message-form').hidden ? state.session?.id : null
+});
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src;}
-function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['send-message','message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
+function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
 function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function renderChat(){
@@ -81,6 +85,7 @@ function renderChat(){
   }
   const choice=!session.complete&&session.canFinish&&state.continuingFor!==session.answers;
   $('message-form').hidden=session.complete||choice;$('conversation-choice').hidden=!choice;
+  composerInputs.sync();
   $('insert-last-answer').hidden = session.complete || session.answers === 0;
   $('message-input').placeholder = session.answers > 0
     ? 'Вставь свой последний ответ и дополни формулировку'
@@ -139,9 +144,9 @@ async function init(){
 }
 $('start-session').onclick=async()=>{if($('start-session').disabled)return;busy(true);try{acceptSession(await api('smart/sessions',{}));state.pending=null;$('message-input').value='';$('message-error').hidden=true;renderChat();showView('chat');}catch(error){toast(error.message);}finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}};
 $('message-form').onsubmit=async event=>{
-  event.preventDefault();if(state.busy||!state.session)return;const message=$('message-input').value.trim();if(!message)return;
+  event.preventDefault();if(state.busy||!state.session||composerInputs.isPending())return;const message=$('message-input').value.trim();if(!message)return;
   const requestId=state.pending?.message===message?state.pending.requestId:crypto.randomUUID();state.pending={message,requestId};busy(true);$('message-error').hidden=true;
-  try{acceptSession(await api(`smart/sessions/${state.session.id}/turn`,{message,requestId}));state.pending=null;$('message-input').value='';renderChat();}
+  try{acceptSession(await api(`smart/sessions/${state.session.id}/turn`,{message,requestId}));state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();}
   catch(error){$('message-error').textContent=error.message;$('message-error').hidden=false;toast(error.message);}
   finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };
@@ -234,6 +239,7 @@ $('login-resend').addEventListener('click',async()=>{
 });
 $('sign-out').addEventListener('click',async()=>{
   if(state.busy)return toast('Дождитесь завершения ответа');
+  composerInputs.reset();
   try{await api('auth/logout',{});sessionStorage.removeItem('nt-current-session');state.session=null;state.employee=null;await init();}
   catch(error){toast(error.message);}
 });

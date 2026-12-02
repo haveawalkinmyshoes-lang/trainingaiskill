@@ -11,4 +11,4 @@ export const criteria = (all = false) => Object.fromEntries(['S','M','A','R','T'
     : openCriteria[letter];
   return [letter, {met, reason, recommendation}];
 }));
-export const feedback=(accepted=false)=>({good:'Ты обозначил рабочий результат.',improve:accepted?'':'Добавь срок и способ проверки результата.',recommendation:'Определи дату проверки результата.',criteria:criteria(accepted)});
+export const feedback=(accepted=false)=>({onTopic:true,good:'Ты обозначил рабочий результат.',improve:accepted?'':'Добавь срок и способ проверки результата.',recommendation:'Определи дату проверки результата.',criteria:criteria(accepted)});

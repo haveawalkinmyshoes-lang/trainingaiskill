@@ -7,6 +7,7 @@ import { loadLibrary, publicCatalog, availableScenarios, route } from './lib/dom
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
 import {SmartTrainer,smartGuide} from './lib/smart-trainer.mjs';
 import {SmartStats} from './lib/smart-stats.mjs';
+import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart-media.mjs';
 import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
 import { Trainer } from './lib/trainer.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
@@ -49,21 +50,41 @@ export async function createApp(options={}){
     base:process.env.OPENAI_BASE_URL||'https://api.openai.com/v1',style:process.env.AI_API_STYLE||'responses',...options.connection};
   let usageStart=Date.now(),aiCalls=0,lastAIFailure=null,lastAISuccessAt=null;
   const provider=options.call||structuredCall;
-  const call=async(...args)=>{
+  const runModel=async operation=>{
     if(hosted){
       if(Date.now()-usageStart>=86400000){usageStart=Date.now();aiCalls=0;}
       if(aiCalls>=Number(process.env.MAX_AI_CALLS_PER_DAY||200))throw httpError('Лимит запросов пилота исчерпан. Попробуйте позже.',429);
       aiCalls++;
     }
-    try{const result=await provider(...args);lastAISuccessAt=new Date().toISOString();return result;}
+    try{const result=await operation();lastAISuccessAt=new Date().toISOString();return result;}
     catch(error){lastAIFailure={at:new Date().toISOString(),...safeAIFailure(error)};throw error;}
   };
+  const call = (...args) => runModel(() => provider(...args));
   const trainer=new Trainer(library,call),owners=new Map();
-  const smartTrainer=new SmartTrainer(call);
   const journal=new PracticeJournal({secret:adminConfig.token,local:!hosted&&!access.required});
   if(process.env.SMART_STATS_ADMIN_CODE){if(process.env.SMART_STATS_ADMIN_CODE.length<12)throw new Error('SMART_STATS_ADMIN_CODE должен содержать минимум 12 символов');journal.adminCode=process.env.SMART_STATS_ADMIN_CODE;}
   const statsFile=options.statsPath??(options.legacyScenarios?':memory:':process.env.SMART_STATS_DB_FILE);
   const stats=new SmartStats(statsFile||path.join(here,'..','.data','smart-stats.sqlite'));
+  const practiceRequestsByEmployee = new Map();
+  let practiceRequestHour;
+  function countPracticeRequest(session, type) {
+    const hour = Math.floor(Date.now() / 3600000);
+    if (hour !== practiceRequestHour) {
+      practiceRequestsByEmployee.clear();
+      practiceRequestHour = hour;
+    }
+    const {id} = stats.identity(session.employee, session.owner);
+    const usage = practiceRequestsByEmployee.get(id) || {text:0, media:0};
+    if (type === 'media' && usage.media >= 10) {
+      throw httpError('Достигнут лимит распознавания за час. Пока можно ввести цель текстом или выбрать её из Excel.',429);
+    }
+    if (type === 'text' && usage.text >= 40) {
+      throw httpError('Достигнут лимит ответов тренера за час. Попробуй чуть позже.',429);
+    }
+    usage[type]++;
+    practiceRequestsByEmployee.set(id, usage);
+  }
+  const smartTrainer = new SmartTrainer(call, session => countPracticeRequest(session, 'text'));
   const statsStorage=()=>({...stats.storage(),durableAcrossDeploys:stats.persistent&&!hosted});
   let audit;
   const bridge=createAdminBridge({settings:adminConfig,library,trainer,
@@ -160,9 +181,27 @@ export async function createApp(options={}){
           for(const session of smartTrainer.sessions.values())if(session.owner===owner)stats.capture(session);
           return send(result,201);
         }
-        const smartMatch=url.pathname.match(/^\/api\/smart\/sessions\/([a-f0-9-]+)(?:\/(turn|finish))?$/);
+        const smartMatch=url.pathname.match(/^\/api\/smart\/sessions\/([a-f0-9-]+)(?:\/(turn|finish|image-goals|dictation))?$/);
         if(smartMatch){const session=smartTrainer.get(smartMatch[1],owner);
           if(req.method==='GET'&&!smartMatch[2])return send(smartTrainer.view(session));
+          if (req.method === 'POST' && ['image-goals','dictation'].includes(smartMatch[2])) {
+            if (session.complete || session.busy) throw httpError('Сейчас нельзя добавить текст в этот разговор.',409);
+            if (!session.connection.key) throw httpError('Тренер пока не подключён.',503);
+            session.busy = true;
+            try {
+              if (smartMatch[2] === 'image-goals') {
+                const image = await readSmartMedia(req, 'image');
+                countPracticeRequest(session, 'media');
+                return send({goals:await extractImageGoals(session.connection, image, call)});
+              }
+              const audio = await readSmartMedia(req, 'audio');
+              countPracticeRequest(session, 'media');
+              const transcribe = options.transcribeSmartAudio || transcribeSmartAudio;
+              return send({text:await runModel(() => transcribe(session.connection, audio))});
+            } finally {
+              session.busy = false;
+            }
+          }
           if(req.method==='POST'&&smartMatch[2]){const input=await body(req);const result=smartMatch[2]==='finish'?smartTrainer.finish(session):await smartTrainer.turn(session,input.message,input.requestId);stats.capture(session);return send(result);}
         }
         if(!options.legacyScenarios&&!['/api/settings','/api/connection'].includes(url.pathname))throw httpError('Маршрут не найден',404);
@@ -236,6 +275,8 @@ export async function createApp(options={}){
       }
       const assets={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css'],'/favicon.svg':['favicon.svg','image/svg+xml']};
       assets['/workspace.js']=['workspace.js','text/javascript'];assets['/workspace.css']=['workspace.css','text/css'];assets['/avatars.js']=['avatars.js','text/javascript'];assets['/api.js']=['api.js','text/javascript'];assets['/smart.css']=['smart.css','text/css'];assets['/typography.js']=['typography.js','text/javascript'];
+      for (const script of ['composer-inputs.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
+      assets['/vendor/SHEETJS-LICENSE.txt'] = ['vendor/SHEETJS-LICENSE.txt','text/plain'];
       // Only the eight packaged portraits are public; no arbitrary file paths.
       for(const gender of ['female','male'])for(let i=1;i<=4;i++){const name=gender+'-0'+i+'.webp';assets['/avatars/'+name]=['avatars/'+name,'image/webp'];}
       if(req.method!=='GET'&&req.method!=='HEAD')throw httpError('Метод не поддерживается',405);

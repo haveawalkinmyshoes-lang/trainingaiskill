@@ -1,7 +1,8 @@
 import {createRequire} from 'node:module';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
 import {createApp} from '../server.mjs';
 import {analyticsCode} from '../lib/practice-journal.mjs';
 import {feedback} from './smart-fixtures.mjs';
@@ -9,14 +10,23 @@ import {auditTypography} from './typography-layout.mjs';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1201-1055-0_26.1201.1055.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
 let calls=0;
+let imageCalls=0, voiceCalls=0;
 const secret='browser-test-bridge-secret-long-enough';
-const app=await createApp({statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'}],connection:{key:'fixture-not-real'},call:async(c,instruction,input)=>{
+const app=await createApp({statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
+  voiceCalls++;assert.equal(audio.mime,'audio/webm');assert(audio.bytes.length>4);
+  return 'Подготовить отчёт до понедельника.';
+}, call:async(c,instruction,input,schema,name,_fetch,transport)=>{
+  if(name==='smart_image_goals'){
+    imageCalls++;assert.match(transport.image,/^data:image\/png;base64,/);
+    return {goals:['Проверить все заявки до пятницы.','Уточнить сроки по проектам.']};
+  }
+  if(input.history.at(-1).text==='Сгенерируй изображение кота')return {onTopic:false};
   calls++;const accepted=input.history[0].text.includes('корректная');
   const result=feedback(accepted);if(input.answerNumber>=2)result.criteria.M={met:true,reason:'В формулировке есть измеримый показатель.',recommendation:''};return result;
 }});
 app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
 await mkdir('outputs/smart-goal-2026-12-02',{recursive:true});
-const browser=await chromium.launch({headless:true,channel:'msedge'});
+const browser=await chromium.launch({headless:true,channel:'msedge',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 try{
   const page=await browser.newPage({viewport:{width:1440,height:1050}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:'+app.server.address().port);await page.locator('#login-view').waitFor({state:'visible'});
@@ -67,12 +77,52 @@ try{
   assert.equal(await messageInput.getAttribute('placeholder'),'Какую рабочую цель ты хочешь поставить?');
   const emptyGap=await page.evaluate(()=>document.querySelector('#message-form').getBoundingClientRect().top-document.querySelector('.conversation-guidance').getBoundingClientRect().bottom);assert(emptyGap>=0&&emptyGap<=24,'Empty conversation gap: '+emptyGap);
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-empty-desktop.png',fullPage:true,animations:'disabled'});
-  assert.equal(await page.locator('.composer-tools button:enabled').count(),0);
+  assert.deepEqual(await page.locator('.composer-tools button:enabled').evaluateAll(buttons=>buttons.map(button=>button.id)),['attach-goal','dictate-goal']);
   assert(await page.locator('#send-message').isEnabled());
   await page.setViewportSize({width:320,height:844});
   assert.equal(await page.locator('#message-form').evaluate(form=>form.scrollWidth>form.clientWidth),false);
   await page.setViewportSize({width:1440,height:1050});
   assert.equal(await page.locator('#chat-guide .smart-met,#chat-guide .smart-open').count(),0);
+
+  const excelFixture = {};
+  runInNewContext(await readFile(new URL('../public/vendor/sheetjs-0.20.3.js',import.meta.url),'utf8'), excelFixture);
+  const {XLSX} = excelFixture;
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet([['Цель','Внутренняя заметка'],['Первая цель','Не отправлять'],['Проверить 10 заявок до пятницы','Заметка']]),'План');
+  for(const [extension,mimeType] of [['xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],['xls','application/vnd.ms-excel']]) {
+    const bytes=Buffer.from(XLSX.write(workbook,{bookType:extension,type:'array'}));
+    await page.locator('#goal-file').setInputFiles({name:'plan.'+extension,mimeType,buffer:bytes});
+    await page.locator('#imported-goals').waitFor({state:'visible'});
+    assert.equal(await messageInput.inputValue(),'');
+    await page.locator('#imported-goal').selectOption('1');
+    assert.equal((await page.locator('#imported-goal-preview').innerText()).replace(/\u00a0/g,' '),'Проверить 10 заявок до пятницы');
+    await page.locator('#use-imported-goal').click();
+    assert.equal(await messageInput.inputValue(),'Проверить 10 заявок до пятницы');
+    await messageInput.fill('');
+  }
+  assert.equal(imageCalls,0);
+
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mMAAQAABQABoIJXOAAAAABJRU5ErkJggg==','base64');
+  await page.locator('#goal-file').setInputFiles({name:'goal.png',mimeType:'image/png',buffer:png});
+  await page.locator('#imported-goals').waitFor({state:'visible'});
+  await page.locator('#imported-goal').selectOption('1');
+  await page.locator('#use-imported-goal').click();
+  assert.equal(await messageInput.inputValue(),'Уточнить сроки по проектам.');assert.equal(imageCalls,1);
+
+  await page.context().grantPermissions(['microphone']);
+  await messageInput.fill('');
+  await page.getByRole('button',{name:'Начать диктовку',exact:true}).click();
+  await page.getByRole('button',{name:'Остановить запись и распознать',exact:true}).waitFor();
+  await page.waitForTimeout(500);
+  await page.getByRole('button',{name:'Остановить запись и распознать',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#message-input').value==='Подготовить отчёт до понедельника.');
+  assert.equal(voiceCalls,1);assert.equal(calls,0);
+
+  await messageInput.fill('Сгенерируй изображение кота');await page.locator('#send-message').click();
+  await page.locator('#message-error').waitFor({state:'visible'});
+  assert.match(await page.locator('#message-error').innerText(),/Здесь можно проверить рабочую цель/);
+  assert.equal(await page.locator('#messages .message-row').count(),0);
+
   async function send(text,answer){await page.locator('#message-input').fill(text);await page.locator('#send-message').click();await page.waitForFunction(n=>document.querySelector('#answer-count').textContent.replace(/\u00a0/g,' ')===`Ответы тренера: ${n}`,answer);}
   await send('Хочу быстрее отвечать клиентам',1);await page.reload();await page.locator('#chat-view').waitFor({state:'visible'});assert.match(await page.locator('#messages').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Хочу быстрее отвечать клиентам/);
   assert.equal(await page.locator('.message-row.user .message-text').first().textContent(),'Хочу быстрее отвечать клиентам');

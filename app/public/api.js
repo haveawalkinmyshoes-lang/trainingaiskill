@@ -2,8 +2,10 @@
 const staleErrors=new Set(['Откройте приложение перед отправкой запроса','Обновите страницу: истек токен запроса']);
 export function createApi({getCsrf,setCsrf,onExpired,fetchImpl=fetch}){
   async function api(path,data,retried=false){
+    const binary = data instanceof Blob;
     const response=await fetchImpl('/api/'+path,{method:data===undefined?'GET':'POST',credentials:'same-origin',
-      headers:data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':getCsrf()},body:data===undefined?undefined:JSON.stringify(data)});
+      headers:data===undefined?{}:{'Content-Type':binary?data.type:'application/json','X-CSRF-Token':getCsrf()},
+      body:binary?data:JSON.stringify(data)});
     let value;try{value=await response.json();}catch{throw new Error('Сервер временно недоступен. Попробуйте ещё раз.');}
     const auth=path.startsWith('auth/');
     if(response.status===403&&staleErrors.has(value.error)){

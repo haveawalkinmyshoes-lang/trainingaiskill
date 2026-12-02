@@ -31,8 +31,12 @@ export async function structuredCall(connection, instruction, data, schema, name
   const format = {type:'json_schema',name,strict:true,schema};
   const conversation=transport.conversation||[];
   if(!Array.isArray(conversation)||conversation.some(m=>!['user','assistant'].includes(m.role)||typeof m.content!=='string'))throw new Error('Некорректные роли сообщений');
-  const messages = [{role:'system',content:instruction},{role:'user',content:JSON.stringify(data)},...conversation];
   const chat = connection.style === 'chat';
+  const prompt = JSON.stringify(data);
+  const userContent = transport.image ? (chat
+    ? [{type:'text',text:prompt},{type:'image_url',image_url:{url:transport.image}}]
+    : [{type:'input_text',text:prompt},{type:'input_image',image_url:transport.image}]) : prompt;
+  const messages = [{role:'system',content:instruction},{role:'user',content:userContent},...conversation];
   const sol=connection.model==='gpt-6.1-sol',effort=connection.reasoningEffort||'low',outputLimit=sol?8000:3000;
   if(sol&&!['low','medium','high','xhigh','max'].includes(effort))throw apiFailure('Для gpt-6.1-sol укажите reasoning effort: low, medium, high, xhigh или max.','request');
   const body = chat ? {model:connection.model,messages,max_completion_tokens:outputLimit,response_format:{type:'json_schema',json_schema:{name,strict:true,schema}},...(sol?{reasoning_effort:effort}:{})} :
