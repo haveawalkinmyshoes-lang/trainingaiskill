@@ -2,6 +2,7 @@ import {createApi} from '/api.js';
 import {startTypography} from '/typography.js';
 import {accountPortrait,alternatePortrait,portraitFiles} from '/avatars.js';
 const $=id=>document.getElementById(id);
+const initialGoalPlaceholder = $('message-input').placeholder;
 const state={csrf:'',session:null,busy:false,employee:null,connection:null,pending:null,hosted:false};
 const workspaceUI=null;
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
@@ -14,7 +15,7 @@ const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onEx
 }});
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src;}
-function busy(value){state.busy=value;document.body.classList.toggle('busy',value);for(const id of ['start-session','send-message','message-input','new-training','another-goal-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
+function busy(value){state.busy=value;document.body.classList.toggle('busy',value);for(const id of ['start-session','send-message','message-input','copy-last-answer','new-training','another-goal-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
 function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function renderChat(){
@@ -29,6 +30,10 @@ function renderChat(){
   }
   const choice=!session.complete&&session.canFinish&&state.continuingFor!==session.answers;
   $('message-form').hidden=session.complete||choice;$('conversation-choice').hidden=!choice;
+  $('copy-last-answer').hidden = session.complete || session.answers === 0;
+  $('message-input').placeholder = session.answers > 0
+    ? 'Вставь свой последний ответ и дополни формулировку'
+    : initialGoalPlaceholder;
   renderCriteria(session.criteria);
   $('rating-section').hidden=!session.complete;if(session.complete)loadRating(session.id);
 }
@@ -59,6 +64,32 @@ $('message-form').onsubmit=async event=>{
   finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };
 $('message-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form').requestSubmit();}};
+$('copy-last-answer').onclick = async () => {
+  const session = state.session;
+  const lastAnswer = session?.history.findLast(message => message.role === 'user');
+  if (state.busy || session?.complete || !lastAnswer) return;
+
+  const input = $('message-input');
+  try {
+    await navigator.clipboard.writeText(lastAnswer.text);
+  } catch {
+    if (state.session !== session || state.busy || $('chat-view').hidden) return;
+    if (input.value) {
+      toast('Не удалось скопировать ответ. Проверь доступ браузера к буферу обмена.');
+      return;
+    }
+    if ($('message-form').hidden) $('continue-improving').click();
+    input.value = lastAnswer.text;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    toast('Последний ответ вставлен в поле ввода.');
+    return;
+  }
+
+  if (state.session !== session || state.busy || $('chat-view').hidden) return;
+  if (!$('message-form').hidden) input.focus();
+  toast('Последний ответ скопирован.');
+};
 $('new-training').onclick=newTraining;
 $('another-goal-after-rating').onclick=()=>{newTraining();showView('setup');};
 $('enter-smart').onclick=()=>showView('setup');$('back-topics').onclick=()=>showView('topics');

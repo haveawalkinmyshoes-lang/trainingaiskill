@@ -16,3 +16,9 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
 #rating-scale .scale-value{white-space:nowrap}.rating-section fieldset{min-inline-size:0}.rating-section legend{max-width:100%}@media(max-width:360px){.rating-section{padding:12px}.rating-section h2{font-size:20px}.rating-stars{gap:4px}.rating-star{min-width:0;flex:1;min-height:44px;font-size:26px}}
 .topic-card p br.editorial-break{display:initial}
 .brand-avatar{display:block;width:36px;height:36px;flex-shrink:0}.brand-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+
+.copy-last-answer {
+  max-width: 100%;
+  margin-bottom: 16px;
+  white-space: normal;
+}
