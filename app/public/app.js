@@ -15,7 +15,7 @@ const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onEx
 }});
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src;}
-function busy(value){state.busy=value;document.body.classList.toggle('busy',value);for(const id of ['start-session','send-message','message-input','copy-last-answer','new-training','another-goal-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
+function busy(value){state.busy=value;document.body.classList.toggle('busy',value);for(const id of ['start-session','send-message','message-input','insert-last-answer','new-training','another-goal-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
 function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function renderChat(){
@@ -30,15 +30,44 @@ function renderChat(){
   }
   const choice=!session.complete&&session.canFinish&&state.continuingFor!==session.answers;
   $('message-form').hidden=session.complete||choice;$('conversation-choice').hidden=!choice;
-  $('copy-last-answer').hidden = session.complete || session.answers === 0;
+  $('insert-last-answer').hidden = session.complete || session.answers === 0;
   $('message-input').placeholder = session.answers > 0
     ? 'Вставь свой последний ответ и дополни формулировку'
     : initialGoalPlaceholder;
   renderCriteria(session.criteria);
   $('rating-section').hidden=!session.complete;if(session.complete)loadRating(session.id);
 }
-function renderGuide(guide){for(const id of ['setup-guide','chat-guide']){const box=$(id);box.replaceChildren();for(const item of guide){const section=el('section','smart-guide-item');section.dataset.letter=item.letter;section.append(el('h3','',`${item.letter} - ${item.name}`),el('p','criterion-definition',item.text));if(id==='chat-guide'){section.append(el('strong','criterion-status','Ещё не проверено'),el('p','criterion-reason',''));}box.append(section);}}}
-function renderCriteria(criteria){for(const section of $('chat-guide').children){const item=criteria?.[section.dataset.letter];section.classList.toggle('smart-met',item?.met===true);section.classList.toggle('smart-open',item?.met===false);section.querySelector('.criterion-status').textContent=!item?'Ещё не проверено':item.met?'Соответствует':'Нужно доработать';section.querySelector('.criterion-reason').textContent=item?.reason||'';}}
+function renderGuide(guide) {
+  for (const id of ['setup-guide','chat-guide']) {
+    const box = $(id);
+    box.replaceChildren();
+    for (const item of guide) {
+      const section = el('section','smart-guide-item');
+      section.dataset.letter = item.letter;
+      section.append(el('h3','',`${item.letter} - ${item.name}`),el('p','criterion-definition',item.text));
+      if (id === 'chat-guide') {
+        const recommendation = el('p','criterion-recommendation');
+        recommendation.hidden = true;
+        recommendation.append(el('strong','','Рекомендация:'), document.createTextNode(' '), el('span'));
+        section.append(el('strong','criterion-status','Ещё не проверено'), el('p','criterion-reason'), recommendation);
+      }
+      box.append(section);
+    }
+  }
+}
+function renderCriteria(criteria) {
+  for (const section of $('chat-guide').children) {
+    const item = criteria?.[section.dataset.letter];
+    section.classList.toggle('smart-met',item?.met === true);
+    section.classList.toggle('smart-open',item?.met === false);
+    section.querySelector('.criterion-status').textContent = !item ? 'Ещё не проверено' : item.met ? 'Соответствует' : 'Нужно доработать';
+    section.querySelector('.criterion-reason').textContent = item?.reason || '';
+    const recommendation = section.querySelector('.criterion-recommendation');
+    const advice = item?.met === false ? item.recommendation : '';
+    recommendation.hidden = !advice;
+    recommendation.querySelector('span').textContent = advice || '';
+  }
+}
 async function init(){
   try{
     const access=await api('auth/status');state.csrf=access.csrf;state.employee=access.employee;configureLogin(access);
@@ -71,7 +100,7 @@ function focusGoalInput() {
   }
   $('message-input').focus();
 }
-$('copy-last-answer').onclick = () => {
+$('insert-last-answer').onclick = () => {
   const session = state.session;
   const lastAnswer = session?.history.findLast(message => message.role === 'user');
   if (state.busy || session?.complete || !lastAnswer) return;
@@ -81,7 +110,6 @@ $('copy-last-answer').onclick = () => {
   if (input.value !== lastAnswer.text) toast('В поле уже есть черновик. Можешь продолжить его редактировать.');
   focusGoalInput();
   input.setSelectionRange(input.value.length, input.value.length);
-  navigator.clipboard?.writeText(lastAnswer.text).catch(() => {});
 };
 $('new-training').onclick=newTraining;
 $('another-goal-after-rating').onclick=()=>{newTraining();showView('setup');};

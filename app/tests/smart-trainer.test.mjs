@@ -38,8 +38,11 @@ test('Concurrent sends are rejected and malformed feedback is not saved',async()
 test('SMART letters are independent, can regress, and determine acceptance without trusting a separate verdict',async()=>{
   let response=feedback();const trainer=new SmartTrainer(async()=>response),s=trainer.get(trainer.start('o',connection).id,'o');
   const first=await trainer.turn(s,'Первая формулировка','a');assert.equal(first.criteria.S.met,true);assert.equal(first.criteria.M.met,false);assert.equal(first.accepted,false);
+  assert.equal(first.criteria.M.recommendation,'Укажи максимальное время ответа клиенту.');
   response=feedback(true);const second=await trainer.turn(s,'Уточнённая цель','b');assert.equal(second.accepted,true);assert(Object.values(second.criteria).every(c=>c.met));
-  response=feedback();response.criteria.S.met=false;const third=await trainer.turn(s,'Другая расплывчатая цель','c');assert.equal(third.accepted,false);assert.equal(third.criteria.S.met,false);assert.equal(first.criteria.S.met,true);
+  response=feedback();response.criteria.S={met:false,reason:'Не назван конкретный результат.',recommendation:'Опиши, что должно измениться для клиента.'};const third=await trainer.turn(s,'Другая расплывчатая цель','c');assert.equal(third.accepted,false);assert.equal(third.criteria.S.met,false);assert.equal(first.criteria.S.met,true);
+  response.criteria.S.recommendation=' ';
+  await assert.rejects(trainer.turn(s,'Ещё одна цель','d'),{status:502});assert.equal(s.answers,3);
 });
 test('Isolation, new goal, missing AI and logout',()=>{
   const trainer=new SmartTrainer(()=>{});assert.throws(()=>trainer.start('o',{key:''}),{status:503});
