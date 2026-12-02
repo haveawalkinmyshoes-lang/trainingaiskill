@@ -1,0 +1,2 @@
+export const criteria=(all=false)=>Object.fromEntries(['S','M','A','R','T'].map(letter=>[letter,{met:all||letter==='S',reason:all?'Критерий достаточно выполнен.':letter==='S'?'Понятен рабочий результат.':'Добавь недостающее условие в формулировку.'}]));
+export const feedback=(accepted=false)=>({good:'Ты обозначил рабочий результат.',improve:accepted?'':'Добавь срок и способ проверки результата.',recommendation:'Определи дату проверки результата.',criteria:criteria(accepted)});

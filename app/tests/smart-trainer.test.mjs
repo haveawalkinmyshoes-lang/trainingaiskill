@@ -4,21 +4,22 @@ import {once} from 'node:events';
 import {SmartTrainer,smartInstruction,smartGuide} from '../lib/smart-trainer.mjs';
 import {createApp} from '../server.mjs';
 const connection={key:'fixture-not-a-real-key'};
-const feedback=(accepted=false)=>({good:'Ты обозначил рабочий результат.',improve:accepted?'':'Добавь срок достижения.',recommendation:'Определи дату проверки результата.',accepted});
-test('Three coach responses are enforced; retry is idempotent and final advice is not acceptance',async()=>{
+import {feedback} from './smart-fixtures.mjs';
+test('More than three responses are allowed; explicit finish is idempotent and costs no AI call',async()=>{
   const inputs=[];const trainer=new SmartTrainer(async(c,instruction,input)=>{inputs.push(input);return feedback();});
   const started=trainer.start('owner',connection),s=trainer.get(started.id,'owner');
-  for(let i=1;i<=3;i++){
-    const view=await trainer.turn(s,'Моя цель '+i,'request-'+i);assert.equal(view.answers,i);assert.equal(view.complete,i===3);
+  assert.throws(()=>trainer.finish(s),{status:409});
+  for(let i=1;i<=5;i++){
+    const view=await trainer.turn(s,'Моя цель '+i,'request-'+i);assert.equal(view.answers,i);assert.equal(view.complete,false);assert.equal(view.canFinish,i>=2);
     assert.deepEqual(await trainer.turn(s,'Моя цель '+i,'request-'+i),view);
   }
-  assert.equal(inputs.length,3);assert.equal(inputs[2].finalTurn,true);assert.equal(inputs[2].history.filter(m=>m.role==='user').length,3);
-  assert.equal(s.accepted,false);assert.match(s.history.at(-1).text,/самостоятельной доработки/);assert.doesNotMatch(s.history.at(-1).text,/Попробуй доработать формулировку и отправить/);
-  await assert.rejects(trainer.turn(s,'Ещё одна цель','four'),{status:409});assert.equal(inputs.length,3);
+  assert.equal(inputs.length,5);assert.equal(inputs[2].finalTurn,undefined);assert.equal(inputs[4].history.filter(m=>m.role==='user').length,5);
+  const finished=trainer.finish(s);assert(finished.complete);assert.equal(finished.accepted,false);assert.deepEqual(trainer.finish(s),finished);
+  await assert.rejects(trainer.turn(s,'Ещё одна цель','six'),{status:409});assert.equal(inputs.length,5);
 });
-test('Sufficient goal ends immediately without requiring three rounds',async()=>{
+test('Sufficient goal permits early finish without forcing more revisions',async()=>{
   let calls=0;const trainer=new SmartTrainer(async()=>{calls++;return feedback(true);});const s=trainer.get(trainer.start('o',connection).id,'o');
-  const result=await trainer.turn(s,'Рабочая цель','one');assert(result.complete&&result.accepted);assert.equal(result.answers,1);assert.match(result.history.at(-1).text,/корректно по SMART/);
+  const result=await trainer.turn(s,'Рабочая цель','one');assert(!result.complete&&result.accepted&&result.canFinish);assert.equal(result.answers,1);assert.match(result.history.at(-1).text,/корректно по SMART/);trainer.finish(s);
   await assert.rejects(trainer.turn(s,'Изменения','two'),{status:409});assert.equal(calls,1);
 });
 test('Failure preserves the goal, response count and ability to retry',async()=>{
@@ -29,8 +30,14 @@ test('Failure preserves the goal, response count and ability to retry',async()=>
 });
 test('Concurrent sends are rejected and malformed feedback is not saved',async()=>{
   let resolve;const trainer=new SmartTrainer(()=>new Promise(r=>resolve=r));const s=trainer.get(trainer.start('o',connection).id,'o');
-  const first=trainer.turn(s,'Моя цель','one');await assert.rejects(trainer.turn(s,'Моя цель','two'),{status:409});resolve({...feedback(true),improve:'Противоречие'});
+  const first=trainer.turn(s,'Моя цель','one');await assert.rejects(trainer.turn(s,'Моя цель','two'),{status:409});assert.throws(()=>trainer.finish(s),{status:409});resolve({...feedback(true),criteria:{}});
   await assert.rejects(first,{status:502});assert.equal(s.answers,0);assert.equal(s.history.length,0);
+});
+test('SMART letters are independent, can regress, and determine acceptance without trusting a separate verdict',async()=>{
+  let response=feedback();const trainer=new SmartTrainer(async()=>response),s=trainer.get(trainer.start('o',connection).id,'o');
+  const first=await trainer.turn(s,'Первая формулировка','a');assert.equal(first.criteria.S.met,true);assert.equal(first.criteria.M.met,false);assert.equal(first.accepted,false);
+  response=feedback(true);const second=await trainer.turn(s,'Уточнённая цель','b');assert.equal(second.accepted,true);assert(Object.values(second.criteria).every(c=>c.met));
+  response=feedback();response.criteria.S.met=false;const third=await trainer.turn(s,'Другая расплывчатая цель','c');assert.equal(third.accepted,false);assert.equal(third.criteria.S.met,false);assert.equal(first.criteria.S.met,true);
 });
 test('Isolation, new goal, missing AI and logout',()=>{
   const trainer=new SmartTrainer(()=>{});assert.throws(()=>trainer.start('o',{key:''}),{status:503});

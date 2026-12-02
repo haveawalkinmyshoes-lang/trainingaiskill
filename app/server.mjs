@@ -134,7 +134,7 @@ export async function createApp(options={}){
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
-        if(req.method==='GET'&&url.pathname==='/api/bootstrap'&&!options.legacyScenarios)return send({concept:'smart-goal',maxAnswers:3,guide:smartGuide,csrf:owners.get(owner),connection:safeConnection(connection),hosting:{managed:hosted},statistics:{storage:statsStorage(),adminAuthorized:journal.authorized(owner),adminConfigured:Boolean(journal.adminCode)||journal.local}});
+        if(req.method==='GET'&&url.pathname==='/api/bootstrap'&&!options.legacyScenarios)return send({concept:'smart-goal',guide:smartGuide,csrf:owners.get(owner),connection:safeConnection(connection),hosting:{managed:hosted},statistics:{storage:statsStorage(),adminAuthorized:journal.authorized(owner),adminConfigured:Boolean(journal.adminCode)||journal.local}});
         if(req.method==='POST'&&url.pathname==='/api/smart/admin/login'){const input=await body(req);return send(journal.loginAdmin(owner,input.code));}
         if(req.method==='GET'&&['/api/smart/statistics','/api/smart/statistics.csv','/api/smart/statistics.xlsx'].includes(url.pathname)){
           if(!journal.authorized(owner))throw httpError('Для просмотра статистики нужен код администратора',403);
@@ -153,10 +153,10 @@ export async function createApp(options={}){
           for(const session of smartTrainer.sessions.values())if(session.owner===owner)stats.capture(session);
           return send(result,201);
         }
-        const smartMatch=url.pathname.match(/^\/api\/smart\/sessions\/([a-f0-9-]+)(?:\/(turn))?$/);
+        const smartMatch=url.pathname.match(/^\/api\/smart\/sessions\/([a-f0-9-]+)(?:\/(turn|finish))?$/);
         if(smartMatch){const session=smartTrainer.get(smartMatch[1],owner);
           if(req.method==='GET'&&!smartMatch[2])return send(smartTrainer.view(session));
-          if(req.method==='POST'&&smartMatch[2]){const input=await body(req);const result=await smartTrainer.turn(session,input.message,input.requestId);stats.capture(session);return send(result);}
+          if(req.method==='POST'&&smartMatch[2]){const input=await body(req);const result=smartMatch[2]==='finish'?smartTrainer.finish(session):await smartTrainer.turn(session,input.message,input.requestId);stats.capture(session);return send(result);}
         }
         if(!options.legacyScenarios&&!['/api/settings','/api/connection'].includes(url.pathname))throw httpError('Маршрут не найден',404);
         const employee=access.current(owner),assignment=resolveEmployeeProfile(library.config,employee);
