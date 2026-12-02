@@ -9,7 +9,7 @@ const workspaceUI=null;
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function uiIcon(){const span=el('span','',' →');span.setAttribute('aria-hidden','true');return span;}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-const setupReadingTime = 7000;
+const setupReadingTime = 3000;
 let setupReady = false;
 let setupTimer;
 let smartIntroSeen = false;
