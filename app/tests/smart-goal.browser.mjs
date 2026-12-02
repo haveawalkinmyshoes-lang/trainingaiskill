@@ -143,6 +143,7 @@ try{
   await insertAnswer.click();
   assert.equal(await messageInput.inputValue(),'Хочу быстрее отвечать клиентам!');
   await send('Сократить время ответа до двух часов',2);await page.locator('#conversation-choice').waitFor({state:'visible'});
+  assert.equal(await page.getByRole('button',{name:'Продолжить улучшать формулировку',exact:true}).count(),0);
   assert(await messageInput.isVisible());
   assert(await page.locator('#finish-conversation').isEnabled());
   assert.equal(await page.locator('#chat-guide .smart-met').count(),2);
@@ -152,11 +153,10 @@ try{
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/criteria-desktop.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/criteria-mobile.png',fullPage:true,animations:'disabled'});await page.setViewportSize({width:1440,height:1050});
   await send('До конца месяца сократить среднее время ответа до двух рабочих часов',3);
-  await page.locator('#continue-improving').click();
-  assert(await page.locator('#conversation-choice').isHidden());
-  assert(await messageInput.evaluate(node => document.activeElement === node));
   await insertAnswer.click();
+  assert(await messageInput.evaluate(node => document.activeElement === node));
   assert.equal(await messageInput.inputValue(),'До конца месяца сократить среднее время ответа до двух рабочих часов');
+  assert(await page.locator('#finish-conversation').isVisible());
   await send('Проверять новые обращения каждый час',4);
   assert.equal(await page.locator('#chat-complete').count(),0);assert(await page.locator('#rating-section').isHidden());assert.equal(app.stats.report().totals.completed,0);await page.locator('#finish-conversation').click();
   await page.locator('#rating-section').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(calls,4);

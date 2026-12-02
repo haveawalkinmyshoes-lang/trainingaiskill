@@ -61,7 +61,7 @@ function startSetupTimer(open) {
   tick();
 }
 function showView(name){refreshBrandAvatar();for(const id of ['topics','setup','chat','statistics'])$(id+'-view').hidden=name!==id;startSetupTimer(name==='setup');$('nav-statistics').classList.toggle('active',name==='statistics');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
-function newTraining(){if(state.busy)return;state.session=null;state.pending=null;state.continuingFor=-1;sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
+function newTraining(){if(state.busy)return;state.session=null;state.pending=null;sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;showView('topics');}toast(message);
 }});
@@ -70,7 +70,7 @@ const composerInputs = createComposerInputs({api, activeSession:() =>
 });
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src;}
-function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','continue-improving','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
+function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
 function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function renderChat(){
@@ -83,9 +83,8 @@ function renderChat(){
     const avatar=el('div','smart-message-avatar');avatar.append(portrait(user?userPortrait:coachPortrait));
     const content=el('div','message-content');content.append(el('div','message-label',user?'Ты':`Твой Нейротренер · ответ ${message.answer}`),messageText(message));row.append(avatar,content);box.append(row);
   }
-  const choice=!session.complete&&session.canFinish&&state.continuingFor!==session.answers;
   $('message-form').hidden = session.complete;
-  $('conversation-choice').hidden = !choice;
+  $('conversation-choice').hidden = session.complete || !session.canFinish;
   composerInputs.sync();
   $('insert-last-answer').hidden = session.complete || session.answers === 0;
   $('message-input').placeholder = session.answers > 0
@@ -152,13 +151,6 @@ $('message-form').onsubmit=async event=>{
   finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };
 $('message-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form').requestSubmit();}};
-function focusGoalInput() {
-  if (!$('conversation-choice').hidden) {
-    state.continuingFor = state.session.answers;
-    $('conversation-choice').hidden = true;
-  }
-  $('message-input').focus();
-}
 $('insert-last-answer').onclick = () => {
   const session = state.session;
   const lastAnswer = session?.history.findLast(message => message.role === 'user');
@@ -167,7 +159,7 @@ $('insert-last-answer').onclick = () => {
   const input = $('message-input');
   if (!input.value) input.value = lastAnswer.text;
   if (input.value !== lastAnswer.text) toast('В поле уже есть черновик. Можешь продолжить его редактировать.');
-  focusGoalInput();
+  input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
 };
 $('new-training').onclick=newTraining;
@@ -175,7 +167,6 @@ $('another-goal-after-rating').onclick=()=>{newTraining();showView('setup');};
 $('topics-after-rating').onclick = newTraining;
 $('enter-smart').onclick=()=>showView('setup');$('back-topics').onclick=()=>showView('topics');
 $('breadcrumb-topics').onclick=()=>showView('topics');
-$('continue-improving').onclick = focusGoalInput;
 $('finish-conversation').onclick = async () => {
   if ($('finish-conversation').disabled) return;
   busy(true);
