@@ -11,8 +11,8 @@ test('More than three responses are allowed; explicit finish is idempotent and c
   assert.throws(()=>trainer.finish(s),{status:409});
   for(let i=1;i<=5;i++){
     const view=await trainer.turn(s,'Моя цель '+i,'request-'+i);assert.equal(view.answers,i);assert.equal(view.complete,false);assert.equal(view.canFinish,i>=2);
-    assert(view.history.at(-1).text.startsWith(i===1?'Давай без воды, по делу!':'Что хорошо:'));assert.match(view.history.at(-1).text,/Что стоит доработать:\n/);assert.match(view.history.at(-1).text,/Рекомендации:\n/);
-    if(i===1)assert.match(view.history.at(-1).text,/^Давай без воды, по делу! Ты/);
+    assert(view.history.at(-1).text.startsWith(i===1?'Привет! Давай без воды, по делу!':'Что хорошо:'));assert.match(view.history.at(-1).text,/Что стоит доработать:\n/);assert.match(view.history.at(-1).text,/Рекомендации:\n/);
+    if(i===1)assert.match(view.history.at(-1).text,/^Привет! Давай без воды, по делу! Ты/);
     assert.deepEqual(await trainer.turn(s,'Моя цель '+i,'request-'+i),view);
   }
   assert.equal(inputs.length,5);assert.equal(inputs[2].finalTurn,undefined);assert.equal(inputs[4].history.filter(m=>m.role==='user').length,5);
