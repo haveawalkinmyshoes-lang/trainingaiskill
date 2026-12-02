@@ -14,6 +14,7 @@ const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onEx
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
 function busy(value){state.busy=value;document.body.classList.toggle('busy',value);for(const id of ['start-session','send-message','message-input','new-training','another-goal','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
+function messageText(message){const node=el('div','message-text');const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [i,line]of message.text.split('\n').entries()){if(i)node.append(document.createTextNode('\n'));node.append(message.role==='assistant'&&headings.has(line)?el('strong','',line):document.createTextNode(line));}return node;}
 function renderChat(){
   const session=state.session;if(!session)return;
   $('answer-count').textContent=`Ответы тренера: ${session.answers}`;
@@ -22,12 +23,12 @@ function renderChat(){
   const box=$('messages');box.replaceChildren();
   for(const message of session.history){const user=message.role==='user',row=el('div','message-row '+(user?'user':'character'));
     const avatar=el('div','smart-message-avatar');avatar.append(portrait(user?userPortrait:coachPortrait));
-    const content=el('div','message-content');content.append(el('div','message-label',user?'Ты':`Твой Нейротренер · ответ ${message.answer}`),el('div','message-text',message.text));row.append(avatar,content);box.append(row);
+    const content=el('div','message-content');content.append(el('div','message-label',user?'Ты':`Твой Нейротренер · ответ ${message.answer}`),messageText(message));row.append(avatar,content);box.append(row);
   }
   const choice=!session.complete&&session.canFinish&&state.continuingFor!==session.answers;
   $('message-form').hidden=session.complete||choice;$('conversation-choice').hidden=!choice;$('chat-complete').hidden=!session.complete;
   renderCriteria(session.criteria);
-  $('completion-text').textContent=session.accepted?'Цель сформулирована корректно по SMART. Можно перейти к другой цели.':'Разговор завершён. Используй рекомендации тренера для самостоятельной доработки или попробуй другую цель.';
+  $('completion-text').textContent=session.accepted?'Цель сформулирована корректно по SMART. Можно перейти к другой цели.':'Разговор завершён. Используй рекомендации тренера для самостоятельной доработки\nили попробуй другую цель.';
   $('rating-section').hidden=!session.complete;if(session.complete)loadRating(session.id);
 }
 function renderGuide(guide){for(const id of ['setup-guide','chat-guide']){const box=$(id);box.replaceChildren();for(const item of guide){const section=el('section','smart-guide-item');section.dataset.letter=item.letter;section.append(el('h3','',`${item.letter} - ${item.name}`),el('p','criterion-definition',item.text));if(id==='chat-guide'){section.append(el('strong','criterion-status','Ещё не проверено'),el('p','criterion-reason',''));}box.append(section);}}}
@@ -59,6 +60,7 @@ $('message-form').onsubmit=async event=>{
 $('message-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form').requestSubmit();}};
 $('new-training').onclick=newTraining;
 $('another-goal').onclick=()=>{newTraining();showView('setup');};
+$('another-goal-after-rating').onclick=$('another-goal').onclick;
 $('enter-smart').onclick=()=>showView('setup');$('back-topics').onclick=()=>showView('topics');
 $('breadcrumb-topics').onclick=()=>showView('topics');
 $('continue-improving').onclick=()=>{state.continuingFor=state.session.answers;renderChat();$('message-input').focus();};

@@ -57,7 +57,7 @@ export class SmartTrainer{
       const accepted=Object.values(criteria).every(c=>c.met);
       if(!accepted&&!result.improve.trim())throw fail('Ответ тренера не прошёл проверку. Попробуй отправить сообщение ещё раз.',502);
       const conclusion=accepted?'Цель сформулирована корректно по SMART. Дорабатывать её дальше не требуется.':number>=2?'Ты можешь продолжить улучшать формулировку или закончить разговор.':'Попробуй доработать формулировку и отправить её следующим сообщением.';
-      const text=[`Что хорошо\n${result.good.trim()}`,!accepted?`Что стоит доработать\n${result.improve.trim()}`:'',`Рекомендации\n${result.recommendation.trim()}`,conclusion].filter(Boolean).join('\n\n');
+      const text=[`${number===1?'Давай без воды, по делу!':'Что хорошо:'}\n${result.good.trim()}`,!accepted?`Что стоит доработать:\n${result.improve.trim()}`:'',`Рекомендации:\n${result.recommendation.trim()}`,conclusion].filter(Boolean).join('\n\n');
       s.history=[...history,{role:'assistant',text:text.replace(/[–—]/g,'-'),answer:number,criteria}];s.answers=number;s.criteria=criteria;s.accepted=accepted;
       const view=this.view(s);s.seen.set(requestId,{message,result:view});return view;
     }finally{s.busy=false;}

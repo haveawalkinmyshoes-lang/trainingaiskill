@@ -21,6 +21,7 @@ try{
   await page.goto('http://127.0.0.1:'+app.server.address().port);await page.locator('#login-view').waitFor({state:'visible'});
   const loginPortraits=await page.locator('#login-avatars img').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('src')));assert.equal(loginPortraits.length,3);assert.equal(new Set(loginPortraits).size,3);
   assert.equal(await page.locator('.login-brand .brand-symbol').count(),0);assert.equal(await page.locator('.login-brand-name').textContent(),'Твой Нейротренер');assert.equal(await page.locator('.login-brand-caption').textContent(),'Практика рабочих навыков');
+  assert(Math.abs(await page.locator('#login-avatars img').first().evaluate(node=>node.getBoundingClientRect().width)-41.4)<0.2);
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/login-desktop.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/login-mobile.png',fullPage:true,animations:'disabled'});await page.setViewportSize({width:1440,height:1050});
   assert.match(await page.locator('#login-view').textContent(),/Достаточно фамилии и имени. Порядок любой./);
@@ -41,13 +42,16 @@ try{
   assert.equal(await page.locator('#chat-guide .smart-met,#chat-guide .smart-open').count(),0);
   async function send(text,answer){await page.locator('#message-input').fill(text);await page.locator('#send-message').click();await page.waitForFunction(n=>document.querySelector('#answer-count').textContent===`Ответы тренера: ${n}`,answer);}
   await send('Хочу быстрее отвечать клиентам',1);await page.reload();await page.locator('#chat-view').waitFor({state:'visible'});assert.match(await page.locator('#messages').textContent(),/Хочу быстрее отвечать клиентам/);
+  assert((await page.locator('.message-row.character .message-text').first().textContent()).startsWith('Давай без воды, по делу!'));assert.equal(await page.locator('.message-row.character .message-text strong').first().textContent(),'Что стоит доработать:');
   assert.equal(await page.locator('#chat-guide [data-letter="S"]').getAttribute('class'),'smart-guide-item smart-met');assert.equal(await page.locator('#chat-guide .smart-open').count(),4);assert(await page.locator('#conversation-choice').isHidden());
   await send('Сократить время ответа до двух часов',2);await page.locator('#conversation-choice').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(await page.locator('#chat-guide .smart-met').count(),2);
+  assert((await page.locator('.message-row.character .message-text').nth(1).textContent()).startsWith('Что хорошо:'));assert.equal(await page.locator('.message-row.character .message-text').nth(1).locator('strong').first().textContent(),'Что хорошо:');
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/criteria-desktop.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/criteria-mobile.png',fullPage:true,animations:'disabled'});await page.setViewportSize({width:1440,height:1050});
   await page.locator('#continue-improving').click();await send('До конца месяца сократить среднее время ответа до двух рабочих часов',3);await page.locator('#continue-improving').click();await send('Проверять новые обращения каждый час',4);
   assert(await page.locator('#chat-complete').isHidden());assert.equal(app.stats.report().totals.completed,0);await page.locator('#finish-conversation').click();
   await page.locator('#chat-complete').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(calls,4);
+  assert.match(await page.locator('#completion-text').textContent(),/\nили попробуй другую цель/);assert.equal(await page.locator('label[for="rating-improvement"] strong').count(),1);assert.equal(await page.locator('#rating-form legend').filter({hasText:'Оцените'}).count(),0);assert(await page.locator('#another-goal-after-rating').isVisible());
   const improvement='Больше примеров.\nСохранять <уточнения> & рекомендации.';
   await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-4"]').click();await page.locator('#rating-improvement').fill(improvement);await page.locator('#save-rating').click();await page.getByText('Спасибо! Оценки и ответ сохранены.',{exact:true}).waitFor();
   await page.reload();await page.locator('label[for="usefulness-5"].selected').waitFor();assert.equal(await page.locator('#feedbackQuality-4').isChecked(),true);assert.equal(await page.locator('#rating-improvement').inputValue(),improvement);
