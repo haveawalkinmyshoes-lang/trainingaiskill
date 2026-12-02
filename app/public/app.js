@@ -1,5 +1,5 @@
 import {createApi} from '/api.js';
-import {accountPortrait,alternatePortrait} from '/avatars.js';
+import {accountPortrait,alternatePortrait,portraitFiles} from '/avatars.js';
 const $=id=>document.getElementById(id);
 const state={csrf:'',session:null,busy:false,employee:null,connection:null,pending:null,hosted:false};
 const workspaceUI=null;
@@ -71,6 +71,8 @@ $('test-connection').onclick=async()=>{const button=$('test-connection');button.
 
 function showLogin(message=''){
   workspaceUI?.lock();
+  const choices=[...portraitFiles];for(let i=choices.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[choices[i],choices[j]]=[choices[j],choices[i]];}
+  $('login-avatars').replaceChildren(...choices.slice(0,3).map((src,i)=>{const img=portrait(src);img.style.setProperty('--avatar-delay',i*100+'ms');return img;}));
   document.body.classList.add('auth-locked');document.body.classList.remove('auth-checking');
   $('access-loading').hidden=true;$('login-view').hidden=false;$('login-message').textContent=message;
 }
