@@ -14,3 +14,4 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
 .conversation-person>div:last-child{min-width:0;flex:1 1 190px}.conversation-person{flex-wrap:wrap}@media(max-width:400px){.conversation-person h2{font-size:20px}}
 .feedback-paragraph{margin:0 0 16px}.feedback-paragraph:last-child{margin-bottom:0}
 #rating-scale .scale-value{white-space:nowrap}.rating-section fieldset{min-inline-size:0}.rating-section legend{max-width:100%}@media(max-width:360px){.rating-section{padding:12px}.rating-section h2{font-size:20px}.rating-stars{gap:4px}.rating-star{min-width:0;flex:1;min-height:44px;font-size:26px}}
+.topic-card p br.editorial-break{display:initial}
