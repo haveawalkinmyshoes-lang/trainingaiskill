@@ -11,11 +11,12 @@ function fixture(replies){
   }});
   return {api,calls,expired};
 }
-for(const action of ['turn','finalize','hint','plan'])test(action+': refresh stale CSRF, verify conversation, retry rejected request once',async()=>{
+for(const action of ['turn','finalize','hint','plan','smart-turn'])test(action+': refresh stale CSRF, verify conversation, retry rejected request once',async()=>{
   const f=fixture([[403,{error:'Обновите страницу: истек токен запроса'}],[200,{csrf:'fresh',required:true,employee:{fullName:'Тест'}}],[200,{id:'abc-123'}],[200,{ok:true}]]);
   const data={message:'Ответ',requestId:'unchanged'};
-  assert.deepEqual(await f.api('sessions/abc-123/'+action,data),{ok:true});
-  assert.deepEqual(f.calls.map(c=>c.path),['/api/sessions/abc-123/'+action,'/api/auth/status','/api/sessions/abc-123','/api/sessions/abc-123/'+action]);
+  const session=action==='smart-turn'?'smart/sessions/abc-123':'sessions/abc-123',suffix=action==='smart-turn'?'turn':action;
+  assert.deepEqual(await f.api(session+'/'+suffix,data),{ok:true});
+  assert.deepEqual(f.calls.map(c=>c.path),['/api/'+session+'/'+suffix,'/api/auth/status','/api/'+session,'/api/'+session+'/'+suffix]);
   assert.equal(f.calls[3].body,f.calls[0].body);assert.equal(f.calls[3].headers['X-CSRF-Token'],'fresh');assert.deepEqual(f.expired,[]);
 });
 test('Lost owner requires login without resubmitting the AI request',async()=>{

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { loadLibrary, publicCatalog, availableScenarios, route } from './lib/domain.mjs';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
+import {SmartTrainer,smartGuide} from './lib/smart-trainer.mjs';
 import { Trainer } from './lib/trainer.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
 import {LoginCodes} from './lib/login-code.mjs';
@@ -56,6 +57,7 @@ export async function createApp(options={}){
     catch(error){lastAIFailure={at:new Date().toISOString(),...safeAIFailure(error)};throw error;}
   };
   const trainer=new Trainer(library,call),owners=new Map();
+  const smartTrainer=new SmartTrainer(call);
   const journal=new PracticeJournal({secret:adminConfig.token,local:!hosted&&!access.required});
   let audit;
   const bridge=createAdminBridge({settings:adminConfig,library,trainer,
@@ -112,7 +114,7 @@ export async function createApp(options={}){
               return send(await codes.request(owner,person,req.socket.remoteAddress||'unknown'));
             }
           }else person=access.login(owner,input.fullName);
-          const oldOwner=owner;
+          const oldOwner=owner;smartTrainer.logout(oldOwner);
           access.logout(oldOwner);journal.logout(oldOwner);owners.delete(oldOwner);
           for(const [id,s]of trainer.sessions)if(s.owner===oldOwner)trainer.sessions.delete(id);
           owner=randomBytes(24).toString('hex');owners.set(owner,randomBytes(24).toString('hex'));access.grant(owner,person);
@@ -120,12 +122,20 @@ export async function createApp(options={}){
           return send(accessStatus());
         }
         if(req.method==='POST'&&url.pathname==='/api/auth/logout'){
-          await body(req);access.logout(owner);codes.cancel(owner);journal.logout(owner);owners.delete(owner);
+          await body(req);smartTrainer.logout(owner);access.logout(owner);codes.cancel(owner);journal.logout(owner);owners.delete(owner);
           for(const [id,s]of trainer.sessions)if(s.owner===owner)trainer.sessions.delete(id);
           res.setHeader('Set-Cookie',`nt_owner=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${hosted?'; Secure':''}`);
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
+        if(req.method==='GET'&&url.pathname==='/api/bootstrap'&&!options.legacyScenarios)return send({concept:'smart-goal',maxAnswers:3,guide:smartGuide,csrf:owners.get(owner),connection:safeConnection(connection),hosting:{managed:hosted}});
+        if(req.method==='POST'&&url.pathname==='/api/smart/sessions'){await body(req);return send(smartTrainer.start(owner,connection),201);}
+        const smartMatch=url.pathname.match(/^\/api\/smart\/sessions\/([a-f0-9-]+)(?:\/(turn))?$/);
+        if(smartMatch){const session=smartTrainer.get(smartMatch[1],owner);
+          if(req.method==='GET'&&!smartMatch[2])return send(smartTrainer.view(session));
+          if(req.method==='POST'&&smartMatch[2]){const input=await body(req);return send(await smartTrainer.turn(session,input.message,input.requestId));}
+        }
+        if(!options.legacyScenarios&&!['/api/settings','/api/connection'].includes(url.pathname))throw httpError('Маршрут не найден',404);
         const employee=access.current(owner),assignment=resolveEmployeeProfile(library.config,employee);
         const personalProfile=()=>{
           if(assignment)return assignment.profile.id;
@@ -195,7 +205,7 @@ export async function createApp(options={}){
         throw httpError('Маршрут не найден',404);
       }
       const assets={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css'],'/favicon.svg':['favicon.svg','image/svg+xml']};
-      assets['/workspace.js']=['workspace.js','text/javascript'];assets['/workspace.css']=['workspace.css','text/css'];assets['/avatars.js']=['avatars.js','text/javascript'];assets['/api.js']=['api.js','text/javascript'];
+      assets['/workspace.js']=['workspace.js','text/javascript'];assets['/workspace.css']=['workspace.css','text/css'];assets['/avatars.js']=['avatars.js','text/javascript'];assets['/api.js']=['api.js','text/javascript'];assets['/smart.css']=['smart.css','text/css'];
       // Only the eight packaged portraits are public; no arbitrary file paths.
       for(const gender of ['female','male'])for(let i=1;i<=4;i++){const name=gender+'-0'+i+'.webp';assets['/avatars/'+name]=['avatars/'+name,'image/webp'];}
       if(req.method!=='GET'&&req.method!=='HEAD')throw httpError('Метод не поддерживается',405);
@@ -204,7 +214,7 @@ export async function createApp(options={}){
       res.writeHead(200,{'Content-Type':asset[1]+'; charset=utf-8'});res.end(req.method==='HEAD'?undefined:content);
     }catch(error){bridge.recordError(error,req);if(!res.headersSent)send({error:error.message||'Не удалось обработать запрос'},error.status||400);else res.end();}
   });
-  return {server,trainer,access,journal};
+  return {server,trainer,smartTrainer,access,journal};
 }
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
   await envFile();

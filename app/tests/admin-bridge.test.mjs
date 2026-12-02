@@ -7,7 +7,7 @@ import {createApp} from '../server.mjs';
 const token='a-unique-test-bridge-token-with-at-least-32-characters';
 const headers={Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-06-18'};
 async function fixture(t,options={}){
-  const app=await createApp({accessRequired:true,employeeAllowlist:[{fullName:'Тестовый Сотрудник',email:'private@example.test'}],connection:{key:'private-api-key'},
+  const app=await createApp({legacyScenarios:true,accessRequired:true,employeeAllowlist:[{fullName:'Тестовый Сотрудник',email:'private@example.test'}],connection:{key:'private-api-key'},
     bridgeSettings:{token,renderKey:'',serviceId:'',allowDeploy:false},...options});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   t.after(()=>new Promise(resolve=>{app.server.closeAllConnections();app.server.close(resolve);}));

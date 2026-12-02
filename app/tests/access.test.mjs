@@ -44,7 +44,7 @@ test('Неоднозначные перестановки не выбирают 
 });
 test('Без входа закрыты каталог, сценарии, сессии и платный API; вход и выход меняют доступ',async t=>{
   let paidCalls=0;
-  const app=await createApp({accessRequired:true,employeeAllowlist:['Тестов Тест Тестович'],connection:{key:'FAKE'},call:async()=>{paidCalls++;return {text:'Подсказка'};}});
+  const app=await createApp({legacyScenarios:true,accessRequired:true,employeeAllowlist:['Тестов Тест Тестович'],connection:{key:'FAKE'},call:async()=>{paidCalls++;return {text:'Подсказка'};}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   t.after(()=>{app.server.closeAllConnections();app.server.close();});
   const base='http://127.0.0.1:'+app.server.address().port;
@@ -66,7 +66,7 @@ test('Без входа закрыты каталог, сценарии, сес�
   assert.equal((await request('sessions/'+id)).status,401);assert.equal(app.trainer.sessions.size,0);
 });
 test('Пустой обязательный список не открывает доступ',async t=>{
-  const app=await createApp({accessRequired:true,employeeAllowlist:[]});app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
+  const app=await createApp({legacyScenarios:true,accessRequired:true,employeeAllowlist:[]});app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   t.after(()=>{app.server.closeAllConnections();app.server.close();});
   const base='http://127.0.0.1:'+app.server.address().port;
   const status=await (await fetch(base+'/api/auth/status')).json();assert(status.required);assert(!status.configured);

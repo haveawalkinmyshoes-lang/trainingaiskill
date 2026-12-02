@@ -14,7 +14,7 @@ test('Автоматический профиль различает точно�
 });
 test('Должность из Битрикс24 сохраняется только после проверки кода; клиент не меняет профиль и сложность',async t=>{
   let code;
-  const app=await createApp({accessRequired:true,codeVerification:true,employeeAllowlist:[{fullName:'Тестов Тест',email:'test@example.test'}],sendCode:async data=>{code=data.code;return {position:'Финансовый директор'};},connection:{key:''}});
+  const app=await createApp({legacyScenarios:true,accessRequired:true,codeVerification:true,employeeAllowlist:[{fullName:'Тестов Тест',email:'test@example.test'}],sendCode:async data=>{code=data.code;return {position:'Финансовый директор'};},connection:{key:''}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');t.after(()=>{app.server.closeAllConnections();app.server.close();});
   const origin='http://127.0.0.1:'+app.server.address().port;
   const first=await fetch(origin+'/api/auth/status');let cookie=first.headers.get('set-cookie').split(';')[0],csrf=(await first.json()).csrf;

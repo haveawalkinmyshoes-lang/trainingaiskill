@@ -6,7 +6,7 @@ import {createApp} from '../server.mjs';
 import {withStoredRoles,roleKey,roleEncryptionKey} from '../lib/stored-roles.mjs';
 test('Вход по списку не отправляет код и не обращается к Битрикс даже при настроенном отправителе',async t=>{
   let external=0;const forbidden=async()=>{external++;throw Error('External lookup forbidden');};
-  const app=await createApp({authMode:'allowlist',accessRequired:true,employeeAllowlist:[{fullName:'Тестов Антон',position:'Менеджер по продажам'},{fullName:'Отключенный Тест',enabled:false}],sendCode:forbidden,lookupEmployee:forbidden,bridgeSettings:{token:''},connection:{key:''}});
+  const app=await createApp({legacyScenarios:true,authMode:'allowlist',accessRequired:true,employeeAllowlist:[{fullName:'Тестов Антон',position:'Менеджер по продажам'},{fullName:'Отключенный Тест',enabled:false}],sendCode:forbidden,lookupEmployee:forbidden,bridgeSettings:{token:''},connection:{key:''}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');t.after(()=>{app.server.closeAllConnections();app.server.close();});const base='http://127.0.0.1:'+app.server.address().port;
   async function login(name){const r=await fetch(base+'/api/auth/status'),cookie=r.headers.get('set-cookie').split(';')[0],s=await r.json();assert.equal(s.codeVerification,false);return fetch(base+'/api/auth/login',{method:'POST',headers:{Cookie:cookie,Origin:base,'Content-Type':'application/json','X-CSRF-Token':s.csrf},body:JSON.stringify({fullName:name})});}
   assert.equal((await login('Неизвестный Тест')).status,401);assert.equal((await login('Отключенный Тест')).status,401);
@@ -15,7 +15,7 @@ test('Вход по списку не отправляет код и не обр
   assert.equal((await fetch(base+'/data/employee-roles.enc.json')).status,404);
 });
 test('По умолчанию режим allowlist; восстановление кодов включается явно',async t=>{
-  const a=await createApp({employeeAllowlist:[],bridgeSettings:{token:''},sendCode:async()=>{throw Error('Forbidden');}});a.server.listen(0,'127.0.0.1');await once(a.server,'listening');t.after(()=>{a.server.closeAllConnections();a.server.close();});const r=await fetch('http://127.0.0.1:'+a.server.address().port+'/api/auth/status');assert.equal((await r.json()).codeVerification,false);
+  const a=await createApp({legacyScenarios:true,employeeAllowlist:[],bridgeSettings:{token:''},sendCode:async()=>{throw Error('Forbidden');}});a.server.listen(0,'127.0.0.1');await once(a.server,'listening');t.after(()=>{a.server.closeAllConnections();a.server.close();});const r=await fetch('http://127.0.0.1:'+a.server.address().port+'/api/auth/status');assert.equal((await r.json()).codeVerification,false);
 });
 test('Сохраненные должности расшифровываются только правильным ключом и не расширяют список допуска',async()=>{
   const secret='fixture-role-registry-secret-1234567890',iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',roleEncryptionKey(secret),iv),map={[roleKey(secret,'Тестов Антон')]:'Менеджер по продажам',[roleKey(secret,'Неизвестный Тест')]:'Директор'};

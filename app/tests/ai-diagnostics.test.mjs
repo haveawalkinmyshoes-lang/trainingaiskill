@@ -19,7 +19,7 @@ test('API различает баланс, лимит проекта, квоту
 });
 test('Мост показывает последнюю причину отказа API без нового платного вызова',async t=>{
   const token='bridge-test-unique-token-at-least-32-chars';let calls=0;
-  const app=await createApp({accessRequired:true,employeeAllowlist:[],connection,bridgeSettings:{token,renderKey:'',serviceId:'',allowDeploy:false},
+  const app=await createApp({legacyScenarios:true,accessRequired:true,employeeAllowlist:[],connection,bridgeSettings:{token,renderKey:'',serviceId:'',allowDeploy:false},
     call:async(...args)=>{calls++;return structuredCall(...args,rejectProvider('credit_balance_exhausted'));}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   t.after(()=>new Promise(resolve=>{app.server.closeAllConnections();app.server.close(resolve);}));

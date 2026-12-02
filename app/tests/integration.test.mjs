@@ -14,7 +14,7 @@ test('Ошибка 429 различает баланс и скорость бе�
   }
 });
 async function fixture(t,call){
-  const app=await createApp({library,connection:{key:'',model:'fixture-model'},call});app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
+  const app=await createApp({legacyScenarios:true,library,connection:{key:'',model:'fixture-model'},call});app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   t.after(()=>new Promise(resolve=>{app.server.closeAllConnections();app.server.close(resolve);}));
   const origin=`http://127.0.0.1:${app.server.address().port}`;
   const initial=await fetch(origin+'/api/bootstrap'),cookie=initial.headers.get('set-cookie').split(';')[0],bootstrap=await initial.json();

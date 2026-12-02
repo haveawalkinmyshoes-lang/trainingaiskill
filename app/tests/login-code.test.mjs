@@ -22,7 +22,7 @@ test('Повторная отправка аннулирует прошлый к
   assert.equal(sent.length,2);assert.deepEqual(codes.verify('a',sent[1].code),{fullName:person.fullName});
 });
 test('API не впускает по одному ФИО; код только для почты из списка, после проверки cookie меняется',async t=>{
-  let mail;const app=await createApp({accessRequired:true,employeeAllowlist:[person],codeVerification:true,sendCode:async data=>{mail=data;}});
+  let mail;const app=await createApp({legacyScenarios:true,accessRequired:true,employeeAllowlist:[person],codeVerification:true,sendCode:async data=>{mail=data;}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');t.after(()=>{app.server.closeAllConnections();app.server.close();});
   const base='http://127.0.0.1:'+app.server.address().port;const first=await fetch(base+'/api/auth/status');let cookie=first.headers.get('set-cookie').split(';')[0],csrf=(await first.json()).csrf;
   const post=(route,data)=>fetch(base+'/api/'+route,{method:'POST',headers:{Cookie:cookie,Origin:base,'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(data)});
