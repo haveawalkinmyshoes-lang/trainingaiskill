@@ -213,3 +213,8 @@ button, input, select, textarea, .rating-star, .otp-cell {
 .composer-bottom .send-button {
   margin-left: 0;
 }
+
+.composer-shortcuts {
+  text-align: right;
+  line-height: 1.5;
+}
