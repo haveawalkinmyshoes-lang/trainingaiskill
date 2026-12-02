@@ -19,13 +19,26 @@ function startSetupTimer(open) {
   setupReady = false;
   updateStartButton();
   const notice = $('setup-reading-notice');
-  notice.hidden = !open || !state.connection?.configured;
-  if (!open) return;
-  setupTimer = setTimeout(() => {
-    setupReady = true;
-    notice.hidden = true;
-    updateStartButton();
-  }, setupReadingTime);
+  const countdown = $('setup-countdown');
+  const waiting = open && state.connection?.configured;
+  notice.hidden = countdown.hidden = !waiting;
+  if (!waiting) return;
+
+  const deadline = performance.now() + setupReadingTime;
+  function tick() {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      setupReady = true;
+      notice.hidden = countdown.hidden = true;
+      updateStartButton();
+      return;
+    }
+    const seconds = Math.ceil(remaining / 1000);
+    countdown.textContent = String(seconds);
+    const untilNextSecond = remaining - (seconds - 1) * 1000;
+    setupTimer = setTimeout(tick, Math.ceil(untilNextSecond));
+  }
+  tick();
 }
 function showView(name){refreshBrandAvatar();for(const id of ['topics','setup','chat','statistics'])$(id+'-view').hidden=name!==id;startSetupTimer(name==='setup');$('nav-statistics').classList.toggle('active',name==='statistics');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});}
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;state.continuingFor=-1;sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}

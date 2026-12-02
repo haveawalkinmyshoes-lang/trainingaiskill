@@ -35,17 +35,22 @@ try{
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/topics-desktop.png',fullPage:true,animations:'disabled'});
   await page.clock.install();
   const startButton = page.locator('#start-session');
+  const countdown = startButton.locator('#setup-countdown');
   const topicAvatar=await page.locator('#brand-avatar img').getAttribute('src');assert.equal(await page.locator('.brand-symbol,.brand-mark').count(),0);
   await page.locator('#enter-smart').click();await page.locator('#setup-view').waitFor({state:'visible'});assert.notEqual(await page.locator('#brand-avatar img').getAttribute('src'),topicAvatar);assert.equal(await page.locator('#app-favicon').getAttribute('href'),await page.locator('#brand-avatar img').getAttribute('src'));
   assert(await startButton.isDisabled());
   assert(await page.locator('#setup-reading-notice').isVisible());
+  assert.equal(await countdown.innerText(),'5');
   await page.clock.fastForward(3000);
   assert(await startButton.isDisabled());
   assert.equal(await page.locator('#breadcrumb-current').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Постановка задач по SMART');assert(await page.locator('#breadcrumb-current').isVisible());await page.locator('#breadcrumb-topics').click();await page.locator('#topics-view').waitFor({state:'visible'});assert(await page.locator('#breadcrumb-current').isHidden());await page.locator('#enter-smart').click();
-  await page.clock.fastForward(2000);
-  assert(await startButton.isDisabled());
-  await page.clock.fastForward(3000);
+  for (const seconds of ['5','4','3','2','1']) {
+    assert(await startButton.isDisabled());
+    assert.equal(await countdown.innerText(),seconds);
+    await page.clock.fastForward(1000);
+  }
   assert(await startButton.isEnabled());
+  assert(await countdown.isHidden());
   assert(await page.locator('#setup-reading-notice').isHidden());
   assert.equal(await page.locator('#employee-top-name').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Твой Нейротренер');
   assert.equal(await page.locator('[data-topic],#scenario-list,#nav-leaderboard,#show-result').count(),0);

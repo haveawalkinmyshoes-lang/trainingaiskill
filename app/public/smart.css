@@ -27,3 +27,15 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
   margin-top: 8px;
   overflow-wrap: anywhere;
 }
+
+.setup-countdown {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 1.25em;
+  height: 1.25em;
+  border-radius: 50%;
+  background: #d3dfe4;
+  color: #365360;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
