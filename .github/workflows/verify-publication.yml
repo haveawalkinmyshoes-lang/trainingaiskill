@@ -44,6 +44,8 @@ jobs:
                   health = json.loads(get(base + '/healthz'))
                   if health.get('ok') is not True:
                       raise RuntimeError('Healthcheck failed')
+                  if health.get('revision') != revision:
+                      raise RuntimeError('Waiting for this backend revision')
                   mismatches = [route for route, content in expected.items() if get(base + route) != content]
                   if not mismatches:
                       print(json.dumps({'published': True, 'revision': revision, 'url': base, 'paidApiCalls': 0}))

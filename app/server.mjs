@@ -82,7 +82,7 @@ export async function createApp(options={}){
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const send=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
     try{
-      if(req.method==='GET'&&req.url==='/healthz')return send({ok:true});
+      if(req.method==='GET'&&req.url==='/healthz')return send({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local'});
       const host=req.headers.host||'';
       const publicUrl=hosted&&(process.env.PUBLIC_URL||process.env.RENDER_EXTERNAL_URL);
       if(hosted&&!publicUrl)throw httpError('Администратору нужно настроить PUBLIC_URL',503);
