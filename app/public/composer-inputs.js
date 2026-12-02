@@ -10,6 +10,7 @@ export function createComposerInputs({api, activeSession}) {
   const attach = $('attach-goal');
   const dictate = $('dictate-goal');
   const send = $('send-message');
+  const finishConversation = $('finish-conversation');
   const status = $('composer-input-status');
   const panel = $('imported-goals');
   const select = $('imported-goal');
@@ -29,6 +30,7 @@ export function createComposerInputs({api, activeSession}) {
     attach.disabled = !active || Boolean(pending);
     dictate.disabled = !active || (Boolean(pending) && !recording);
     send.disabled = !active || Boolean(pending);
+    finishConversation.disabled = send.disabled;
     use.disabled = !active || Boolean(pending);
     dictate.classList.toggle('recording', recording);
     const label = recording ? 'Остановить запись и распознать' : 'Начать диктовку';

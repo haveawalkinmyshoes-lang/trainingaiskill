@@ -70,7 +70,7 @@ const composerInputs = createComposerInputs({api, activeSession:() =>
 });
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src;}
-function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
+function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','continue-improving','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
 function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function renderChat(){
@@ -84,7 +84,8 @@ function renderChat(){
     const content=el('div','message-content');content.append(el('div','message-label',user?'Ты':`Твой Нейротренер · ответ ${message.answer}`),messageText(message));row.append(avatar,content);box.append(row);
   }
   const choice=!session.complete&&session.canFinish&&state.continuingFor!==session.answers;
-  $('message-form').hidden=session.complete||choice;$('conversation-choice').hidden=!choice;
+  $('message-form').hidden = session.complete;
+  $('conversation-choice').hidden = !choice;
   composerInputs.sync();
   $('insert-last-answer').hidden = session.complete || session.answers === 0;
   $('message-input').placeholder = session.answers > 0
@@ -152,9 +153,9 @@ $('message-form').onsubmit=async event=>{
 };
 $('message-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form').requestSubmit();}};
 function focusGoalInput() {
-  if ($('message-form').hidden) {
+  if (!$('conversation-choice').hidden) {
     state.continuingFor = state.session.answers;
-    renderChat();
+    $('conversation-choice').hidden = true;
   }
   $('message-input').focus();
 }
@@ -175,7 +176,19 @@ $('topics-after-rating').onclick = newTraining;
 $('enter-smart').onclick=()=>showView('setup');$('back-topics').onclick=()=>showView('topics');
 $('breadcrumb-topics').onclick=()=>showView('topics');
 $('continue-improving').onclick = focusGoalInput;
-$('finish-conversation').onclick=async()=>{if(state.busy)return;busy(true);try{acceptSession(await api(`smart/sessions/${state.session.id}/finish`,{}));renderChat();}catch(error){toast(error.message);}finally{busy(false);}};
+$('finish-conversation').onclick = async () => {
+  if ($('finish-conversation').disabled) return;
+  busy(true);
+  try {
+    acceptSession(await api(`smart/sessions/${state.session.id}/finish`, {}));
+    composerInputs.reset();
+    renderChat();
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    busy(false);
+  }
+};
 $('sidebar-toggle').replaceChildren(document.createTextNode('‹'));
 $('sidebar-toggle').onclick=()=>{const mobile=matchMedia('(max-width:960px)').matches;document.body.classList.toggle(mobile?'sidebar-mobile-open':'sidebar-collapsed');const expanded=mobile?document.body.classList.contains('sidebar-mobile-open'):!document.body.classList.contains('sidebar-collapsed');$('sidebar-toggle').setAttribute('aria-expanded',String(expanded));$('sidebar-toggle').setAttribute('aria-label',expanded?'Свернуть меню':'Развернуть меню');$('sidebar-toggle').textContent=expanded?'‹':'›';};
 $('settings-open').onclick=()=>{for(const [id,value]of [['api-base',state.connection.base],['api-model',state.connection.model],['api-style',state.connection.style]])$(id).value=value;$('api-key').value='';$('settings-dialog').showModal();};
