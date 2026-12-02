@@ -6,6 +6,8 @@ import { randomBytes } from 'node:crypto';
 import { loadLibrary, publicCatalog, availableScenarios, route } from './lib/domain.mjs';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
 import {SmartTrainer,smartGuide} from './lib/smart-trainer.mjs';
+import {SmartStats} from './lib/smart-stats.mjs';
+import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
 import { Trainer } from './lib/trainer.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
 import {LoginCodes} from './lib/login-code.mjs';
@@ -59,6 +61,10 @@ export async function createApp(options={}){
   const trainer=new Trainer(library,call),owners=new Map();
   const smartTrainer=new SmartTrainer(call);
   const journal=new PracticeJournal({secret:adminConfig.token,local:!hosted&&!access.required});
+  if(process.env.SMART_STATS_ADMIN_CODE){if(process.env.SMART_STATS_ADMIN_CODE.length<12)throw new Error('SMART_STATS_ADMIN_CODE должен содержать минимум 12 символов');journal.adminCode=process.env.SMART_STATS_ADMIN_CODE;}
+  const statsFile=options.statsPath??(options.legacyScenarios?':memory:':process.env.SMART_STATS_DB_FILE);
+  const stats=new SmartStats(statsFile||path.join(here,'..','.data','smart-stats.sqlite'));
+  const statsStorage=()=>({...stats.storage(),durableAcrossDeploys:stats.persistent&&!hosted});
   let audit;
   const bridge=createAdminBridge({settings:adminConfig,library,trainer,
     runAudit:args=>{audit??=new ScenarioAudit(library,connection,call);return audit.run(args);},
@@ -66,7 +72,7 @@ export async function createApp(options={}){
       topics:library.config.ui.topic_selector.options,scenarioCount:library.config.scenarios.length,profileCount:library.config.job_profiles.length,scenarioRevision:library.config.scenario_revision||'2.0',learningCriteriaCount:library.config.scenarios.reduce((n,s)=>n+(s.learning_rubric?.length||0),0),
       ai:{configured:Boolean(connection.key),model:connection.model,style:connection.style,callsInCurrentWindow:aiCalls,windowStartedAt:new Date(usageStart).toISOString(),limitPerDay:Number(process.env.MAX_AI_CALLS_PER_DAY||200),lastFailure:lastAIFailure,lastSuccessAt:lastAISuccessAt},
       access:{required:access.required,allowlistConfigured:access.people.size>0,codeVerification,bitrixConfigured:Boolean(sendCode),profilesConfigured:[...access.people.values()].filter(p=>resolveEmployeeProfile(library.config,p)).length},
-      dataStorage:'in_memory_reset_on_restart'}),
+      dataStorage:options.legacyScenarios?'in_memory_reset_on_restart':statsStorage()}),
     checkAI:async(args={})=>{const tested={...connection,...(args.model?{model:args.model}:{})};if(args.roleplay)return checkRoleplay(library,tested,call);const result=await call(tested,'Верни JSON {"ok":true}. Это проверка соединения.',{},schemas.connection,'trainer_bridge_connection');if(result.ok!==true)throw httpError('ИИ не подтвердил соединение',502);return {ok:true,model:tested.model};},
     ...(options.bridgeFetch?{fetchImpl:options.bridgeFetch}:{})});
   const server=http.createServer(async(req,res)=>{
@@ -128,12 +134,29 @@ export async function createApp(options={}){
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
-        if(req.method==='GET'&&url.pathname==='/api/bootstrap'&&!options.legacyScenarios)return send({concept:'smart-goal',maxAnswers:3,guide:smartGuide,csrf:owners.get(owner),connection:safeConnection(connection),hosting:{managed:hosted}});
-        if(req.method==='POST'&&url.pathname==='/api/smart/sessions'){await body(req);return send(smartTrainer.start(owner,connection),201);}
+        if(req.method==='GET'&&url.pathname==='/api/bootstrap'&&!options.legacyScenarios)return send({concept:'smart-goal',maxAnswers:3,guide:smartGuide,csrf:owners.get(owner),connection:safeConnection(connection),hosting:{managed:hosted},statistics:{storage:statsStorage(),adminAuthorized:journal.authorized(owner),adminConfigured:Boolean(journal.adminCode)||journal.local}});
+        if(req.method==='POST'&&url.pathname==='/api/smart/admin/login'){const input=await body(req);return send(journal.loginAdmin(owner,input.code));}
+        if(req.method==='GET'&&['/api/smart/statistics','/api/smart/statistics.csv','/api/smart/statistics.xlsx'].includes(url.pathname)){
+          if(!journal.authorized(owner))throw httpError('Для просмотра статистики нужен код администратора',403);
+          if(url.pathname.endsWith('.csv')){res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="smart-statistics.csv"'});res.end(stats.csv(url.searchParams.get('period')||'all'));return;}
+          const report=stats.report(url.searchParams.get('period')||'all');report.storage=statsStorage();
+          if(url.pathname.endsWith('.xlsx')){res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="smart-statistics.xlsx"'});res.end(statisticsXlsx(report));return;}
+          return send(report);
+        }
+        const ratingMatch=url.pathname.match(/^\/api\/smart\/ratings\/([a-f0-9-]+)$/);
+        if(ratingMatch){
+          if(req.method==='GET')return send({rating:stats.rating(ratingMatch[1],access.current(owner),owner)});
+          if(req.method==='POST')return send(stats.rate(ratingMatch[1],access.current(owner),owner,await body(req)));
+        }
+        if(req.method==='POST'&&url.pathname==='/api/smart/sessions'){
+          await body(req);const result=smartTrainer.start(owner,connection);smartTrainer.get(result.id,owner).employee=access.current(owner);
+          for(const session of smartTrainer.sessions.values())if(session.owner===owner)stats.capture(session);
+          return send(result,201);
+        }
         const smartMatch=url.pathname.match(/^\/api\/smart\/sessions\/([a-f0-9-]+)(?:\/(turn))?$/);
         if(smartMatch){const session=smartTrainer.get(smartMatch[1],owner);
           if(req.method==='GET'&&!smartMatch[2])return send(smartTrainer.view(session));
-          if(req.method==='POST'&&smartMatch[2]){const input=await body(req);return send(await smartTrainer.turn(session,input.message,input.requestId));}
+          if(req.method==='POST'&&smartMatch[2]){const input=await body(req);const result=await smartTrainer.turn(session,input.message,input.requestId);stats.capture(session);return send(result);}
         }
         if(!options.legacyScenarios&&!['/api/settings','/api/connection'].includes(url.pathname))throw httpError('Маршрут не найден',404);
         const employee=access.current(owner),assignment=resolveEmployeeProfile(library.config,employee);
@@ -214,7 +237,8 @@ export async function createApp(options={}){
       res.writeHead(200,{'Content-Type':asset[1]+'; charset=utf-8'});res.end(req.method==='HEAD'?undefined:content);
     }catch(error){bridge.recordError(error,req);if(!res.headersSent)send({error:error.message||'Не удалось обработать запрос'},error.status||400);else res.end();}
   });
-  return {server,trainer,smartTrainer,access,journal};
+  server.once('close',()=>stats.close());
+  return {server,trainer,smartTrainer,access,journal,stats};
 }
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
   await envFile();

@@ -6,7 +6,7 @@ const workspaceUI=null;
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function uiIcon(){const span=el('span','',' →');span.setAttribute('aria-hidden','true');return span;}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-function showView(name){$('setup-view').hidden=name!=='setup';$('chat-view').hidden=name!=='chat';document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});}
+function showView(name){for(const id of ['setup','chat','statistics'])$(id+'-view').hidden=name!==id;$('nav-statistics').classList.toggle('active',name==='statistics');$('new-training').classList.toggle('active',name!=='statistics');document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});}
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('setup');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;showView('setup');}toast(message);
@@ -22,25 +22,27 @@ function renderChat(){
   const box=$('messages');box.replaceChildren();
   for(const message of session.history){const user=message.role==='user',row=el('div','message-row '+(user?'user':'character'));
     const avatar=el('div','smart-message-avatar');avatar.append(portrait(user?userPortrait:coachPortrait));
-    const content=el('div','message-content');content.append(el('div','message-label',user?(state.employee?.fullName?.split(/\s+/).slice(0,2).join(' ')||'Ты'):`Тренер · ответ ${message.answer} из 3`),el('div','message-text',message.text));row.append(avatar,content);box.append(row);
+    const content=el('div','message-content');content.append(el('div','message-label',user?'Ты':`Твой Нейротренер · ответ ${message.answer} из 3`),el('div','message-text',message.text));row.append(avatar,content);box.append(row);
   }
   $('message-form').hidden=session.complete;$('chat-complete').hidden=!session.complete;
   $('completion-text').textContent=session.accepted?'Цель сформулирована корректно по SMART. Можно перейти к другой цели.':'Разговор завершён. Используй рекомендации тренера для самостоятельной доработки или попробуй другую цель.';
+  $('rating-section').hidden=!session.complete;if(session.complete)loadRating(session.id);
 }
-function renderGuide(guide){for(const id of ['setup-guide','chat-guide']){const box=$(id);box.replaceChildren();for(const item of guide){const section=el('section','smart-guide-item');section.append(el('h3','',`${item.letter} — ${item.name}`),el('p','',item.text));box.append(section);}}}
+function renderGuide(guide){for(const id of ['setup-guide','chat-guide']){const box=$(id);box.replaceChildren();for(const item of guide){const section=el('section','smart-guide-item');section.append(el('h3','',`${item.letter} - ${item.name}`),el('p','',item.text));box.append(section);}}}
 async function init(){
   try{
     const access=await api('auth/status');state.csrf=access.csrf;state.employee=access.employee;configureLogin(access);
     $('access-loading').hidden=true;document.body.classList.remove('auth-checking');
     if(access.required&&!access.employee){showLogin(access.configured?'':'Список сотрудников ещё не загружен. Обратись к организатору.');$('login-submit').disabled=!access.configured;return;}
     $('login-view').hidden=true;document.body.classList.remove('auth-locked');$('employee-account').hidden=!access.employee;
-    const name=access.employee?.fullName?.split(/\s+/).slice(0,2).join(' ')||'Ты';$('signed-in-name').textContent=name;$('employee-top-name').textContent=name;
+    const name=access.employee?.fullName?.split(/\s+/).slice(0,2).join(' ')||'Ты';$('signed-in-name').textContent=name;$('employee-top-name').textContent='Твой Нейротренер';
     $('employee-top-avatar').replaceChildren(portrait(accountPortrait(access.employee?.fullName||'Участник')));
-    const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);renderGuide(catalog.guide);
+    const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
     $('setup-mode-notice').textContent=state.connection.configured?'':'Тренер пока не подключён. '+(state.hosted?'Обратись к организатору.':'Добавь ключ в настройках ИИ.');
     $('start-session').disabled=!state.connection.configured;showView('setup');
     const saved=sessionStorage.getItem('nt-current-session');if(saved){try{acceptSession(await api('smart/sessions/'+saved));renderChat();showView('chat');}catch(error){sessionStorage.removeItem('nt-current-session');toast(error.message);}}
+    if(location.hash==='#/admin')await openStatistics();
   }catch(error){$('access-loading').hidden=true;document.body.classList.remove('auth-checking');showLogin(error.message);}
 }
 $('start-session').onclick=async()=>{if(state.busy)return;busy(true);try{acceptSession(await api('smart/sessions',{}));state.pending=null;$('message-input').value='';$('message-error').hidden=true;renderChat();showView('chat');}catch(error){toast(error.message);}finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}};
@@ -118,5 +120,38 @@ $('sign-out').addEventListener('click',async()=>{
 });
 
 
+for(const [id,name]of [['usefulness-stars','usefulness'],['feedback-quality-stars','feedbackQuality']]){
+  for(let value=1;value<=5;value++){const input=el('input');input.type='radio';input.name=name;input.value=String(value);input.id=name+'-'+value;input.required=true;input.setAttribute('aria-describedby','rating-scale');const label=el('label','rating-star','★');label.htmlFor=input.id;label.title=value+' из 5';input.setAttribute('aria-label',value+' из 5');$(id).append(input,label);}
+  $(id).onchange=()=>paintStars();
+}
+function paintStars(){for(const id of ['usefulness-stars','feedback-quality-stars']){const inputs=[...$(id).querySelectorAll('input')],selected=Number(inputs.find(i=>i.checked)?.value||0);for(const input of inputs)input.nextElementSibling.classList.toggle('selected',Number(input.value)<=selected);}}
+async function loadRating(id){
+  $('rating-form').reset();paintStars();$('rating-status').textContent='Загружаем оценки…';$('save-rating').disabled=true;
+  try{const {rating}=await api('smart/ratings/'+id);if(state.session?.id!==id)return;if(rating){for(const name of ['usefulness','feedbackQuality'])$('rating-form').elements[name].value=String(rating[name]);paintStars();$('rating-status').textContent='Оценки сохранены. Можно изменить их и сохранить снова.';}else $('rating-status').textContent='Оценки добровольные. Можно перейти к другой цели.';}
+  catch(error){if(state.session?.id===id)$('rating-status').textContent=error.message;}
+  finally{if(state.session?.id===id)$('save-rating').disabled=false;}
+}
+$('rating-form').onsubmit=async event=>{event.preventDefault();const id=state.session?.id;if(!id)return;$('save-rating').disabled=true;$('rating-status').textContent='Сохраняем…';
+  try{await api('smart/ratings/'+id,{usefulness:Number($('rating-form').elements.usefulness.value),feedbackQuality:Number($('rating-form').elements.feedbackQuality.value)});if(state.session?.id===id)$('rating-status').textContent='Спасибо! Обе оценки сохранены.';}
+  catch(error){if(state.session?.id===id)$('rating-status').textContent=error.message;}finally{$('save-rating').disabled=false;}
+};
+const metric=value=>value===null||value===undefined?'-':new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(value);
+async function openStatistics(){if(state.busy)return;showView('statistics');$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
+  if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}
+  if(state.statistics.adminAuthorized)await loadStatistics();else $('statistics-status').textContent='Введи прежний код администратора Нейротренера.';
+}
+async function loadStatistics(){
+  $('statistics-status').textContent='Загружаем статистику…';
+  try{const data=await api('smart/statistics?period='+$('statistics-period').value);$('statistics-login').hidden=true;$('statistics-content').hidden=false;
+    $('statistics-status').textContent=data.storage.durableAcrossDeploys?'Статистика сохраняется в базе данных.':'Внимание: постоянное серверное хранение не подтверждено. Скачай Excel перед перезапуском или обновлением сервера. Выгрузка сохраняет данные на момент скачивания.';
+    const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings],['Польза / 5',data.totals.usefulness],['Качество ОС / 5',data.totals.feedbackQuality]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
+    $('statistics-rows').replaceChildren();for(const item of data.employees){const row=el('tr');for(const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt)])row.append(el('td','',String(value)));$('statistics-rows').append(row);}$('statistics-empty').hidden=Boolean(data.employees.length);
+  }catch(error){$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}
+}
+$('nav-statistics').onclick=openStatistics;
+$('statistics-login').onsubmit=async event=>{event.preventDefault();try{await api('smart/admin/login',{code:$('statistics-code').value});state.statistics.adminAuthorized=true;$('statistics-code').value='';await loadStatistics();}catch(error){$('statistics-status').textContent=error.message;}};
+$('statistics-refresh').onclick=loadStatistics;$('statistics-period').onchange=loadStatistics;
+async function exportStatistics(extension){try{const response=await fetch('/api/smart/statistics.'+extension+'?period='+$('statistics-period').value,{credentials:'same-origin'});if(!response.ok)throw new Error('Выгрузка недоступна. Открой статистику и войди снова.');const url=URL.createObjectURL(await response.blob()),link=el('a');link.href=url;link.download='smart-statistics.'+extension;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){$('statistics-status').textContent=error.message;}}
+$('statistics-export').onclick=()=>exportStatistics('csv');$('statistics-excel').onclick=()=>exportStatistics('xlsx');
 renderCodeDigits(false);
 await init();

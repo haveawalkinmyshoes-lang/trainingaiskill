@@ -1,4 +1,8 @@
 .work/
+.data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 app/.env
 app/test-output/
 node_modules/

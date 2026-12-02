@@ -34,7 +34,10 @@ test('Имя и фамилия в обоих порядках сохраняют
   assert.throws(()=>access.login('x','Артём'),/Доступ не найден/);
   const full=new EmployeeAccess(['Тестов Артём Тестович']);
   for(const name of ['Артём Тестов Тестович','Артём Тестович Тестов'])assert.equal(full.login(name,name).fullName,'Тестов Артём Тестович');
-  assert.throws(()=>full.login('x','Артём Тестов'),/Доступ не найден/);
+  assert.equal(full.login('x','Артём Тестов').fullName,'Тестов Артём Тестович');
+  const namesakes=new EmployeeAccess(['Тестов Артём Тестович','Тестов Артём Иванович']);
+  assert.throws(()=>namesakes.login('x','Артём Тестов'),/неоднозначно/);
+  assert.equal(namesakes.login('x','Артём Тестов Иванович').fullName,'Тестов Артём Иванович');
 });
 test('Неоднозначные перестановки не выбирают получателя, отключенные записи не мешают',()=>{
   const records=[{fullName:'Тестов Артём',email:'first@example.test'},{fullName:'Артём Тестов',email:'second@example.test'}];

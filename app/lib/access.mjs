@@ -6,7 +6,7 @@ export function normalizeFullName(value){
 function nameVariants(fullName){
   const parts=normalizeFullName(fullName).split(' '),variants=new Set([parts.join(' ')]);
   if(parts.length===2||parts.length===3)variants.add([parts[1],parts[0],...parts.slice(2)].join(' '));
-  if(parts.length===3)variants.add([parts[1],parts[2],parts[0]].join(' '));
+  if(parts.length===3){variants.add([parts[1],parts[2],parts[0]].join(' '));variants.add(parts.slice(0,2).join(' '));variants.add([parts[1],parts[0]].join(' '));}
   return variants;
 }
 export async function loadEmployeeAllowlist({env=process.env,readText=readFile}={}){

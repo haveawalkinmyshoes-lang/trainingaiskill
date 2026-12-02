@@ -42,7 +42,7 @@ test('Classic SMART guide and informal supportive coaching instructions',()=>{
   assert.match(smartInstruction,/Всегда обращайся на «ты»/);assert.match(smartInstruction,/Не доводи формулировку до идеала/);
 });
 test('Default HTTP app offers only SMART, without a job profile; access and logout protect sessions',async t=>{
-  let calls=0;const app=await createApp({accessRequired:true,employeeAllowlist:[{fullName:'Тестов Тест'}],connection,call:async()=>{calls++;return feedback();}});
+  let calls=0;const app=await createApp({statsPath:':memory:',accessRequired:true,employeeAllowlist:[{fullName:'Тестов Тест'}],connection,call:async()=>{calls++;return feedback();}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');t.after(()=>{app.server.closeAllConnections();app.server.close();});
   const base='http://127.0.0.1:'+app.server.address().port;let cookie='',csrf='';
   async function req(path,data){const response=await fetch(base+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{Cookie:cookie,Origin:base,...(data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf})},body:data===undefined?undefined:JSON.stringify(data)});if(response.headers.get('set-cookie'))cookie=response.headers.get('set-cookie').split(';')[0];const value=await response.json();if(value.csrf)csrf=value.csrf;return {status:response.status,value};}
