@@ -1,6 +1,6 @@
 .smart-start{display:grid;grid-template-columns:1.15fr 1fr;gap:28px;align-items:start}.smart-start .aside-card{padding:30px}.smart-start .primary-button{margin:8px 0 16px}.smart-guide-item{padding:16px 0;border-bottom:1px solid var(--line)}.smart-guide-item:first-child{padding-top:0}.smart-guide-item:last-child{border:0;padding-bottom:0}.smart-guide-item h3{font-size:15px;margin-bottom:7px}.smart-guide-item p{font-size:13px;margin:0;color:var(--muted);line-height:1.7}.chat-layout{grid-template-columns:minmax(0,1fr) 300px}.message-text{white-space:pre-wrap;overflow-wrap:anywhere}.smart-message-avatar{flex-shrink:0}.smart-message-avatar img{width:36px;height:36px;object-fit:cover;border-radius:50%}.message-row{gap:12px}.message-content{min-width:0}.message-row.user .smart-message-avatar{order:2}.composer-bottom{gap:12px}.composer-bottom>span{font-size:11px;color:var(--muted)}.person-avatar img,.account-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}#message-error{margin:14px 0 0}.sidebar .nav-icon{font-size:24px}.sidebar #sidebar-toggle{margin-top:24px}#setup-mode-notice:empty{display:none}.conversation-guidance{margin-top:18px}body.auth-locked main,body.auth-checking main{display:none}
 @media(max-width:1100px){.smart-start{gap:20px}.chat-layout{grid-template-columns:minmax(0,1fr) 260px}}
-.conversation-choice{margin:24px 0;padding:20px;background:#edf3f4;border:1px solid var(--line);border-radius:14px}.conversation-choice-buttons{display:flex;flex-wrap:wrap;gap:12px}.conversation-choice-buttons button{white-space:normal;line-height:1.5}.criterion-status{display:block;font-size:12px;margin:12px 0 5px}.smart-guide-item .criterion-reason{font-size:12px}.smart-guide-item.smart-met,.smart-guide-item.smart-open{padding:16px;border:1px solid;border-radius:12px;margin:12px 0}.smart-guide-item.smart-met{background:#e8f3eb;border-color:#c2dcc9}.smart-guide-item.smart-met .criterion-status{color:#3e6650}.smart-guide-item.smart-open{background:#f9e8e8;border-color:#e6c6c6}.smart-guide-item.smart-open .criterion-status{color:#80504c}#topics-view .topic-card{min-height:240px;text-align:left}#back-topics{margin-bottom:20px}@media(max-width:760px){.conversation-choice-buttons{flex-direction:column}.conversation-choice-buttons button{width:100%}#topics-view .topic-card{display:block}#topics-view .topic-card h2{margin-top:16px}}
+.criterion-status{display:block;font-size:12px;margin:12px 0 5px}.smart-guide-item .criterion-reason{font-size:12px}.smart-guide-item.smart-met,.smart-guide-item.smart-open{padding:16px;border:1px solid;border-radius:12px;margin:12px 0}.smart-guide-item.smart-met{background:#e8f3eb;border-color:#c2dcc9}.smart-guide-item.smart-met .criterion-status{color:#3e6650}.smart-guide-item.smart-open{background:#f9e8e8;border-color:#e6c6c6}.smart-guide-item.smart-open .criterion-status{color:#80504c}#topics-view .topic-card{min-height:240px;text-align:left}#back-topics{margin-bottom:20px}@media(max-width:760px){#topics-view .topic-card{display:block}#topics-view .topic-card h2{margin-top:16px}}
 @media(max-width:760px){.smart-start,.chat-layout{grid-template-columns:minmax(0,1fr)}.smart-start .aside-card{padding:22px}.session-aside{display:block;position:static}.composer-bottom{flex-wrap:wrap}.composer-bottom .send-button{margin-left:auto}.chat-heading h1{font-size:28px}.smart-message-avatar{display:none}.view{min-width:0}}
 .rating-section{margin-top:24px}.rating-section>p{font-size:13px;color:var(--muted)}.rating-section fieldset{margin:0 0 24px;padding:0;border:0}.rating-section legend{font-weight:600;line-height:1.6;margin-bottom:12px}.rating-stars{display:flex;gap:8px;position:relative}.rating-stars input{position:absolute;width:1px;height:1px;opacity:0}.rating-star{display:grid;place-items:center;min-width:44px;min-height:44px;margin:0;font-size:32px;line-height:1;color:#788b94;background:#f0f4f4;border-radius:8px;cursor:pointer}.rating-star.selected{color:#715600;background:#fbf0b8}.rating-stars input:focus-visible+label{outline:3px solid var(--blue);outline-offset:3px}.rating-stars input:checked+label{box-shadow:inset 0 0 0 2px var(--blue)}#rating-status{margin:14px 0 0;font-size:13px}.stats-login{max-width:480px}.stats-login input{margin-bottom:20px}.statistics-controls{display:flex;align-items:end;gap:16px;flex-wrap:wrap;margin:24px 0}.statistics-controls label{margin:0}.statistics-controls select{display:block;margin-bottom:0}.statistics-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:24px 0}.statistics-metric{display:flex;flex-direction:column;gap:12px;background:white;border:1px solid var(--line);border-radius:14px;padding:22px}.statistics-metric strong{font-size:28px}.statistics-metric span{font-size:13px}.stats-table-wrap{max-width:100%;overflow:auto;background:white;border:1px solid var(--line);border-radius:14px}.stats-table{border-collapse:collapse;min-width:960px;width:100%;font-size:13px}.stats-table caption{text-align:left;padding:20px;font-size:18px;font-weight:600}.stats-table th,.stats-table td{padding:14px 16px;text-align:left;border-bottom:1px solid var(--line)}.stats-table th{background:#eaf0f1}#statistics-status{line-height:1.7;background:#fbf5dd;border-radius:10px;padding:14px}#statistics-status:empty{display:none}@media(max-width:760px){.statistics-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.statistics-controls button{width:100%}.rating-star{min-width:40px;min-height:44px}.rating-stars{gap:6px}}
 #chat-guide .smart-met .criterion-definition,#chat-guide .smart-open .criterion-definition{display:none}#chat-guide .smart-met .criterion-status,#chat-guide .smart-open .criterion-status{margin-top:8px}
@@ -17,10 +17,27 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
 .topic-card p br.editorial-break{display:initial}
 .brand-avatar{display:block;width:36px;height:36px;flex-shrink:0}.brand-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
 
-.insert-last-answer {
-  max-width: 100%;
+.chat-actions {
+  display: flex;
+  gap: 12px;
   margin-bottom: 16px;
+}
+
+.chat-actions button {
+  min-width: 0;
   white-space: normal;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 680px) {
+  .chat-actions {
+    gap: 8px;
+  }
+  .chat-actions button {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
 }
 
 .smart-guide-item .criterion-recommendation {
@@ -42,7 +59,7 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
 
 /* Apply the same shape to skill cards, forms, controls and chat feedback. */
 form, dialog, .chat-column, .composer-editor, .rating-section,
-.topic-card, .conversation-choice, .smart-start > .aside-card:first-child,
+.topic-card, .smart-start > .aside-card:first-child,
 .message-text, #chat-view .session-aside .aside-card, #chat-guide .smart-guide-item,
 button, input, select, textarea, .rating-star, .otp-cell {
   border-radius: 0 !important;

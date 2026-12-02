@@ -84,9 +84,9 @@ function renderChat(){
     const content=el('div','message-content');content.append(el('div','message-label',user?'Ты':`Твой Нейротренер · ответ ${message.answer}`),messageText(message));row.append(avatar,content);box.append(row);
   }
   $('message-form').hidden = session.complete;
-  $('conversation-choice').hidden = session.complete || !session.canFinish;
+  $('chat-actions').hidden = session.complete || session.answers === 0;
+  $('finish-conversation').hidden = session.complete || !session.canFinish;
   composerInputs.sync();
-  $('insert-last-answer').hidden = session.complete || session.answers === 0;
   $('message-input').placeholder = session.answers > 0
     ? 'Вставь свой последний ответ и дополни формулировку'
     : initialGoalPlaceholder;
