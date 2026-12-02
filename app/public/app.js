@@ -64,37 +64,30 @@ $('message-form').onsubmit=async event=>{
   finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };
 $('message-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form').requestSubmit();}};
-$('copy-last-answer').onclick = async () => {
+function focusGoalInput() {
+  if ($('message-form').hidden) {
+    state.continuingFor = state.session.answers;
+    renderChat();
+  }
+  $('message-input').focus();
+}
+$('copy-last-answer').onclick = () => {
   const session = state.session;
   const lastAnswer = session?.history.findLast(message => message.role === 'user');
   if (state.busy || session?.complete || !lastAnswer) return;
 
   const input = $('message-input');
-  try {
-    await navigator.clipboard.writeText(lastAnswer.text);
-  } catch {
-    if (state.session !== session || state.busy || $('chat-view').hidden) return;
-    if (input.value) {
-      toast('Не удалось скопировать ответ. Проверь доступ браузера к буферу обмена.');
-      return;
-    }
-    if ($('message-form').hidden) $('continue-improving').click();
-    input.value = lastAnswer.text;
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-    toast('Последний ответ вставлен в поле ввода.');
-    return;
-  }
-
-  if (state.session !== session || state.busy || $('chat-view').hidden) return;
-  if (!$('message-form').hidden) input.focus();
-  toast('Последний ответ скопирован.');
+  if (!input.value) input.value = lastAnswer.text;
+  if (input.value !== lastAnswer.text) toast('В поле уже есть черновик. Можешь продолжить его редактировать.');
+  focusGoalInput();
+  input.setSelectionRange(input.value.length, input.value.length);
+  navigator.clipboard?.writeText(lastAnswer.text).catch(() => {});
 };
 $('new-training').onclick=newTraining;
 $('another-goal-after-rating').onclick=()=>{newTraining();showView('setup');};
 $('enter-smart').onclick=()=>showView('setup');$('back-topics').onclick=()=>showView('topics');
 $('breadcrumb-topics').onclick=()=>showView('topics');
-$('continue-improving').onclick=()=>{state.continuingFor=state.session.answers;renderChat();$('message-input').focus();};
+$('continue-improving').onclick = focusGoalInput;
 $('finish-conversation').onclick=async()=>{if(state.busy)return;busy(true);try{acceptSession(await api(`smart/sessions/${state.session.id}/finish`,{}));renderChat();}catch(error){toast(error.message);}finally{busy(false);}};
 $('sidebar-toggle').replaceChildren(document.createTextNode('‹'));
 $('sidebar-toggle').onclick=()=>{const mobile=matchMedia('(max-width:960px)').matches;document.body.classList.toggle(mobile?'sidebar-mobile-open':'sidebar-collapsed');const expanded=mobile?document.body.classList.contains('sidebar-mobile-open'):!document.body.classList.contains('sidebar-collapsed');$('sidebar-toggle').setAttribute('aria-expanded',String(expanded));$('sidebar-toggle').setAttribute('aria-label',expanded?'Свернуть меню':'Развернуть меню');$('sidebar-toggle').textContent=expanded?'‹':'›';};
