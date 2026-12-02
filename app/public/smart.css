@@ -34,10 +34,6 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
   margin: 0;
 }
 
-.instruction-steps p + p {
-  margin-top: 4px;
-}
-
 .chat-actions {
   display: flex;
   gap: 12px;

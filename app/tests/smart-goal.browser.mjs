@@ -68,7 +68,6 @@ try{
   assert.equal(await page.locator('#setup-guide .smart-guide-item').count(),5);
   const steps = page.locator('#setup-view ol.instruction-steps > li');
   assert.equal(await steps.count(),3);
-  assert.match((await steps.first().innerText()).replace(/\u00a0/g,' '),/Можно прикрепить файл или продиктовать текст\./);
   await auditTypography(page,'setup');
     await page.screenshot({path:'outputs/smart-goal-2026-12-02/start-desktop.png',fullPage:true,animations:'disabled'});
   await page.reload();await page.locator('#enter-smart').click();
