@@ -39,3 +39,87 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+
+/* Apply the same control shape across the base styles and the sidebar layout. */
+button, input, select, textarea, .rating-star, .otp-cell {
+  border-radius: 0 !important;
+}
+
+.composer {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.composer-editor {
+  min-width: 0;
+  border: 1px solid #beced3;
+  background: #fff;
+}
+
+.composer-editor:focus-within {
+  border-color: var(--blue-grey);
+}
+
+.composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #e8eff0;
+  background: #f4f7f7;
+}
+
+.composer-tool-group {
+  display: flex;
+  gap: 2px;
+}
+
+.composer-tool-group + .composer-tool-group {
+  border-inline-start: 1px solid #d5dfe2;
+  padding-inline-start: 8px;
+}
+
+.composer-tools button:disabled {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #78868d;
+}
+
+.composer-tools svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.composer .composer-editor textarea {
+  display: block;
+  width: 100%;
+  min-height: 132px;
+  margin: 0;
+  padding: 12px 14px;
+  resize: vertical;
+}
+
+.composer .composer-editor textarea:focus-visible {
+  outline-offset: -2px;
+}
+
+.composer-bottom {
+  border-top: 0;
+  padding-top: 10px;
+}
+
+.composer-bottom .send-button {
+  margin-left: 0;
+}

@@ -64,6 +64,11 @@ try{
   assert.equal(await messageInput.getAttribute('placeholder'),'Какую рабочую цель ты хочешь поставить?');
   const emptyGap=await page.evaluate(()=>document.querySelector('#message-form').getBoundingClientRect().top-document.querySelector('.conversation-guidance').getBoundingClientRect().bottom);assert(emptyGap>=0&&emptyGap<=24,'Empty conversation gap: '+emptyGap);
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-empty-desktop.png',fullPage:true,animations:'disabled'});
+  assert.equal(await page.locator('.composer-tools button:enabled').count(),0);
+  assert(await page.locator('#send-message').isEnabled());
+  await page.setViewportSize({width:320,height:844});
+  assert.equal(await page.locator('#message-form').evaluate(form=>form.scrollWidth>form.clientWidth),false);
+  await page.setViewportSize({width:1440,height:1050});
   assert.equal(await page.locator('#chat-guide .smart-met,#chat-guide .smart-open').count(),0);
   async function send(text,answer){await page.locator('#message-input').fill(text);await page.locator('#send-message').click();await page.waitForFunction(n=>document.querySelector('#answer-count').textContent.replace(/\u00a0/g,' ')===`Ответы тренера: ${n}`,answer);}
   await send('Хочу быстрее отвечать клиентам',1);await page.reload();await page.locator('#chat-view').waitFor({state:'visible'});assert.match(await page.locator('#messages').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Хочу быстрее отвечать клиентам/);
