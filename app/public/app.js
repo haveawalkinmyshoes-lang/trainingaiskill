@@ -8,19 +8,37 @@ const workspaceUI=null;
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function uiIcon(){const span=el('span','',' →');span.setAttribute('aria-hidden','true');return span;}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-const setupReadingTime = 5000;
+const setupReadingTime = 7000;
 let setupReady = false;
 let setupTimer;
+let smartIntroSeen = false;
+let smartIntroStorageKey;
+function rememberSmartIntro() {
+  smartIntroSeen = true;
+  if (!smartIntroStorageKey) return;
+  try { localStorage.setItem(smartIntroStorageKey, '1'); } catch {}
+}
+async function loadSmartIntro(hasSmartTraining) {
+  smartIntroSeen = hasSmartTraining;
+  smartIntroStorageKey = undefined;
+  try {
+    const name = state.employee?.fullName?.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase().replaceAll('ё','е') || '';
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(name));
+    const fingerprint = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+    smartIntroStorageKey = 'nt-smart-intro:' + fingerprint;
+    if (hasSmartTraining || localStorage.getItem(smartIntroStorageKey) === '1') rememberSmartIntro();
+  } catch {}
+}
 function updateStartButton() {
   $('start-session').disabled = !setupReady || state.busy || !state.connection?.configured;
 }
 function startSetupTimer(open) {
   clearTimeout(setupTimer);
-  setupReady = false;
+  setupReady = open && smartIntroSeen;
   updateStartButton();
   const notice = $('setup-reading-notice');
   const countdown = $('setup-countdown');
-  const waiting = open && state.connection?.configured;
+  const waiting = open && !setupReady && state.connection?.configured;
   notice.hidden = countdown.hidden = !waiting;
   if (!waiting) return;
 
@@ -28,6 +46,7 @@ function startSetupTimer(open) {
   function tick() {
     const remaining = deadline - performance.now();
     if (remaining <= 0) {
+      rememberSmartIntro();
       setupReady = true;
       notice.hidden = countdown.hidden = true;
       updateStartButton();
@@ -101,9 +120,9 @@ function renderCriteria(criteria) {
   }
 }
 async function init(){
+  document.body.classList.add('auth-checking');
   try{
     const access=await api('auth/status');state.csrf=access.csrf;state.employee=access.employee;configureLogin(access);
-    $('access-loading').hidden=true;document.body.classList.remove('auth-checking');
     if(access.required&&!access.employee){showLogin(access.configured?'':'Список сотрудников ещё не загружен. Обратись к организатору.');$('login-submit').disabled=!access.configured;return;}
     $('login-view').hidden=true;document.body.classList.remove('auth-locked');$('employee-account').hidden=!access.employee;
     const name=access.employee?.fullName?.split(/\s+/).slice(0,2).join(' ')||'Ты';$('signed-in-name').textContent=name;$('employee-top-name').textContent='Твой Нейротренер';
@@ -111,10 +130,12 @@ async function init(){
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
     $('setup-mode-notice').textContent=state.connection.configured?'':'Тренер пока не подключён. '+(state.hosted?'Обратись к организатору.':'Добавь ключ в настройках ИИ.');
+    await loadSmartIntro(catalog.hasSmartTraining === true);
     showView('topics');
     const saved=sessionStorage.getItem('nt-current-session');if(saved){try{acceptSession(await api('smart/sessions/'+saved));renderChat();showView('chat');}catch(error){sessionStorage.removeItem('nt-current-session');toast(error.message);}}
     if(location.hash==='#/admin')await openStatistics();
-  }catch(error){$('access-loading').hidden=true;document.body.classList.remove('auth-checking');showLogin(error.message);}
+  }catch(error){showLogin(error.message);}
+  finally{$('access-loading').hidden=true;document.body.classList.remove('auth-checking');}
 }
 $('start-session').onclick=async()=>{if($('start-session').disabled)return;busy(true);try{acceptSession(await api('smart/sessions',{}));state.pending=null;$('message-input').value='';$('message-error').hidden=true;renderChat();showView('chat');}catch(error){toast(error.message);}finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}};
 $('message-form').onsubmit=async event=>{

@@ -134,7 +134,14 @@ export async function createApp(options={}){
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
-        if(req.method==='GET'&&url.pathname==='/api/bootstrap'&&!options.legacyScenarios)return send({concept:'smart-goal',guide:smartGuide,csrf:owners.get(owner),connection:safeConnection(connection),hosting:{managed:hosted},statistics:{storage:statsStorage(),adminAuthorized:journal.authorized(owner),adminConfigured:Boolean(journal.adminCode)||journal.local}});
+        if (req.method === 'GET' && url.pathname === '/api/bootstrap' && !options.legacyScenarios) {
+          return send({
+            concept: 'smart-goal', guide: smartGuide, csrf: owners.get(owner),
+            connection: safeConnection(connection), hosting: {managed: hosted},
+            hasSmartTraining: stats.hasTraining(access.current(owner), owner),
+            statistics: {storage: statsStorage(), adminAuthorized: journal.authorized(owner), adminConfigured: Boolean(journal.adminCode) || journal.local}
+          });
+        }
         if(req.method==='POST'&&url.pathname==='/api/smart/admin/login'){const input=await body(req);return send(journal.loginAdmin(owner,input.code));}
         if(req.method==='GET'&&['/api/smart/statistics','/api/smart/statistics.csv','/api/smart/statistics.xlsx'].includes(url.pathname)){
           if(!journal.authorized(owner))throw httpError('Для просмотра статистики нужен код администратора',403);

@@ -60,10 +60,14 @@ test('Default HTTP app offers only SMART, without a job profile; access and logo
   async function req(path,data){const response=await fetch(base+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{Cookie:cookie,Origin:base,...(data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf})},body:data===undefined?undefined:JSON.stringify(data)});if(response.headers.get('set-cookie'))cookie=response.headers.get('set-cookie').split(';')[0];const value=await response.json();if(value.csrf)csrf=value.csrf;return {status:response.status,value};}
   await req('auth/status');assert.equal((await req('smart/sessions',{})).status,401);await req('auth/login',{fullName:'Тестов Тест'});
   const catalog=await req('bootstrap');assert.equal(catalog.value.concept,'smart-goal');assert.equal(catalog.value.profiles,undefined);assert.equal(catalog.value.scenarios,undefined);
+  assert.equal(catalog.value.hasSmartTraining,false);
   for(const path of ['scenarios','history','leaderboard','analytics'])assert.equal((await req(path)).status,404);
   assert.equal((await req('sessions',{})).status,404);
   const started=await req('smart/sessions',{});assert.equal(started.status,201);const id=started.value.id;
   const view=await req(`smart/sessions/${id}/turn`,{message:'Моя цель',requestId:'one'});assert.equal(view.value.answers,1);assert.equal(calls,1);
   assert.equal((await fetch(base+`/api/smart/sessions/${id}`)).status,401);
   await req('auth/logout',{});assert.equal(app.smartTrainer.sessions.size,0);
+  await req('auth/status');
+  assert.equal((await req('auth/login',{fullName:'Тест Тестов'})).status,200);
+  assert.equal((await req('bootstrap')).value.hasSmartTraining,true);
 });

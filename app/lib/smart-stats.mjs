@@ -24,6 +24,10 @@ export class SmartStats{
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
   identity(employee,owner){const fullName=(employee?.fullName||'Локальный участник').normalize('NFKC').trim().replace(/\s+/g,' ');return {id:employee?.fullName?fullName.toLowerCase().replaceAll('ё','е'):'local:'+owner,name:fullName.split(' ').slice(0,2).join(' ')};}
+  hasTraining(employee, owner) {
+    const {id} = this.identity(employee, owner);
+    return Boolean(this.db.prepare('SELECT 1 FROM trainings WHERE employee_id = ? LIMIT 1').get(id));
+  }
   capture(s){
     const person=this.identity(s.employee,s.owner),completed=s.finishedByUser===true;
     const status=completed?'completed':s.complete?'abandoned':s.answers?'in_progress':'opened';

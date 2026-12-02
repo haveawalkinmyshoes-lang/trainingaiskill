@@ -40,11 +40,11 @@ try{
   await page.locator('#enter-smart').click();await page.locator('#setup-view').waitFor({state:'visible'});assert.notEqual(await page.locator('#brand-avatar img').getAttribute('src'),topicAvatar);assert.equal(await page.locator('#app-favicon').getAttribute('href'),await page.locator('#brand-avatar img').getAttribute('src'));
   assert(await startButton.isDisabled());
   assert(await page.locator('#setup-reading-notice').isVisible());
-  assert.equal(await countdown.innerText(),'5');
+  assert.equal(await countdown.innerText(),'7');
   await page.clock.fastForward(3000);
   assert(await startButton.isDisabled());
   assert.equal(await page.locator('#breadcrumb-current').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Постановка задач по SMART');assert(await page.locator('#breadcrumb-current').isVisible());await page.locator('#breadcrumb-topics').click();await page.locator('#topics-view').waitFor({state:'visible'});assert(await page.locator('#breadcrumb-current').isHidden());await page.locator('#enter-smart').click();
-  for (const seconds of ['5','4','3','2','1']) {
+  for (const seconds of ['7','6','5','4','3','2','1']) {
     assert(await startButton.isDisabled());
     assert.equal(await countdown.innerText(),seconds);
     await page.clock.fastForward(1000);
@@ -57,6 +57,8 @@ try{
   assert.equal(await page.locator('#setup-guide .smart-guide-item').count(),5);
   await auditTypography(page,'setup');
     await page.screenshot({path:'outputs/smart-goal-2026-12-02/start-desktop.png',fullPage:true,animations:'disabled'});
+  await page.reload();await page.locator('#enter-smart').click();
+  assert(await startButton.isEnabled() && await countdown.isHidden());
   await page.locator('#start-session').click();await page.locator('#chat-view').waitFor({state:'visible'});
   const insertAnswer = page.getByRole('button',{name:'Вставить мой последний ответ',exact:true});
   const messageInput = page.locator('#message-input');
@@ -146,7 +148,7 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-mobile.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-desktop.png',fullPage:true,animations:'disabled'});
   await page.reload();await returnToSkills.click();await page.locator('#topics-view').waitFor({state:'visible'});
-  await page.locator('#enter-smart').click();await page.clock.fastForward(5000);await startButton.click();
+  await page.locator('#enter-smart').click();assert(await startButton.isEnabled() && await countdown.isHidden());await startButton.click();
   await messageInput.waitFor({state:'visible'});
   assert.equal(await messageInput.getAttribute('placeholder'),'Какую рабочую цель ты хочешь поставить?');
   await send('Моя корректная рабочая цель',1);
@@ -154,7 +156,7 @@ try{
   await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-5"]').click();
   await ratingText.fill('Всё устроило');await saveRating.click();
   await anotherGoal.click();await page.locator('#setup-view').waitFor({state:'visible'});
-  assert(await startButton.isDisabled());assert.equal(calls,5);
+  assert(await startButton.isEnabled() && await countdown.isHidden());assert.equal(calls,5);
   await page.locator('#sign-out').click();await page.locator('#login-view').waitFor({state:'visible'});assert.equal(app.smartTrainer.sessions.size,0);
   assert.deepEqual(errors,[]);const result={desktop:true,mobile:true,topicSelection:true,independentCriteriaColors:true,choicesAfterTwo:true,moreThanThreeAnswers:true,explicitFinish:true,earlyCompletion:true,reload:true,loginWithoutJobProfile:true,logout:true,oldBlocksAbsent:true,starsSaved:true,freeAnswerSaved:true,freeAnswerInAdmin:true,adminGate:true,excelDownload:true,canonicalName:true,errors,paidApiCalls:0};
   await writeFile('outputs/smart-goal-2026-12-02/browser-verification.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
