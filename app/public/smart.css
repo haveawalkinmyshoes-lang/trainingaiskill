@@ -40,7 +40,9 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
   font-variant-numeric: tabular-nums;
 }
 
-/* Apply the same control shape across the base styles and the sidebar layout. */
+/* Apply the same shape to form surfaces and controls across the loaded stylesheets. */
+form, dialog, .chat-column, .composer-editor, .rating-section,
+.conversation-choice, .smart-start > .aside-card:first-child,
 button, input, select, textarea, .rating-star, .otp-cell {
   border-radius: 0 !important;
 }
