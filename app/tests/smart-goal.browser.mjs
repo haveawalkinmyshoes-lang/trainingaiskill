@@ -66,7 +66,9 @@ try{
   assert.equal(await page.locator('#employee-top-name').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Твой Нейротренер');
   assert.equal(await page.locator('[data-topic],#scenario-list,#nav-leaderboard,#show-result').count(),0);
   assert.equal(await page.locator('#setup-guide .smart-guide-item').count(),5);
-  assert.match((await page.locator('#setup-view .smart-start').innerText()).replace(/\u00a0/g,' '),/прикрепить свой ИПР в формате \.xls или \.xlsx.*надиктовать цель голосом/);
+  const steps = page.locator('#setup-view ol.instruction-steps > li');
+  assert.equal(await steps.count(),3);
+  assert.match((await steps.first().innerText()).replace(/\u00a0/g,' '),/Можно прикрепить файл или продиктовать текст\./);
   await auditTypography(page,'setup');
     await page.screenshot({path:'outputs/smart-goal-2026-12-02/start-desktop.png',fullPage:true,animations:'disabled'});
   await page.reload();await page.locator('#enter-smart').click();

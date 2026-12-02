@@ -17,6 +17,27 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
 .topic-card p br.editorial-break{display:initial}
 .brand-avatar{display:block;width:36px;height:36px;flex-shrink:0}.brand-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
 
+.instruction-steps {
+  margin: 0 0 16px;
+  padding-inline-start: 1.5em;
+}
+
+.instruction-steps li + li {
+  margin-top: 12px;
+}
+
+.instruction-steps li::marker {
+  font-weight: 600;
+}
+
+.instruction-steps p {
+  margin: 0;
+}
+
+.instruction-steps p + p {
+  margin-top: 4px;
+}
+
 .chat-actions {
   display: flex;
   gap: 12px;
