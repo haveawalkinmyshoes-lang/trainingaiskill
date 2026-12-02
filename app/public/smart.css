@@ -40,9 +40,9 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
   font-variant-numeric: tabular-nums;
 }
 
-/* Apply the same shape to form surfaces, controls and chat feedback. */
+/* Apply the same shape to skill cards, forms, controls and chat feedback. */
 form, dialog, .chat-column, .composer-editor, .rating-section,
-.conversation-choice, .smart-start > .aside-card:first-child,
+.topic-card, .conversation-choice, .smart-start > .aside-card:first-child,
 .message-text, #chat-view .session-aside .aside-card, #chat-guide .smart-guide-item,
 button, input, select, textarea, .rating-star, .otp-cell {
   border-radius: 0 !important;

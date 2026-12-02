@@ -31,6 +31,7 @@ try{
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
   assert.equal(await page.locator('#breadcrumb-topics').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Выбор навыка');assert(await page.locator('#breadcrumb-current').isHidden());
   assert(await page.locator('#setup-view').isHidden());assert.match(await page.locator('#topics-view .topic-card').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Постановка задач по SMART/);assert.equal(await page.locator('#enter-smart').evaluate(node=>node.tagName),'BUTTON');
+  assert.equal(await page.locator('#topics-view .topic-card').evaluate(card=>getComputedStyle(card).borderRadius),'0px');
   await auditTypography(page,'topics');
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/topics-desktop.png',fullPage:true,animations:'disabled'});
   await page.clock.install();
