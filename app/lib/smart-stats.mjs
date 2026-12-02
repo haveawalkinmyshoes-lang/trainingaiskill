@@ -36,9 +36,11 @@ export class SmartStats{
   rate(id,employee,owner,input){
     const record=this.own(id,employee,owner);
     if(record.status!=='completed')throw fail('Оцени тренажёр после завершения тренировки',409);
-    if(['usefulness','feedbackQuality'].some(k=>!Number.isInteger(input[k])||input[k]<1||input[k]>5))throw fail('Выбери оценку от 1 до 5 для каждого вопроса');
-    const improvement=input.improvement===undefined?'':input.improvement;
-    if(typeof improvement!=='string'||improvement.length>3000)throw fail('Свободный ответ должен быть текстом до 3000 символов');
+    if(['usefulness','feedbackQuality'].some(k=>!Number.isInteger(input?.[k])||input[k]<1||input[k]>5))throw fail('Выбери оценку от 1 до 5 для каждого вопроса');
+    const improvement = input.improvement;
+    if (typeof improvement !== 'string' || !improvement.trim() || improvement.length > 3000) {
+      throw fail('Напиши ответ на третий вопрос. До 3000 символов.');
+    }
     this.db.prepare(`INSERT INTO ratings(session_id,usefulness,feedback_quality,improvement,saved_at) VALUES(?,?,?,?,?)
       ON CONFLICT(session_id) DO UPDATE SET usefulness=excluded.usefulness,feedback_quality=excluded.feedback_quality,improvement=excluded.improvement,saved_at=excluded.saved_at`).run(id,input.usefulness,input.feedbackQuality,improvement.trim(),Date.now());
     return {ok:true,rating:this.rating(id,employee,owner)};

@@ -8,14 +8,33 @@ const workspaceUI=null;
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function uiIcon(){const span=el('span','',' →');span.setAttribute('aria-hidden','true');return span;}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-function showView(name){refreshBrandAvatar();for(const id of ['topics','setup','chat','statistics'])$(id+'-view').hidden=name!==id;$('nav-statistics').classList.toggle('active',name==='statistics');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});}
+const setupReadingTime = 5000;
+let setupReady = false;
+let setupTimer;
+function updateStartButton() {
+  $('start-session').disabled = !setupReady || state.busy || !state.connection?.configured;
+}
+function startSetupTimer(open) {
+  clearTimeout(setupTimer);
+  setupReady = false;
+  updateStartButton();
+  const notice = $('setup-reading-notice');
+  notice.hidden = !open || !state.connection?.configured;
+  if (!open) return;
+  setupTimer = setTimeout(() => {
+    setupReady = true;
+    notice.hidden = true;
+    updateStartButton();
+  }, setupReadingTime);
+}
+function showView(name){refreshBrandAvatar();for(const id of ['topics','setup','chat','statistics'])$(id+'-view').hidden=name!==id;startSetupTimer(name==='setup');$('nav-statistics').classList.toggle('active',name==='statistics');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});}
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;state.continuingFor=-1;sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;showView('topics');}toast(message);
 }});
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src;}
-function busy(value){state.busy=value;document.body.classList.toggle('busy',value);for(const id of ['start-session','send-message','message-input','insert-last-answer','new-training','another-goal-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
+function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['send-message','message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
 function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function renderChat(){
@@ -79,12 +98,12 @@ async function init(){
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
     $('setup-mode-notice').textContent=state.connection.configured?'':'Тренер пока не подключён. '+(state.hosted?'Обратись к организатору.':'Добавь ключ в настройках ИИ.');
-    $('start-session').disabled=!state.connection.configured;showView('topics');
+    showView('topics');
     const saved=sessionStorage.getItem('nt-current-session');if(saved){try{acceptSession(await api('smart/sessions/'+saved));renderChat();showView('chat');}catch(error){sessionStorage.removeItem('nt-current-session');toast(error.message);}}
     if(location.hash==='#/admin')await openStatistics();
   }catch(error){$('access-loading').hidden=true;document.body.classList.remove('auth-checking');showLogin(error.message);}
 }
-$('start-session').onclick=async()=>{if(state.busy)return;busy(true);try{acceptSession(await api('smart/sessions',{}));state.pending=null;$('message-input').value='';$('message-error').hidden=true;renderChat();showView('chat');}catch(error){toast(error.message);}finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}};
+$('start-session').onclick=async()=>{if($('start-session').disabled)return;busy(true);try{acceptSession(await api('smart/sessions',{}));state.pending=null;$('message-input').value='';$('message-error').hidden=true;renderChat();showView('chat');}catch(error){toast(error.message);}finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}};
 $('message-form').onsubmit=async event=>{
   event.preventDefault();if(state.busy||!state.session)return;const message=$('message-input').value.trim();if(!message)return;
   const requestId=state.pending?.message===message?state.pending.requestId:crypto.randomUUID();state.pending={message,requestId};busy(true);$('message-error').hidden=true;
@@ -113,6 +132,7 @@ $('insert-last-answer').onclick = () => {
 };
 $('new-training').onclick=newTraining;
 $('another-goal-after-rating').onclick=()=>{newTraining();showView('setup');};
+$('topics-after-rating').onclick = newTraining;
 $('enter-smart').onclick=()=>showView('setup');$('back-topics').onclick=()=>showView('topics');
 $('breadcrumb-topics').onclick=()=>showView('topics');
 $('continue-improving').onclick = focusGoalInput;
@@ -190,15 +210,71 @@ for(const [id,name]of [['usefulness-stars','usefulness'],['feedback-quality-star
   $(id).onchange=()=>paintStars();
 }
 function paintStars(){for(const id of ['usefulness-stars','feedback-quality-stars']){const inputs=[...$(id).querySelectorAll('input')],selected=Number(inputs.find(i=>i.checked)?.value||0);for(const input of inputs)input.nextElementSibling.classList.toggle('selected',Number(input.value)<=selected);}}
-async function loadRating(id){
-  $('rating-form').reset();paintStars();$('rating-status').textContent='Загружаем оценки…';$('save-rating').disabled=true;
-  try{const {rating}=await api('smart/ratings/'+id);if(state.session?.id!==id)return;if(rating){for(const name of ['usefulness','feedbackQuality'])$('rating-form').elements[name].value=String(rating[name]);$('rating-improvement').value=rating.improvement||'';paintStars();$('rating-status').textContent='Анкета сохранена. Можно изменить ответы и сохранить снова.';}else $('rating-status').textContent='Анкета добровольная. Можно перейти к другой цели.';}
-  catch(error){if(state.session?.id===id)$('rating-status').textContent=error.message;}
-  finally{if(state.session?.id===id)$('save-rating').disabled=false;}
+const ratingForm = $('rating-form');
+const ratingImprovement = $('rating-improvement');
+const ratingStatus = $('rating-status');
+function showRatingNavigation(available) {
+  $('another-goal-after-rating').hidden = !available;
+  $('topics-after-rating').hidden = !available;
 }
-$('rating-form').onsubmit=async event=>{event.preventDefault();const id=state.session?.id;if(!id)return;$('save-rating').disabled=true;$('rating-status').textContent='Сохраняем…';
-  try{await api('smart/ratings/'+id,{usefulness:Number($('rating-form').elements.usefulness.value),feedbackQuality:Number($('rating-form').elements.feedbackQuality.value),improvement:$('rating-improvement').value});if(state.session?.id===id)$('rating-status').textContent='Спасибо! Оценки и ответ сохранены.';}
-  catch(error){if(state.session?.id===id)$('rating-status').textContent=error.message;}finally{$('save-rating').disabled=false;}
+function disableRatingFields(disabled) {
+  for (const field of ratingForm.querySelectorAll('input, textarea, #save-rating')) field.disabled = disabled;
+}
+async function loadRating(id) {
+  ratingForm.reset();
+  paintStars();
+  showRatingNavigation(false);
+  disableRatingFields(true);
+  ratingStatus.textContent = 'Загружаем ответы…';
+  try {
+    const {rating} = await api('smart/ratings/'+id);
+    if (state.session?.id !== id) return;
+    ratingStatus.textContent = '';
+    if (!rating) return;
+    for (const name of ['usefulness','feedbackQuality']) ratingForm.elements[name].value = String(rating[name]);
+    ratingImprovement.value = rating.improvement || '';
+    paintStars();
+    const complete = Boolean(ratingImprovement.value.trim());
+    showRatingNavigation(complete);
+    ratingStatus.textContent = complete ? 'Анкета сохранена.' : 'Добавь текстовый ответ и нажми «Сохранить ответы».';
+  } catch (error) {
+    if (state.session?.id === id) ratingStatus.textContent = error.message;
+  } finally {
+    if (state.session?.id === id) disableRatingFields(false);
+  }
+}
+ratingForm.oninput = () => {
+  showRatingNavigation(false);
+  ratingStatus.textContent = '';
+};
+ratingForm.onsubmit = async event => {
+  event.preventDefault();
+  if (!state.session?.complete || $('save-rating').disabled) return;
+  const {id} = state.session;
+  const improvement = ratingImprovement.value.trim();
+  if (!improvement) {
+    ratingStatus.textContent = 'Напиши ответ на третий вопрос.';
+    ratingImprovement.focus();
+    return;
+  }
+  const answers = {
+    usefulness: Number(ratingForm.elements.usefulness.value),
+    feedbackQuality: Number(ratingForm.elements.feedbackQuality.value),
+    improvement
+  };
+  showRatingNavigation(false);
+  disableRatingFields(true);
+  ratingStatus.textContent = 'Сохраняем…';
+  try {
+    await api('smart/ratings/'+id, answers);
+    if (state.session?.id !== id) return;
+    showRatingNavigation(true);
+    ratingStatus.textContent = 'Спасибо! Оценки и ответ сохранены.';
+  } catch (error) {
+    if (state.session?.id === id) ratingStatus.textContent = error.message;
+  } finally {
+    if (state.session?.id === id) disableRatingFields(false);
+  }
 };
 const metric=value=>value===null||value===undefined?'-':new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(value);
 async function openStatistics(){if(state.busy)return;showView('statistics');$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
