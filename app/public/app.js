@@ -7,15 +7,16 @@ const workspaceUI=null;
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function uiIcon(){const span=el('span','',' →');span.setAttribute('aria-hidden','true');return span;}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-function showView(name){for(const id of ['topics','setup','chat','statistics'])$(id+'-view').hidden=name!==id;$('nav-statistics').classList.toggle('active',name==='statistics');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});}
+function showView(name){refreshBrandAvatar();for(const id of ['topics','setup','chat','statistics'])$(id+'-view').hidden=name!==id;$('nav-statistics').classList.toggle('active',name==='statistics');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});}
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;state.continuingFor=-1;sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;showView('topics');}toast(message);
 }});
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
-function busy(value){state.busy=value;document.body.classList.toggle('busy',value);for(const id of ['start-session','send-message','message-input','new-training','another-goal','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
+function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src;}
+function busy(value){state.busy=value;document.body.classList.toggle('busy',value);for(const id of ['start-session','send-message','message-input','new-training','another-goal-after-rating','continue-improving','finish-conversation','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
-function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const block of message.text.split(/\n{2,}/)){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
+function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function renderChat(){
   const session=state.session;if(!session)return;
   $('answer-count').textContent=`Ответы тренера: ${session.answers}`;
@@ -27,9 +28,8 @@ function renderChat(){
     const content=el('div','message-content');content.append(el('div','message-label',user?'Ты':`Твой Нейротренер · ответ ${message.answer}`),messageText(message));row.append(avatar,content);box.append(row);
   }
   const choice=!session.complete&&session.canFinish&&state.continuingFor!==session.answers;
-  $('message-form').hidden=session.complete||choice;$('conversation-choice').hidden=!choice;$('chat-complete').hidden=!session.complete;
+  $('message-form').hidden=session.complete||choice;$('conversation-choice').hidden=!choice;
   renderCriteria(session.criteria);
-  $('completion-text').textContent=session.accepted?'Цель сформулирована корректно по SMART. Можно перейти к другой цели.':'Разговор завершён. Используй рекомендации тренера для самостоятельной доработки или попробуй другую цель.';
   $('rating-section').hidden=!session.complete;if(session.complete)loadRating(session.id);
 }
 function renderGuide(guide){for(const id of ['setup-guide','chat-guide']){const box=$(id);box.replaceChildren();for(const item of guide){const section=el('section','smart-guide-item');section.dataset.letter=item.letter;section.append(el('h3','',`${item.letter} - ${item.name}`),el('p','criterion-definition',item.text));if(id==='chat-guide'){section.append(el('strong','criterion-status','Ещё не проверено'),el('p','criterion-reason',''));}box.append(section);}}}
@@ -60,8 +60,7 @@ $('message-form').onsubmit=async event=>{
 };
 $('message-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form').requestSubmit();}};
 $('new-training').onclick=newTraining;
-$('another-goal').onclick=()=>{newTraining();showView('setup');};
-$('another-goal-after-rating').onclick=$('another-goal').onclick;
+$('another-goal-after-rating').onclick=()=>{newTraining();showView('setup');};
 $('enter-smart').onclick=()=>showView('setup');$('back-topics').onclick=()=>showView('topics');
 $('breadcrumb-topics').onclick=()=>showView('topics');
 $('continue-improving').onclick=()=>{state.continuingFor=state.session.answers;renderChat();$('message-input').focus();};
@@ -75,6 +74,7 @@ $('test-connection').onclick=async()=>{const button=$('test-connection');button.
 
 function showLogin(message=''){
   workspaceUI?.lock();
+  refreshBrandAvatar();
   const choices=[...portraitFiles];for(let i=choices.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[choices[i],choices[j]]=[choices[j],choices[i]];}
   $('login-avatars').replaceChildren(...choices.slice(0,3).map((src,i)=>{const img=portrait(src);img.style.setProperty('--avatar-delay',i*100+'ms');return img;}));
   document.body.classList.add('auth-locked');document.body.classList.remove('auth-checking');
