@@ -1,7 +1,9 @@
 import {createRequire} from 'node:module';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
-import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import {createApp} from '../server.mjs';
 import {analyticsCode} from '../lib/practice-journal.mjs';
@@ -9,10 +11,31 @@ import {feedback} from './smart-fixtures.mjs';
 import {auditTypography} from './typography-layout.mjs';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1201-1055-0_26.1201.1055.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
+const reportDraft='До пятницы подготовить отчёт по обучению';
+const reportRevision='До 16:00 4 декабря передать руководителю отчёт по ноябрьскому вводному обучению для решения о повторном назначении. Выгрузка из LMS уже есть. В отчёте указать назначения, завершения и список незавершённых с просрочкой; итоговые данные сверить с выгрузкой.';
+const reportCriteria={
+  S:{met:false,reason:'Неясно, какое обучение охватывает отчёт.',recommendation:'Укажи программу и период обучения.'},
+  M:{met:false,reason:'Состав отчёта не задан.',recommendation:'Перечисли данные, которые обязательно должны быть в отчёте.'},
+  A:{met:false,reason:'Пока неясно, доступны ли данные к сроку.',recommendation:'Уточни, есть ли готовая выгрузка по обучению.'},
+  R:{met:false,reason:'Назначение отчёта неизвестно.',recommendation:'Укажи, какое рабочее решение поможет принять отчёт.'},
+  T:{met:true,reason:'В контексте этого примера речь о ближайшей пятнице.',recommendation:''}
+};
+const reportCompleteCriteria={
+  S:{met:true,reason:'Указано ноябрьское вводное обучение.',recommendation:''},
+  M:{met:true,reason:'Перечислены данные отчёта и указана сверка с выгрузкой.',recommendation:''},
+  A:{met:true,reason:'Выгрузка из LMS уже доступна.',recommendation:''},
+  R:{met:true,reason:'Руководитель сможет принять решение о повторном назначении.',recommendation:''},
+  T:{met:true,reason:'Срок указан точно: 4 декабря до 16:00.',recommendation:''}
+};
+const reportRequests=[];
+const promptDirectory=await mkdtemp(join(tmpdir(),'smart-browser-'));
+const smartPromptPath=join(promptDirectory,'smart-coach.txt');
+const fixtureMethodology='Оцени формулировку по S, M, A, R, T. Учитывай доступность выгрузки и назначение отчёта.';
+await writeFile(smartPromptPath,fixtureMethodology,'utf8');
 let calls=0;
 let imageCalls=0, voiceCalls=0;
 const secret='browser-test-bridge-secret-long-enough';
-const app=await createApp({statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
+const app=await createApp({smartPromptPath,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
   voiceCalls++;assert.equal(audio.mime,'audio/webm');assert(audio.bytes.length>4);
   return 'Подготовить отчёт до понедельника.';
 }, call:async(c,instruction,input,schema,name,_fetch,transport)=>{
@@ -21,6 +44,12 @@ const app=await createApp({statsPath:':memory:',bridgeSettings:{token:secret},ac
     return {goals:['Проверить все заявки до пятницы.','Уточнить сроки по проектам.']};
   }
   if(input.history.at(-1).text==='Сгенерируй изображение кота')return {onTopic:false};
+  if(input.history[0].text===reportDraft){
+    reportRequests.push({instruction,input,name});
+    return input.answerNumber===1
+      ? {onTopic:true,good:'Ты назвал результат и срок.',improve:'Уточни состав отчёта.',recommendation:'Какие данные нужны руководителю?',criteria:reportCriteria}
+      : {onTopic:true,good:'Теперь понятны состав отчёта, его назначение и источник данных.',improve:'',recommendation:'Используй состав отчёта как чек-лист.',criteria:reportCompleteCriteria};
+  }
   calls++;const accepted=input.history[0].text.includes('корректная');
   const result=feedback(accepted);if(input.answerNumber>=2)result.criteria.M={met:true,reason:'В формулировке есть измеримый показатель.',recommendation:''};return result;
 }});
@@ -224,7 +253,44 @@ try{
   await ratingText.fill('Всё устроило');await saveRating.click();
   await anotherGoal.click();await page.locator('#setup-view').waitFor({state:'visible'});
   assert(await startButton.isEnabled() && await countdown.isHidden());assert.equal(calls,5);
+
+  await startButton.click();
+  await page.locator('#chat-view').waitFor({state:'visible'});
+  const reportCards=page.locator('#chat-guide [data-letter]');
+  const statusTexts=async()=>(await reportCards.locator('.criterion-status').allTextContents())
+    .map(status=>status.replace(/\u00a0/g,' '));
+  const coachMessages=page.locator('.message-row.character .message-text');
+  await send(reportDraft,1);
+  assert.deepEqual(await reportCards.evaluateAll(cards=>cards.map(card=>card.dataset.letter)),['S','M','A','R','T']);
+  assert.deepEqual(await statusTexts(),['Нужно доработать','Нужно доработать','Нужно доработать','Нужно доработать','Соответствует']);
+  assert.equal(await page.locator('#chat-guide .smart-open').count(),4);
+  assert.equal(await page.locator('#chat-guide [data-letter="T"].smart-met').count(),1);
+  assert.equal(await page.locator('#chat-guide .smart-open .criterion-recommendation:visible').count(),4);
+  assert((await coachMessages.first().textContent()).replace(/\u00a0/g,' ').startsWith('Привет! Давай без воды, по делу!'));
+  assert(await insertAnswer.isVisible() && await finishConversation.isHidden());
+  await insertAnswer.click();
+  assert.equal(await messageInput.inputValue(),reportDraft);
+
+  await send(reportRevision,2);
+  assert.deepEqual(await statusTexts(),Array(5).fill('Соответствует'));
+  assert.equal(await page.locator('#chat-guide .smart-met').count(),5);
+  assert.equal(await page.locator('#chat-guide .criterion-recommendation:visible').count(),0);
+  const finalFeedback=(await coachMessages.nth(1).textContent()).replace(/\u00a0/g,' ');
+  assert(finalFeedback.startsWith('Что хорошо:'));
+  assert.match(finalFeedback,/Цель сформулирована корректно по SMART\. Дорабатывать её дальше не требуется\./);
+  assert.doesNotMatch(finalFeedback,/Привет!|Что стоит доработать/);
+  assert(await finishConversation.isVisible());
+  assert(await page.locator('#rating-section').isHidden());
+  assert.equal(reportRequests.length,2);
+  assert(reportRequests.every(({name,instruction})=>name==='trainer_smart' && instruction.startsWith(fixtureMethodology+'\n\n')));
+  const [firstRequest,secondRequest]=reportRequests.map(request=>request.input);
+  assert.deepEqual(firstRequest,{answerNumber:1,history:[{role:'user',text:reportDraft}]});
+  assert.equal(secondRequest.answerNumber,2);
+  assert.deepEqual(secondRequest.history.map(message=>message.role),['user','assistant','user']);
+  assert.deepEqual(secondRequest.history[1].criteria,reportCriteria);
+  assert.equal(secondRequest.history[2].text,reportRevision);
+
   await page.locator('#sign-out').click();await page.locator('#login-view').waitFor({state:'visible'});assert.equal(app.smartTrainer.sessions.size,0);
   assert.deepEqual(errors,[]);const result={desktop:true,mobile:true,topicSelection:true,independentCriteriaColors:true,choicesAfterTwo:true,moreThanThreeAnswers:true,explicitFinish:true,earlyCompletion:true,reload:true,loginWithoutJobProfile:true,logout:true,oldBlocksAbsent:true,starsSaved:true,freeAnswerSaved:true,freeAnswerInAdmin:true,adminGate:true,excelDownload:true,canonicalName:true,errors,paidApiCalls:0};
   await writeFile('outputs/smart-goal-2026-12-02/browser-verification.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
-}finally{await browser.close();app.server.closeAllConnections();await new Promise(r=>app.server.close(r));}
+}finally{await browser.close();app.server.closeAllConnections();await new Promise(r=>app.server.close(r));await rm(promptDirectory,{recursive:true,force:true});}

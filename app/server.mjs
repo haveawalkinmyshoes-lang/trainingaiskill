@@ -3,22 +3,17 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { loadLibrary, publicCatalog, availableScenarios, route } from './lib/domain.mjs';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
-import {SmartTrainer,smartGuide} from './lib/smart-trainer.mjs';
+import {SmartTrainer,loadSmartInstruction,smartGuide} from './lib/smart-trainer.mjs';
 import {SmartStats} from './lib/smart-stats.mjs';
 import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart-media.mjs';
 import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
-import { Trainer } from './lib/trainer.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
 import {LoginCodes} from './lib/login-code.mjs';
 import {createBitrixLoginSender} from './lib/bitrix-mcp.mjs';
-import {resolveEmployeeProfile} from './lib/employee-profile.mjs';
 import {codeException,exemptBitrixId} from './lib/code-exceptions.mjs';
 import {bridgeSettings,createAdminBridge} from './lib/admin-bridge.mjs';
 import {PracticeJournal} from './lib/practice-journal.mjs';
-import {checkRoleplay} from './lib/roleplay-check.mjs';
-import {ScenarioAudit} from './lib/scenario-audit.mjs';
 import {withStoredRoles} from './lib/stored-roles.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
@@ -45,7 +40,6 @@ export async function createApp(options={}){
   const sendCode=codeVerification?(options.sendCode??createBitrixLoginSender()):null;
   const codes=new LoginCodes(sendCode);
   const bypassCode=options.codeBypass??codeException,lookupEmployee=options.lookupEmployee??sendCode?.lookupEmployee;
-  const library=options.library||await loadLibrary(path.join(here,'..','02_Инструкция_модели_Нейротренера.md'));
   const connection={key:process.env.OPENAI_API_KEY||'',model:process.env.OPENAI_MODEL||'gpt-6.1-sol',
     base:process.env.OPENAI_BASE_URL||'https://api.openai.com/v1',style:process.env.AI_API_STYLE||'responses',...options.connection};
   let usageStart=Date.now(),aiCalls=0,lastAIFailure=null,lastAISuccessAt=null;
@@ -60,10 +54,11 @@ export async function createApp(options={}){
     catch(error){lastAIFailure={at:new Date().toISOString(),...safeAIFailure(error)};throw error;}
   };
   const call = (...args) => runModel(() => provider(...args));
-  const trainer=new Trainer(library,call),owners=new Map();
+  const owners=new Map();
+  const smartInstruction = await loadSmartInstruction(options.smartPromptPath);
   const journal=new PracticeJournal({secret:adminConfig.token,local:!hosted&&!access.required});
   if(process.env.SMART_STATS_ADMIN_CODE){if(process.env.SMART_STATS_ADMIN_CODE.length<12)throw new Error('SMART_STATS_ADMIN_CODE должен содержать минимум 12 символов');journal.adminCode=process.env.SMART_STATS_ADMIN_CODE;}
-  const statsFile=options.statsPath??(options.legacyScenarios?':memory:':process.env.SMART_STATS_DB_FILE);
+  const statsFile=options.statsPath??process.env.SMART_STATS_DB_FILE;
   const stats=new SmartStats(statsFile||path.join(here,'..','.data','smart-stats.sqlite'));
   const practiceRequestsByEmployee = new Map();
   let practiceRequestHour;
@@ -84,17 +79,15 @@ export async function createApp(options={}){
     usage[type]++;
     practiceRequestsByEmployee.set(id, usage);
   }
-  const smartTrainer = new SmartTrainer(call, session => countPracticeRequest(session, 'text'));
+  const smartTrainer = new SmartTrainer(call, session => countPracticeRequest(session, 'text'), smartInstruction);
   const statsStorage=()=>({...stats.storage(),durableAcrossDeploys:stats.persistent&&!hosted});
-  let audit;
-  const bridge=createAdminBridge({settings:adminConfig,library,trainer,
-    runAudit:args=>{audit??=new ScenarioAudit(library,connection,call);return audit.run(args);},
+  const bridge=createAdminBridge({settings:adminConfig,
     status:()=>({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local',hosting:hosted?'production':'local',
-      topics:library.config.ui.topic_selector.options,scenarioCount:library.config.scenarios.length,profileCount:library.config.job_profiles.length,scenarioRevision:library.config.scenario_revision||'2.0',learningCriteriaCount:library.config.scenarios.reduce((n,s)=>n+(s.learning_rubric?.length||0),0),
+      topics:['Постановка задач по SMART'],
       ai:{configured:Boolean(connection.key),model:connection.model,style:connection.style,callsInCurrentWindow:aiCalls,windowStartedAt:new Date(usageStart).toISOString(),limitPerDay:Number(process.env.MAX_AI_CALLS_PER_DAY||200),lastFailure:lastAIFailure,lastSuccessAt:lastAISuccessAt},
-      access:{required:access.required,allowlistConfigured:access.people.size>0,codeVerification,bitrixConfigured:Boolean(sendCode),profilesConfigured:[...access.people.values()].filter(p=>resolveEmployeeProfile(library.config,p)).length},
-      dataStorage:options.legacyScenarios?'in_memory_reset_on_restart':statsStorage()}),
-    checkAI:async(args={})=>{const tested={...connection,...(args.model?{model:args.model}:{})};if(args.roleplay)return checkRoleplay(library,tested,call);const result=await call(tested,'Верни JSON {"ok":true}. Это проверка соединения.',{},schemas.connection,'trainer_bridge_connection');if(result.ok!==true)throw httpError('ИИ не подтвердил соединение',502);return {ok:true,model:tested.model};},
+      access:{required:access.required,allowlistConfigured:access.people.size>0,codeVerification,bitrixConfigured:Boolean(sendCode)},
+      dataStorage:statsStorage()}),
+    checkAI:async(args={})=>{const tested={...connection,...(args.model?{model:args.model}:{})};const result=await call(tested,'Верни JSON {"ok":true}. Это проверка соединения.',{},schemas.connection,'trainer_bridge_connection');if(result.ok!==true)throw httpError('ИИ не подтвердил соединение',502);return {ok:true,model:tested.model};},
     ...(options.bridgeFetch?{fetchImpl:options.bridgeFetch}:{})});
   const server=http.createServer(async(req,res)=>{
     if(String(req.url||'').split('?')[0]==='/mcp')bridge.observe(req,res);
@@ -143,19 +136,17 @@ export async function createApp(options={}){
           }else person=access.login(owner,input.fullName);
           const oldOwner=owner;smartTrainer.logout(oldOwner);
           access.logout(oldOwner);journal.logout(oldOwner);owners.delete(oldOwner);
-          for(const [id,s]of trainer.sessions)if(s.owner===oldOwner)trainer.sessions.delete(id);
           owner=randomBytes(24).toString('hex');owners.set(owner,randomBytes(24).toString('hex'));access.grant(owner,person);
           res.setHeader('Set-Cookie',`nt_owner=${owner}; HttpOnly; SameSite=Strict; Path=/${hosted?'; Secure':''}`);
           return send(accessStatus());
         }
         if(req.method==='POST'&&url.pathname==='/api/auth/logout'){
           await body(req);smartTrainer.logout(owner);access.logout(owner);codes.cancel(owner);journal.logout(owner);owners.delete(owner);
-          for(const [id,s]of trainer.sessions)if(s.owner===owner)trainer.sessions.delete(id);
           res.setHeader('Set-Cookie',`nt_owner=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${hosted?'; Secure':''}`);
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
-        if (req.method === 'GET' && url.pathname === '/api/bootstrap' && !options.legacyScenarios) {
+        if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
           return send({
             concept: 'smart-goal', guide: smartGuide, csrf: owners.get(owner),
             connection: safeConnection(connection), hosting: {managed: hosted},
@@ -204,35 +195,6 @@ export async function createApp(options={}){
           }
           if(req.method==='POST'&&smartMatch[2]){const input=await body(req);const result=smartMatch[2]==='finish'?smartTrainer.finish(session):await smartTrainer.turn(session,input.message,input.requestId);stats.capture(session);return send(result);}
         }
-        if(!options.legacyScenarios&&!['/api/settings','/api/connection'].includes(url.pathname))throw httpError('Маршрут не найден',404);
-        const employee=access.current(owner),assignment=resolveEmployeeProfile(library.config,employee);
-        const personalProfile=()=>{
-          if(assignment)return assignment.profile.id;
-          if(employee&&(hosted||codeVerification))throw httpError('Для вашей должности пока не настроен профиль оценки. Обратитесь к организатору.',422);
-          return url.searchParams.get('profile');
-        };
-        if(req.method==='GET'&&url.pathname==='/api/bootstrap'){
-          const catalog=publicCatalog(library.config),devProfile=!employee&&!hosted?catalog.profiles.find(p=>p.id==='ROLE_026'):null;
-          return send({...catalog,employeeProfile:assignment?catalog.profiles.find(p=>p.id===assignment.profile.id):devProfile,employeePosition:assignment?.position||'',profileMatch:assignment?.match||null,csrf:owners.get(owner),connection:safeConnection(connection),hosting:{managed:hosted},practice:{storage:journal.storage(),adminAvailable:Boolean(journal.adminCode)||journal.local,adminAuthorized:journal.authorized(owner)}});
-        }
-        const participant=()=>journal.person(employee,owner),query=()=>({period:url.searchParams.get('period')||'30',topic:url.searchParams.get('topic')||''});
-        if(req.method==='GET'&&url.pathname==='/api/history')return send(journal.history(participant(),query()));
-        if(req.method==='GET'&&url.pathname==='/api/leaderboard')return send(journal.leaderboard(participant(),query()));
-        if(req.method==='POST'&&url.pathname==='/api/admin/login'){const input=await body(req);return send(journal.loginAdmin(owner,input.code));}
-        if(req.method==='GET'&&url.pathname==='/api/analytics'){
-          if(!journal.authorized(owner))throw httpError('Для аналитики нужен код администратора',403);
-          return send(journal.analytics(query()));
-        }
-        if(url.pathname==='/api/feedback'){
-          if(req.method==='GET')return send(journal.ownFeedback(participant(),url.searchParams.get('scenario')));
-          if(req.method==='POST'){
-            const input=await body(req),scenario=library.config.scenarios.find(s=>s.id===input.scenarioId);
-            if(!scenario)throw httpError('Упражнение не найдено',404);
-            route(library.config,scenario.topic,personalProfile()||(!hosted?'ROLE_026':null),scenario.id);
-            return send(journal.feedback(participant(),scenario,input));
-          }
-        }
-        if(req.method==='GET'&&url.pathname==='/api/scenarios')return send({scenarios:availableScenarios(library.config,url.searchParams.get('topic'),personalProfile())});
         if(req.method==='POST'&&url.pathname==='/api/settings'){
           if(hosted)throw httpError('Настройки ИИ задает администратор в Render',403);
           const input=await body(req);let parsed;
@@ -251,30 +213,10 @@ export async function createApp(options={}){
           if(check.ok!==true)throw httpError('ИИ не подтвердил соединение');
           return send({ok:true});
         }
-        if(req.method==='POST'&&url.pathname==='/api/sessions'){
-          const input=await body(req);
-          if(assignment||employee&&(hosted||codeVerification))input.profileId=personalProfile();
-          input.difficulty='начальный';
-          const result=trainer.start(owner,input,connection);
-          const session=trainer.get(result.id,owner);session.employee=access.current(owner);journal.capture(session);
-          return send(result,201);
-        }
-        const match=url.pathname.match(/^\/api\/sessions\/([a-f0-9-]+)(?:\/(turn|hint|finalize|plan))?$/);
-        if(match){
-          const s=trainer.get(match[1],owner);
-          if(req.method==='GET'&&!match[2])return send(trainer.view(s));
-          if(req.method==='POST'){
-            const input=await body(req);
-            if(['turn','hint','finalize','plan'].includes(match[2])){
-              const result=match[2]==='turn'?await trainer.turn(s,input.message,input.requestId):match[2]==='hint'?await trainer.hint(s):match[2]==='finalize'?await trainer.finalize(s):await trainer.plan(s,input.answers);
-              journal.capture(s);return send(result);
-            }
-          }
-        }
         throw httpError('Маршрут не найден',404);
       }
       const assets={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css'],'/favicon.svg':['favicon.svg','image/svg+xml']};
-      assets['/workspace.js']=['workspace.js','text/javascript'];assets['/workspace.css']=['workspace.css','text/css'];assets['/avatars.js']=['avatars.js','text/javascript'];assets['/api.js']=['api.js','text/javascript'];assets['/smart.css']=['smart.css','text/css'];assets['/typography.js']=['typography.js','text/javascript'];
+      assets['/workspace.css']=['workspace.css','text/css'];assets['/avatars.js']=['avatars.js','text/javascript'];assets['/api.js']=['api.js','text/javascript'];assets['/smart.css']=['smart.css','text/css'];assets['/typography.js']=['typography.js','text/javascript'];
       for (const script of ['composer-inputs.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
       assets['/vendor/SHEETJS-LICENSE.txt'] = ['vendor/SHEETJS-LICENSE.txt','text/plain'];
       // Only the eight packaged portraits are public; no arbitrary file paths.
@@ -286,7 +228,7 @@ export async function createApp(options={}){
     }catch(error){bridge.recordError(error,req);if(!res.headersSent)send({error:error.message||'Не удалось обработать запрос'},error.status||400);else res.end();}
   });
   server.once('close',()=>stats.close());
-  return {server,trainer,smartTrainer,access,journal,stats};
+  return {server,smartTrainer,access,journal,stats};
 }
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
   await envFile();

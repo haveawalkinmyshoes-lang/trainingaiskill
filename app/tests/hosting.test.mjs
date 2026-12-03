@@ -13,7 +13,7 @@ function fetch(url,options={}){
 test('Публичный сервер: healthcheck, HTTPS-cookie, закрытые настройки и изоляция сотрудников',async t=>{
   const previous=process.env.PUBLIC_URL;
   process.env.PUBLIC_URL='https://trainer.example';
-  const {server}=await createApp({legacyScenarios:true,hosted:true,accessRequired:false,connection:{key:'fixture-secret'}});
+  const {server}=await createApp({statsPath:':memory:',hosted:true,accessRequired:false,connection:{key:'fixture-secret'}});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>{if(previous===undefined)delete process.env.PUBLIC_URL;else process.env.PUBLIC_URL=previous;server.closeAllConnections();server.close();});
   const origin=`http://127.0.0.1:${server.address().port}`;
@@ -27,9 +27,9 @@ test('Публичный сервер: healthcheck, HTTPS-cookie, закрыты
   const request=(path,payload)=>fetch(origin+'/api/'+path,{method:'POST',headers,body:JSON.stringify(payload)});
   assert.equal((await request('settings',{})).status,403);
   assert.equal((await request('connection',{})).status,403);
-  const started=await request('sessions',{topic:'Управление временем',profileId:'ROLE_026',scenarioId:'TM01',mode:'demo'});
+  const started=await request('smart/sessions',{});
   assert.equal(started.status,201);const session=await started.json();
-  const stranger=await fetch(origin+'/api/sessions/'+session.id,{headers:{Host:'trainer.example'}});
+  const stranger=await fetch(origin+'/api/smart/sessions/'+session.id,{headers:{Host:'trainer.example'}});
   assert.equal(stranger.status,404);
   const foreign=await fetch(origin+'/api/bootstrap',{headers:{Host:'trainer.example',Origin:'https://foreign.example'}});
   assert.equal(foreign.status,403);

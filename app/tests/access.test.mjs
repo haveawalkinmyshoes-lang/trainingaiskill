@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {EmployeeAccess,normalizeFullName,loadEmployeeAllowlist} from '../lib/access.mjs';
 import {createApp} from '../server.mjs';
+import {feedback} from './smart-fixtures.mjs';
 test('Список на Render читается из переменной или Secret File; явная настройка имеет приоритет',async()=>{
   const records=[{fullName:'Тестов Тест',email:'test@example.test'}],json=JSON.stringify(records);
   const missing=()=>{throw Object.assign(new Error('missing'),{code:'ENOENT'});};
@@ -45,9 +46,9 @@ test('Неоднозначные перестановки не выбирают 
   for(const name of ['Тестов Артём','Артём Тестов'])assert.throws(()=>access.login(name,name),e=>e.status===400&&e.message.includes('неоднозначно'));
   const active=new EmployeeAccess([records[0],{...records[1],enabled:false}]);assert.equal(active.login('x','Артём Тестов').email,'first@example.test');
 });
-test('Без входа закрыты каталог, сценарии, сессии и платный API; вход и выход меняют доступ',async t=>{
+test('Без входа закрыты каталог, сессии SMART и платный API; вход и выход меняют доступ',async t=>{
   let paidCalls=0;
-  const app=await createApp({legacyScenarios:true,accessRequired:true,employeeAllowlist:['Тестов Тест Тестович'],connection:{key:'FAKE'},call:async()=>{paidCalls++;return {text:'Подсказка'};}});
+  const app=await createApp({statsPath:':memory:',accessRequired:true,employeeAllowlist:['Тестов Тест Тестович'],connection:{key:'FAKE'},call:async()=>{paidCalls++;return feedback();}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   t.after(()=>{app.server.closeAllConnections();app.server.close();});
   const base='http://127.0.0.1:'+app.server.address().port;
@@ -56,20 +57,20 @@ test('Без входа закрыты каталог, сценарии, сес�
   const request=(path,data,extra={})=>fetch(base+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{Cookie:cookie,Origin:base,...(data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf}),...extra},body:data===undefined?undefined:JSON.stringify(data)});
   assert(status.required);assert(status.configured);assert.equal(status.employee,null);
   assert(!JSON.stringify(status).includes('Тестов'));
-  for(const path of ['bootstrap','scenarios?topic=SMART&profile=ROLE_026'])assert.equal((await request(path)).status,401);
-  assert.equal((await request('sessions',{mode:'ai'})).status,401);
+  assert.equal((await request('bootstrap')).status,401);
+  assert.equal((await request('smart/sessions',{})).status,401);
   assert.equal((await request('auth/login',{fullName:'Неизвестный Тест Тестович'})).status,401);
   assert.equal((await request('auth/login',{fullName:'Тестов Тест Тестович'},{'X-CSRF-Token':'wrong'})).status,403);
   const login=await request('auth/login',{fullName:'  ТЕСТОВ  ТЕСТ ТЕСТОВИЧ '});assert.equal(login.status,200);
   const oldCookie=cookie;cookie=login.headers.get('set-cookie').split(';')[0];assert.notEqual(cookie,oldCookie);csrf=(await login.json()).csrf;
   assert.equal((await request('bootstrap')).status,200);
-  const session=await request('sessions',{topic:'Управление временем',profileId:'ROLE_026',scenarioId:'TM01',mode:'ai'});assert.equal(session.status,201);const id=(await session.json()).id;
-  assert.equal((await request('sessions/'+id+'/hint',{})).status,200);assert.equal(paidCalls,1);
+  const session=await request('smart/sessions',{});assert.equal(session.status,201);const id=(await session.json()).id;
+  assert.equal((await request('smart/sessions/'+id+'/turn',{message:'Цель',requestId:'one'})).status,200);assert.equal(paidCalls,1);
   const logout=await request('auth/logout',{});assert.equal(logout.status,200);
-  assert.equal((await request('sessions/'+id)).status,401);assert.equal(app.trainer.sessions.size,0);
+  assert.equal((await request('smart/sessions/'+id)).status,401);assert.equal(app.smartTrainer.sessions.size,0);
 });
 test('Пустой обязательный список не открывает доступ',async t=>{
-  const app=await createApp({legacyScenarios:true,accessRequired:true,employeeAllowlist:[]});app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
+  const app=await createApp({statsPath:':memory:',accessRequired:true,employeeAllowlist:[]});app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   t.after(()=>{app.server.closeAllConnections();app.server.close();});
   const base='http://127.0.0.1:'+app.server.address().port;
   const status=await (await fetch(base+'/api/auth/status')).json();assert(status.required);assert(!status.configured);

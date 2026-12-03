@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {once} from 'node:events';
-import http from 'node:http';
 import {PracticeJournal,analyticsCode} from '../lib/practice-journal.mjs';
-import {createApp} from '../server.mjs';
 const secret='fixture-journal-secret-12345678901234567890';
 const fixture=(id,overrides={})=>({id,owner:'owner-a',employee:{fullName:'Участников Тест',email:'never@example.invalid'},createdAt:Date.now(),mode:'ai',steps:[{}],history:[{text:'never store this transcript'}],context:{scenario:{id:'TM01',title:'Тестовое упражнение',topic:'Управление временем'},profile:{id:'ROLE_026',title:'Менеджер по продажам'}},report:{total:1.5,summary:'Разбор',growth:'Практика',scores:[{id:'C1',name:'Навык',score:1.5,target:2,quote:'never store this quote'}]},...overrides});
 test('Рейтинг: только завершенные ИИ-упражнения, уникальные сценарии, дни, первые 10 и свое место',()=>{
@@ -30,22 +27,4 @@ test('Администратор: отдельный код, ограничен�
   let now=Date.now();const j=new PracticeJournal({secret,now:()=>now});assert(!j.authorized('owner'));assert.throws(()=>j.loginAdmin('owner','wrong'),e=>e.status===403);assert(!j.authorized('owner'));
   j.loginAdmin('owner',analyticsCode(secret));assert(j.authorized('owner'));assert(!j.authorized('other'));now+=8*3600000+1;assert(!j.authorized('owner'));j.loginAdmin('owner',analyticsCode(secret));j.logout('owner');assert(!j.authorized('owner'));
   for(let i=0;i<19;i++)try{j.loginAdmin('owner','wrong');}catch{}assert.throws(()=>j.loginAdmin('owner','wrong'),e=>e.status===429);
-});
-function request(url,options={}){return new Promise((resolve,reject)=>{const req=http.request(url,options,res=>{const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:res.statusCode,headers:res.headers})));});req.on('error',reject);req.end(options.body);});}
-test('HTTP: админка закрыта сотруднику, история своя, CSRF, отзывы и учет полного демо-пути',async t=>{
-  const app=await createApp({legacyScenarios:true,hosted:false,accessRequired:true,codeVerification:false,employeeAllowlist:[{fullName:'Участников Тест',profileId:'ROLE_026'},{fullName:'Другой Участник',profileId:'ROLE_026'}],bridgeSettings:{token:secret},connection:{key:''}});app.server.listen(0,'127.0.0.1');await once(app.server,'listening');t.after(()=>{app.server.closeAllConnections();app.server.close();});
-  const base='http://127.0.0.1:'+app.server.address().port;let cookie='',csrf='';
-  async function call(path,data){const r=await request(base+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{Cookie:cookie,Origin:base,...(data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf})},body:data===undefined?undefined:JSON.stringify(data)});const value=await r.json();if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0];if(value.csrf)csrf=value.csrf;return {r,value};}
-  await call('auth/status');for(const path of ['history','leaderboard','analytics','feedback?scenario=TM01'])assert.equal((await call(path)).r.status,401);
-  await call('auth/login',{fullName:'Участников Тест'});const boot=await call('bootstrap');assert(!JSON.stringify(boot.value).includes(analyticsCode(secret)));assert.equal((await call('analytics')).r.status,403);
-  assert.equal((await call('admin/login',{code:'wrong'})).r.status,403);assert.equal((await call('admin/login',{code:analyticsCode(secret)})).r.status,200);
-  let {value:s}=await call('sessions',{topic:'Управление временем',profileId:'ROLE_026',scenarioId:'TM01',mode:'demo'});assert.equal((await call('history')).value.items.length,1);
-  s=(await call(`sessions/${s.id}/turn`,{message:'К какому сроку нужна задача?',requestId:'test-1'})).value;
-  await call(`sessions/${s.id}/finalize`,{});await call(`sessions/${s.id}/plan`,{answers:['','']});
-  const record=(await call('history')).value.items[0];assert(record.reportAt);assert(record.planAt);assert.equal(record.turns,1);assert.equal(record.plan.weeks.length,4);assert.equal((await call('leaderboard')).value.items.length,0);
-  assert.equal((await call('feedback',{scenarioId:'TM01',rating:4,category:'Впечатление',text:'Тест'})).r.status,200);
-  const analytics=(await call('analytics')).value;assert.equal(analytics.totals.started,1);assert.equal(analytics.totals.planned,1);assert.equal(analytics.reviews.length,1);
-  const savedCsrf=csrf;csrf='wrong';assert.equal((await call('feedback',{scenarioId:'TM01',rating:5,category:'Впечатление',text:'Тест'})).r.status,403);csrf=savedCsrf;
-  await call('auth/logout',{});await call('auth/status');await call('auth/login',{fullName:'Другой Участник'});assert.equal((await call('history')).value.items.length,0);assert.equal((await call('analytics')).r.status,403);
-  await call('auth/logout',{});await call('auth/status');await call('auth/login',{fullName:'Участников Тест'});assert.equal((await call('history')).value.items.length,1);assert.equal((await call('analytics')).r.status,403);
 });

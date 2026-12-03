@@ -7,7 +7,7 @@ import {createApp} from '../server.mjs';
 const token='a-unique-test-bridge-token-with-at-least-32-characters';
 const headers={Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-06-18'};
 async function fixture(t,options={}){
-  const app=await createApp({legacyScenarios:true,accessRequired:true,employeeAllowlist:[{fullName:'Тестовый Сотрудник',email:'private@example.test'}],connection:{key:'private-api-key'},
+  const app=await createApp({statsPath:':memory:',accessRequired:true,employeeAllowlist:[{fullName:'Тестовый Сотрудник',email:'private@example.test'}],connection:{key:'private-api-key'},
     bridgeSettings:{token,renderKey:'',serviceId:'',allowDeploy:false},...options});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   t.after(()=>new Promise(resolve=>{app.server.closeAllConnections();app.server.close(resolve);}));
@@ -39,13 +39,16 @@ test('MCP initialize/list/call/notifications работают; некоррек�
   const {base,rpc}=await fixture(t);
   const initialized=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}});
   assert.equal(initialized.data.result.protocolVersion,'2025-06-18');
-  const list=await rpc('tools/list');assert.equal(list.data.result.tools.length,9);
+  const list=await rpc('tools/list');assert.equal(list.data.result.tools.length,5);
   assert(!list.data.result.tools.some(t=>t.name==='trainer_render_deploy'));
   assert(list.data.result.tools.find(t=>t.name==='trainer_status').annotations.readOnlyHint);
   assert.equal((await rpc('tools/call',{name:'shell',arguments:{cmd:'env'}})).data.error.code,-32602);
   assert.equal((await rpc('tools/call',{name:'trainer_status',arguments:{secret:true}})).data.error.code,-32602);
   assert.equal((await rpc('tools/call',{name:'trainer_check_ai',arguments:{confirm:false}})).data.error.code,-32602);
-  assert.equal((await rpc('tools/call',{name:'trainer_profiles',arguments:{offset:-1}})).data.error.code,-32602);
+  for(const name of ['trainer_profiles','trainer_scenarios','trainer_explain_scenario','trainer_audit_scenarios']){
+    assert(!list.data.result.tools.some(tool=>tool.name===name));
+    assert.equal((await rpc('tools/call',{name,arguments:{}})).data.error.code,-32602);
+  }
   assert.equal((await rpc('tools/list',{}, {Accept:'text/html'})).response.status,406);
   assert.equal((await rpc('tools/list',{}, {'MCP-Protocol-Version':'invalid'})).response.status,400);
   assert.equal((await fetch(base+'/mcp',{headers})).status,405);
@@ -55,33 +58,26 @@ test('MCP initialize/list/call/notifications работают; некоррек�
   assert.equal((await fetch(base+'/mcp',{method:'POST',headers,body:'x'.repeat(49000)})).status,400);
 });
 test('Диагностика и статистика не раскрывают ключи, ФИО, email, реплики и cookie',async t=>{
-  const {app,rpc,tool}=await fixture(t);
-  app.trainer.sessions.set('private-session',{id:'private-session',owner:'private-cookie',createdAt:Date.now(),employee:{fullName:'Тестовый Сотрудник',email:'private@example.test'},history:[{text:'PRIVATE_DIALOGUE'}],mode:'ai',complete:false,steps:[]});
+  const {app,tool}=await fixture(t);
+  const {id}=app.smartTrainer.start('private-cookie',{key:'private-api-key'});
+  const session=app.smartTrainer.get(id,'private-cookie');
+  session.employee={fullName:'Тестовый Сотрудник',email:'private@example.test'};
+  session.history.push({role:'user',text:'PRIVATE_DIALOGUE'});
   const outputs=[];
-  for(const name of ['trainer_status','trainer_statistics','trainer_recent_errors','trainer_profiles']){
+  for(const name of ['trainer_status','trainer_statistics','trainer_recent_errors']){
     const result=await tool(name);assert(!result.data.result.isError);outputs.push(result.data);
   }
-  const stats=await tool('trainer_statistics');assert.equal(stats.value.total,1);assert.equal(stats.value.active,1);
+  const stats=await tool('trainer_statistics');assert.equal(stats.value.total,0);assert.equal(stats.value.active,0);
   const status=await tool('trainer_status');assert(status.value.ai.configured);
-  const scenario=app.trainer.library.config.scenarios[0];
-  const profile=app.trainer.library.config.job_profiles.find(p=>{try{return app.trainer.library.config.scenario_competency_map.some(m=>m.scenario_id===scenario.id&&m.competency_ids.some(id=>Object.hasOwn(p.targets,String(id))));}catch{return false;}});
-  assert.equal((await rpc('tools/call',{name:'trainer_scenarios',arguments:{profileId:profile.id,topic:scenario.topic}})).response.status,200);
-  const explained=await tool('trainer_explain_scenario',{profileId:profile.id,scenarioId:scenario.id});assert.equal(typeof explained.value.available,'boolean');
-  for(const secret of ['private-api-key','private@example.test','Тестовый Сотрудник','PRIVATE_DIALOGUE','private-cookie','private-session',token])assert(!JSON.stringify(outputs).includes(secret),secret);
+  for(const secret of ['private-api-key','private@example.test','Тестовый Сотрудник','PRIVATE_DIALOGUE','private-cookie',id,token])assert(!JSON.stringify(outputs).includes(secret),secret);
 });
 test('Проверка ИИ: явный confirm, лимит частоты, ошибки без утечки провайдера',async t=>{
   let count=0;const {rpc}=await fixture(t,{call:async()=>{count++;throw Error('PRIVATE_PROVIDER_SECRET');}});
+  const roleplay=await rpc('tools/call',{name:'trainer_check_ai',arguments:{confirm:true,roleplay:true}});
+  assert.equal(roleplay.data.error.code,-32602);assert.equal(count,0);
   const first=await rpc('tools/call',{name:'trainer_check_ai',arguments:{confirm:true}});assert(first.data.result.isError);assert(!JSON.stringify(first.data).includes('PRIVATE_PROVIDER_SECRET'));assert.equal(count,1);
   const next=await rpc('tools/call',{name:'trainer_check_ai',arguments:{confirm:true}});assert(next.data.result.isError);assert.equal(count,1);
   const errors=await rpc('tools/call',{name:'trainer_recent_errors'});assert(JSON.stringify(errors.data).includes('502'));assert(!JSON.stringify(errors.data).includes('PRIVATE_PROVIDER_SECRET'));
-});
-
-test('Проверка ролей: только подтвержденные фиксированные примеры, три вызова и лимит 5 минут; без записи тренировок',async t=>{
-  let count=0;const {rpc,app}=await fixture(t,{call:async()=>{count++;return {reply:'Подтверждаю договоренность.',stageIds:[5],complete:true};}});
-  assert.equal((await rpc('tools/call',{name:'trainer_check_ai',arguments:{roleplay:true}})).data.error.code,-32602);assert.equal(count,0);
-  assert.equal((await rpc('tools/call',{name:'trainer_check_ai',arguments:{confirm:true,roleplay:true,prompt:'arbitrary'}})).data.error.code,-32602);assert.equal(count,0);
-  const result=await rpc('tools/call',{name:'trainer_check_ai',arguments:{confirm:true,roleplay:true}});assert(!result.data.result.isError);const data=JSON.parse(result.data.result.content[0].text);assert.equal(data.calls,3);assert.equal(count,3);assert.equal(app.trainer.sessions.size,0);assert.equal(app.journal.records.size,0);
-  const repeated=await rpc('tools/call',{name:'trainer_check_ai',arguments:{confirm:true,roleplay:true}});assert(repeated.data.result.isError);assert.equal(count,3);
 });
 
 test('Предварительная проверка Sol допускает только выбранную модель и не меняет рабочую конфигурацию',async t=>{

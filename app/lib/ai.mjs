@@ -1,7 +1,5 @@
 const string = {type:'string'};
-const score = {enum:[0,0.5,1,1.5,2,2.5,3,null]};
 export const object = properties => ({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
-const array = items => ({type:'array',items});
 const providerCodes=new Set(['credit_balance_exhausted','organization_spend_limit_exceeded','project_spend_limit_exceeded','organization_usage_limit_exceeded','insufficient_quota','billing_hard_limit_reached','billing_not_active','rate_limit_exceeded','slow_down','rate_limit_error']);
 function apiFailure(message,kind,httpStatus=null,code=null,retryAfterSeconds=null){
   return Object.assign(new Error(message),{aiFailure:{kind,httpStatus,code,retryAfterSeconds}});
@@ -12,20 +10,8 @@ export function safeAIFailure(error){
   return {kind:kinds.includes(value?.kind)?value.kind:'unknown',httpStatus:Number.isInteger(value?.httpStatus)&&value.httpStatus>=400&&value.httpStatus<=599?value.httpStatus:null,
     code:providerCodes.has(value?.code)?value.code:null,retryAfterSeconds:Number.isInteger(value?.retryAfterSeconds)&&value.retryAfterSeconds>=0&&value.retryAfterSeconds<=86400?value.retryAfterSeconds:null};
 }
-export const scoreRow = (ids,quotes) => {
-  const row=(scoreValues,quoteValues)=>object({id:{type:'integer',enum:ids},score:{enum:scoreValues},quote:{type:'string',enum:quoteValues},reason:string});
-  return quotes?.length?{anyOf:[row([0.5,1,1.5,2,2.5,3],quotes),row([0,null],['',...quotes])]}:object({id:{type:'integer',enum:ids},score,quote:string,reason:string});
-};
-export const schemas = {
-  actor:object({reply:string,stageIds:array({type:'integer',enum:[1,2,3,4,5]}),complete:{type:'boolean'}}),
-  actorFor:(requirements,quotes,warmupItem)=>object({reply:string,stageIds:array({type:'integer',enum:[1,2,3,4,5]}),complete:{type:'boolean'},conditions:array(object({id:{type:'string',enum:requirements.map(c=>c.id)},state:{enum:['open','confirmed']},quote:{type:'string',enum:['',...quotes]}})),...(warmupItem?{itemDecision:object({item:{type:'integer',enum:[warmupItem]},verdict:{enum:['needs_revision','accepted','skipped']}})}:{})}),
-  grade:(ids,quotes,criteria)=>object({scores:array(scoreRow(ids,quotes)),...(criteria?.length?{learning:learningRows(criteria,quotes)}:{})}),
-  final:(ids,quotes,criteria)=>object({scores:array(scoreRow(ids,quotes)),...(criteria?.length?{learning:learningRows(criteria,quotes)}:{}),summary:string,strengths:array(object({text:string,quote:quotes?.length?{type:'string',enum:quotes}:string})),growth:string,outcome:{enum:['achieved','partial','not_achieved']}}),
-  plan:ids=>object({focusIds:array({type:'integer',enum:ids}),goal:string,weeks:array(object({action:string,proof:string})),completion:string}),
-  hint:object({text:string}),
-  connection:object({ok:{type:'boolean'}})
-};
-function learningRows(criteria,quotes){return array(object({id:{type:'string',enum:criteria.map(c=>c.id)},score,quote:quotes?.length?{type:'string',enum:['',...quotes]}:string,reason:string,source:{enum:['independent','prompted','unobserved']}}));}
+export const schemas = {connection:object({ok:{type:'boolean'}})};
+
 export async function structuredCall(connection, instruction, data, schema, name, fetchImpl=fetch, transport={}) {
   if (!connection.key) throw apiFailure('Подключите ИИ в настройках: нужен API-ключ','not_configured');
   const format = {type:'json_schema',name,strict:true,schema};

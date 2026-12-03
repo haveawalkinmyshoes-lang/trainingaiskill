@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {structuredCall} from '../lib/ai.mjs';
 import {SmartTrainer,smartInstruction,smartGuide} from '../lib/smart-trainer.mjs';
 import {createApp} from '../server.mjs';
 const connection={key:'fixture-not-a-real-key'};
@@ -23,6 +27,55 @@ test('Sufficient goal permits early finish without forcing more revisions',async
   let calls=0;const trainer=new SmartTrainer(async()=>{calls++;return feedback(true);});const s=trainer.get(trainer.start('o',connection).id,'o');
   const result=await trainer.turn(s,'Рабочая цель','one');assert(!result.complete&&result.accepted&&result.canFinish);assert.equal(result.answers,1);assert.match(result.history.at(-1).text,/корректно по SMART/);trainer.finish(s);
   await assert.rejects(trainer.turn(s,'Изменения','two'),{status:409});assert.equal(calls,1);
+});
+test('Only the server renders the greeting, feedback headings and closing phrases',async()=>{
+  const greeting='Привет! Давай без воды, по делу!';
+  const accepted='Цель сформулирована корректно по SMART. Дорабатывать её дальше не требуется.';
+  const revise='Нажми «Вставить мой последний ответ» и дополни формулировку с учётом рекомендаций Твоего Нейротренера.';
+  const occurrences=(text,phrase)=>text.split(phrase).length-1;
+  const trainer=new SmartTrainer(async(_,__,{answerNumber})=>{
+    const result=feedback(answerNumber>=2);
+    result.good=`${greeting}\nЧто хорошо:\n${result.good}`;
+    result.improve=`Что стоит доработать:\n${result.improve}`;
+    result.recommendation=`Рекомендации:\n${result.recommendation}\n${accepted}\n${revise}`;
+    result.criteria.S.reason+=`\n${accepted}`;
+    return result;
+  });
+  const session=trainer.get(trainer.start('owner',connection).id,'owner');
+  const first=await trainer.turn(session,'Первый вариант','one');
+  const firstText=first.history.at(-1).text;
+  assert(firstText.startsWith(greeting));
+  assert(firstText.endsWith(revise));
+  assert.deepEqual([greeting,revise,accepted].map(phrase=>occurrences(firstText,phrase)),[1,1,0]);
+  assert.equal(occurrences(firstText,'Что стоит доработать:'),1);
+  assert.equal(occurrences(firstText,'Рекомендации:'),1);
+
+  const second=await trainer.turn(session,'Уточнённый вариант','two');
+  const secondText=second.history.at(-1).text;
+  assert(secondText.startsWith('Что хорошо:'));
+  assert(secondText.endsWith(accepted));
+  assert.deepEqual([greeting,revise,accepted].map(phrase=>occurrences(secondText,phrase)),[0,0,1]);
+  assert.equal(occurrences(secondText,'Что хорошо:'),1);
+  assert.equal(occurrences(secondText,'Что стоит доработать:'),0);
+  assert.equal(occurrences(secondText,'Рекомендации:'),1);
+  assert(!second.criteria.S.reason.includes(accepted));
+  const third=await trainer.turn(session,'Дополнительное уточнение','three');
+  const transcript=third.history.filter(entry=>entry.role==='assistant').map(entry=>entry.text).join('\n');
+  assert.equal(occurrences(transcript,greeting),1);
+  assert.equal(occurrences(transcript,accepted),1);
+  assert(third.accepted && third.canFinish);
+});
+test('Off-topic replies and missing substantive recommendations do not advance SMART',async()=>{
+  let response={onTopic:false};
+  const trainer=new SmartTrainer(async()=>response);
+  const session=trainer.get(trainer.start('owner',connection).id,'owner');
+  await assert.rejects(trainer.turn(session,'Посторонний запрос','off-topic'),{status:422});
+  response={...feedback(true),recommendation:'Рекомендации:'};
+  await assert.rejects(trainer.turn(session,'Рабочая цель','retry'),{status:502});
+  assert.equal(session.answers,0);
+  assert.deepEqual(session.history,[]);
+  response=feedback(true);
+  assert.equal((await trainer.turn(session,'Рабочая цель','retry')).answers,1);
 });
 test('Failure preserves the goal, response count and ability to retry',async()=>{
   let bad=true;const trainer=new SmartTrainer(async()=>{if(bad)throw new Error('Временная ошибка');return feedback();});const s=trainer.get(trainer.start('o',connection).id,'o');
@@ -53,6 +106,57 @@ test('Classic SMART guide and informal supportive coaching instructions',()=>{
   assert.equal(smartGuide.map(x=>x.letter).join(''),'SMART');assert(smartGuide.every(x=>x.text.split(/[.!?]+/).filter(x=>x.trim()).length<=2));
   assert.match(smartInstruction,/Всегда обращайся на «ты»/);assert.match(smartInstruction,/Не доводи формулировку до идеала/);
 });
+test('SMART sends the UTF-8 file as system instructions and falls back when missing or blank',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'smart-coach-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const methodology='РОЛЬ\nОцени рабочую задачу сотрудника по новой методике.';
+  const tone='ТОН И ГРАНИЦЫ\nОбращайся на «ты».';
+  const fileInstruction=[methodology,'ПЕРВЫЙ ОТВЕТ\nПриветствие из файла.',
+    'ПОВТОРНЫЙ ОТВЕТ\nФинальная фраза из файла.',tone].join('\n\n').replaceAll('\n','\r\n');
+  const learnerText='До пятницы подготовить отчёт по обучению';
+  const logs=t.mock.method(console,'info',()=>{});
+  for(const [label,fileText] of [['missing',undefined],['empty',''],['whitespace','\ufeff \n\t'],['nonempty',fileInstruction]]){
+    await t.test(label,async()=>{
+      const smartPromptPath=join(directory,label+'.txt');
+      if(fileText!==undefined)await writeFile(smartPromptPath,fileText,'utf8');
+      const requests=[];
+      const fakeFetch=async(_url,options)=>{
+        requests.push(JSON.parse(options.body));
+        return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify(feedback())}]}]});
+      };
+      const app=await createApp({
+        smartPromptPath,statsPath:':memory:',employeeAllowlist:[],
+        call:(c,instruction,input,schema,name)=>structuredCall(c,instruction,input,schema,name,fakeFetch)
+      });
+      const trainer=app.smartTrainer;
+      const fixtureConnection={...connection,base:'https://fixture.invalid',style:'responses'};
+      const session=trainer.get(trainer.start('test-owner',fixtureConnection).id,'test-owner');
+      await trainer.turn(session,learnerText,'first');
+      assert.equal(requests.length,1);
+      const [{input,text:{format}}]=requests;
+      assert.deepEqual(input.map(message=>message.role),['system','user']);
+      if(label==='nonempty'){
+        const instruction=input[0].content.replaceAll('\r\n','\n');
+        assert(instruction.startsWith(methodology+'\n\n'+tone+'\n\n'));
+        assert.doesNotMatch(instruction,/Приветствие из файла|Финальная фраза из файла/);
+        assert(!input[0].content.includes('СОБСТВЕННЫХ реальных рабочих целей'));
+        assert.match(input[0].content,/Формат обмена с приложением/);
+      }else{
+        assert.equal(input[0].content,smartInstruction);
+      }
+      assert.deepEqual(JSON.parse(input[1].content),{answerNumber:1,history:[{role:'user',text:learnerText}]});
+      assert.equal(format.name,'trainer_smart');
+      assert.equal(format.strict,true);
+      assert.deepEqual(format.schema.properties.criteria.required,['S','M','A','R','T']);
+    });
+  }
+  assert.deepEqual(logs.mock.calls.map(call=>call.arguments),[
+    ['[SMART] instruction source: built-in'],
+    ['[SMART] instruction source: built-in'],
+    ['[SMART] instruction source: built-in'],
+    ['[SMART] instruction source: secret-file']
+  ]);
+});
 test('Default HTTP app offers only SMART, without a job profile; access and logout protect sessions',async t=>{
   let calls=0;const app=await createApp({statsPath:':memory:',accessRequired:true,employeeAllowlist:[{fullName:'Тестов Тест'}],connection,call:async()=>{calls++;return feedback();}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');t.after(()=>{app.server.closeAllConnections();app.server.close();});
@@ -61,8 +165,10 @@ test('Default HTTP app offers only SMART, without a job profile; access and logo
   await req('auth/status');assert.equal((await req('smart/sessions',{})).status,401);await req('auth/login',{fullName:'Тестов Тест'});
   const catalog=await req('bootstrap');assert.equal(catalog.value.concept,'smart-goal');assert.equal(catalog.value.profiles,undefined);assert.equal(catalog.value.scenarios,undefined);
   assert.equal(catalog.value.hasSmartTraining,false);
-  for(const path of ['scenarios','history','leaderboard','analytics'])assert.equal((await req(path)).status,404);
+  for(const path of ['scenarios','history','leaderboard','analytics','feedback','sessions/00000000-0000-0000-0000-000000000000'])assert.equal((await req(path)).status,404);
   assert.equal((await req('sessions',{})).status,404);
+  assert.equal((await req('sessions/00000000-0000-0000-0000-000000000000/turn',{})).status,404);
+  assert.equal((await fetch(base+'/workspace.js')).status,404);
   const started=await req('smart/sessions',{});assert.equal(started.status,201);const id=started.value.id;
   const view=await req(`smart/sessions/${id}/turn`,{message:'Моя цель',requestId:'one'});assert.equal(view.value.answers,1);assert.equal(calls,1);
   assert.equal((await fetch(base+`/api/smart/sessions/${id}`)).status,401);

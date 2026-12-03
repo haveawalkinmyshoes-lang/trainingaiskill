@@ -9,7 +9,7 @@ test('Обычный пользователь не становится искл
 });
 test('Серверное исключение входит без сообщения; остальные сотрудники продолжают получать код',async t=>{
   let sent=0;
-  const app=await createApp({legacyScenarios:true,accessRequired:true,codeVerification:true,employeeAllowlist:[{fullName:'Тестов Тест',email:'one@example.test'},{fullName:'Другой Тест',email:'two@example.test'}],codeBypass:person=>person.email==='one@example.test',lookupEmployee:async email=>{assert.equal(email,'one@example.test');return {id:'1546',position:'Менеджер по персоналу'};},sendCode:async()=>{sent++;},connection:{key:''}});
+  const app=await createApp({statsPath:':memory:',accessRequired:true,codeVerification:true,employeeAllowlist:[{fullName:'Тестов Тест',email:'one@example.test'},{fullName:'Другой Тест',email:'two@example.test'}],codeBypass:person=>person.email==='one@example.test',lookupEmployee:async email=>{assert.equal(email,'one@example.test');return {id:'1546',position:'Менеджер по персоналу'};},sendCode:async()=>{sent++;},connection:{key:''}});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');t.after(()=>{app.server.closeAllConnections();app.server.close();});
   const origin='http://127.0.0.1:'+app.server.address().port;
   async function login(fullName){const first=await fetch(origin+'/api/auth/status'),cookie=first.headers.get('set-cookie').split(';')[0],csrf=(await first.json()).csrf;return fetch(origin+'/api/auth/login',{method:'POST',headers:{Cookie:cookie,Origin:origin,'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:JSON.stringify({fullName,skipCode:true,bitrixId:'1546'})});}
