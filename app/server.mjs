@@ -220,7 +220,10 @@ export async function createApp(options={}){
       for (const script of ['composer-inputs.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
       assets['/vendor/SHEETJS-LICENSE.txt'] = ['vendor/SHEETJS-LICENSE.txt','text/plain'];
       // Only the eight packaged portraits are public; no arbitrary file paths.
-      for(const gender of ['female','male'])for(let i=1;i<=4;i++){const name=gender+'-0'+i+'.webp';assets['/avatars/'+name]=['avatars/'+name,'image/webp'];}
+      for(const gender of ['female','male'])for(let i=1;i<=4;i++){
+        const portrait=gender+'-0'+i;
+        for(const name of [portrait+'.webp',portrait+'-favicon.webp'])assets['/avatars/'+name]=['avatars/'+name,'image/webp'];
+      }
       if(req.method!=='GET'&&req.method!=='HEAD')throw httpError('Метод не поддерживается',405);
       const asset=assets[url.pathname];if(!asset)throw httpError('Файл не найден',404);
       const content=await readFile(path.join(here,'public',asset[0]));

@@ -81,7 +81,12 @@ try{
   const startButton = page.getByRole('button',{name:'Начать',exact:true});
   const countdown = startButton.locator('#setup-countdown');
   const topicAvatar=await page.locator('#brand-avatar img').getAttribute('src');assert.equal(await page.locator('.brand-symbol,.brand-mark').count(),0);
-  await page.locator('#enter-smart').click();await page.locator('#setup-view').waitFor({state:'visible'});assert.notEqual(await page.locator('#brand-avatar img').getAttribute('src'),topicAvatar);assert.equal(await page.locator('#app-favicon').getAttribute('href'),await page.locator('#brand-avatar img').getAttribute('src'));
+  await page.locator('#enter-smart').click();await page.locator('#setup-view').waitFor({state:'visible'});assert.notEqual(await page.locator('#brand-avatar img').getAttribute('src'),topicAvatar);
+  assert.equal(await page.title(),'Твой Нейротренер');
+  const brandPortrait=await page.locator('#brand-avatar img').getAttribute('src');
+  const favicon=await page.locator('#app-favicon').getAttribute('href');
+  assert.equal(favicon,brandPortrait.replace('.webp','-favicon.webp'));
+  assert.equal((await page.request.get(new URL(favicon,page.url()).href)).status(),200);
   assert(await startButton.isDisabled());
   assert(await page.locator('#setup-reading-notice').isVisible());
   assert.equal(await countdown.innerText(),'3');
