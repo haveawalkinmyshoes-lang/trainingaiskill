@@ -324,22 +324,21 @@ ratingForm.onsubmit = async event => {
 const metric=value=>value===null||value===undefined?'-':new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(value);
 async function openStatistics(){if(state.busy)return;showView('statistics');$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
   if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}
-  if(state.statistics.adminAuthorized)await loadStatistics();else $('statistics-status').textContent='Введи прежний код администратора Нейротренера.';
+  if(state.statistics.adminAuthorized)await loadStatistics();else $('statistics-status').textContent='Введи код администратора Нейротренера.';
 }
 async function loadStatistics(){
   $('statistics-status').textContent='Загружаем статистику…';
   try{const data=await api('smart/statistics?period='+$('statistics-period').value);$('statistics-login').hidden=true;$('statistics-content').hidden=false;
-    $('statistics-status').textContent=data.storage.durableAcrossDeploys?'Статистика сохраняется в базе данных.':'Внимание: постоянное серверное хранение не подтверждено. Скачай Excel перед перезапуском или обновлением сервера. Выгрузка сохраняет данные на момент скачивания.';
-    const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings],['Польза / 5',data.totals.usefulness],['Качество ОС / 5',data.totals.feedbackQuality]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
+    $('statistics-status').textContent='';
+    const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings],['Средняя польза / 5',data.totals.usefulness],['Среднее качество ОС / 5',data.totals.feedbackQuality]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
     $('statistics-rows').replaceChildren();for(const item of data.employees){const row=el('tr');for(const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt)])row.append(el('td','',String(value)));$('statistics-rows').append(row);}$('statistics-empty').hidden=Boolean(data.employees.length);
     const suggestions=data.items.filter(item=>item.improvement?.trim());$('statistics-suggestions').replaceChildren();for(const item of suggestions){const card=el('article','employee-suggestion');card.append(el('h3','',item.name),el('p','small-note',new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(item.ratedAt)),el('p','employee-suggestion-text',item.improvement));$('statistics-suggestions').append(card);}$('statistics-no-suggestions').hidden=suggestions.length>0;
   }catch(error){$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}
 }
 $('nav-statistics').onclick=openStatistics;
 $('statistics-login').onsubmit=async event=>{event.preventDefault();try{await api('smart/admin/login',{code:$('statistics-code').value});state.statistics.adminAuthorized=true;$('statistics-code').value='';await loadStatistics();}catch(error){$('statistics-status').textContent=error.message;}};
-$('statistics-refresh').onclick=loadStatistics;$('statistics-period').onchange=loadStatistics;
-async function exportStatistics(extension){try{const response=await fetch('/api/smart/statistics.'+extension+'?period='+$('statistics-period').value,{credentials:'same-origin'});if(!response.ok)throw new Error('Выгрузка недоступна. Открой статистику и войди снова.');const url=URL.createObjectURL(await response.blob()),link=el('a');link.href=url;link.download='smart-statistics.'+extension;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){$('statistics-status').textContent=error.message;}}
-$('statistics-export').onclick=()=>exportStatistics('csv');$('statistics-excel').onclick=()=>exportStatistics('xlsx');
+$('statistics-period').onchange=loadStatistics;
+$('statistics-excel').onclick=async()=>{try{const response=await fetch('/api/smart/statistics.xlsx?period='+$('statistics-period').value,{credentials:'same-origin'});if(!response.ok)throw new Error('Выгрузка недоступна. Открой статистику и войди снова.');const url=URL.createObjectURL(await response.blob()),link=el('a');link.href=url;link.download='smart-statistics.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){$('statistics-status').textContent=error.message;}};
 renderCodeDigits(false);
 startTypography(document.body);
 await init();
