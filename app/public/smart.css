@@ -328,3 +328,46 @@ button, input, select, textarea, .rating-star, .otp-cell {
     scrollbar-width: thin;
   }
 }
+
+.goals-checklist {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.goals-checklist legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.goals-checklist label {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.goals-checkmark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1px solid var(--blue-grey);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.goals-checklist input:checked + .goals-checkmark::after {
+  content: "×";
+}
+
+.goals-checklist input:focus-visible + .goals-checkmark {
+  outline: 2px solid var(--blue-grey);
+  outline-offset: 2px;
+}

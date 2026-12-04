@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
 import {SmartTrainer,loadSmartInstruction,smartGuide} from './lib/smart-trainer.mjs';
 import {SmartStats} from './lib/smart-stats.mjs';
-import {SkillPractice} from './lib/skill-practice.mjs';
+import {loadOkrInstruction,SkillPractice} from './lib/skill-practice.mjs';
 import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart-media.mjs';
 import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
@@ -96,7 +96,8 @@ export async function createApp(options={}){
     practiceRequestsByEmployee.set(id, usage);
   }
   const smartTrainer = new SmartTrainer(call, session => countPracticeRequest(session, 'text'), smartInstruction);
-  const skillPractice = new SkillPractice(call, session => countPracticeRequest(session, 'text'), stats, {feedbackInstruction, timeEnabled:Boolean(feedbackInstruction)});
+  const okrInstruction = await loadOkrInstruction(options.okrInstructionFile ?? (hosted ? '/etc/secrets/okr-coach.txt' : undefined));
+  const skillPractice = new SkillPractice(call, session => countPracticeRequest(session, 'text'), stats, {feedbackInstruction, okrInstruction, timeEnabled:Boolean(feedbackInstruction)});
   const statsStorage=()=>({...stats.storage(),durableAcrossDeploys:stats.persistent&&!hosted});
   const bridge=createAdminBridge({settings:adminConfig,
     status:()=>({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local',hosting:hosted?'production':'local',

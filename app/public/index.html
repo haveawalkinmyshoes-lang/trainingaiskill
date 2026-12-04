@@ -104,6 +104,24 @@
             </div>
             <div id="goals-compose-prompt" hidden></div>
             <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><div id="skill-message-editor"><textarea id="skill-message" maxlength="4000" rows="4" required></textarea></div></div>
+            <fieldset id="goals-checklist" class="goals-checklist" hidden>
+              <legend>Для самопроверки</legend>
+              <label>
+                <input type="checkbox" class="sr-only">
+                <span class="goals-checkmark" aria-hidden="true"></span>
+                Цель амбициозна!
+              </label>
+              <label>
+                <input type="checkbox" class="sr-only">
+                <span class="goals-checkmark" aria-hidden="true"></span>
+                Понятна!
+              </label>
+              <label>
+                <input type="checkbox" class="sr-only">
+                <span class="goals-checkmark" aria-hidden="true"></span>
+                Согласована с целями других команд!
+              </label>
+            </fieldset>
             <button id="skill-submit" type="submit" class="primary-button">Получить разбор →</button>
           </form>
           <p id="skill-error" class="small-note" role="alert" hidden></p>

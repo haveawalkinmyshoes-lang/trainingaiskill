@@ -23,7 +23,7 @@ const topics = {
     title: 'Целеполагание',
     situation: 'Какой результат команды ты хочешь изменить за квартал и зачем?',
     firstMessage: 'Сформулируй одну цель, три ключевых результата и запланируй проверку прогресса.',
-    submit: 'Проверить OKR',
+    submit: 'Получить рекомендации',
     nextMessage: 'Как ты доработаешь свой OKR?',
     unlockHint: afterFeedback
   }
@@ -188,6 +188,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     $('goals-guide').hidden = !showGoalsGuide;
     $('feedback-instructions').hidden = !showFeedbackGuide;
     $('goals-instructions').hidden = !showGoalsGuide;
+    $('goals-checklist').hidden = !showGoalsGuide;
     $('time-instructions').hidden = dialogue;
     $('time-attachment').hidden = dialogue || Boolean(session.context);
     $('feedback-rating').hidden = !dialogue || !session.complete;
