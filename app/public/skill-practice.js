@@ -11,9 +11,8 @@ const topics = {
   },
   time: {
     title: 'Управление временем',
-    instruction: 'Составь выполнимый план на один рабочий день.',
-    situation: 'Задачи, сроки, встречи и доступное время',
-    firstMessage: 'Твой план на день в порядке приоритета',
+    situation: 'Твои задачи на день, неделю и месяц',
+    firstMessage: 'Какие инструменты будешь использовать и как?',
     nextMessage: 'Как ты доработаешь план?',
     reply: 'Проверка плана',
     prerequisite: 'по обратной связи'
@@ -31,12 +30,27 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   const message = $('skill-message');
   const error = $('skill-error');
   const copyAnswer = $('copy-feedback-answer');
+  const periods = {"day":"ДЕНЬ","week":"НЕДЕЛЯ","month":"МЕСЯЦ"};
+  const periodInputs = Object.entries(periods).map(([key,label]) => ({label,input:$('time-'+key)}));
+  const periodField = $('time-file-period');
   const fileInput = $('time-file');
   const attachFile = $('attach-time-file');
   const fileStatus = $('time-file-status');
   const submit = $('skill-submit');
   const isPreparing = () => session?.topic === 'feedback' && !session.ready;
-  const focusInput = () => ($('skill-context-field').hidden ? message : context).focus();
+  function focusInput() {
+    const input = session?.topic === 'time'
+      ? session.context ? message : periodInputs[0].input
+      : $('skill-context-field').hidden ? message : context;
+    input.focus();
+  }
+
+  function timeContext(replacement, value) {
+    return periodInputs.map(({label,input}) => {
+      const tasks = (input === replacement ? value : input.value).trim();
+      return tasks ? label + ':\n' + tasks : '';
+    }).filter(Boolean).join('\n\n');
+  }
 
   function syncButtons() {
     for (const id of Object.keys(topics)) $('enter-'+id).disabled = !progress?.[id]?.unlocked || isBusy();
@@ -64,6 +78,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
 
   function syncAttachment() {
     attachFile.disabled = isBusy() || Boolean(fileJob);
+    periodField.disabled = attachFile.disabled;
     submit.disabled = attachFile.disabled;
   }
 
@@ -84,6 +99,8 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     const type = file.name.split('.').at(-1).toLowerCase();
     if (!['xls','xlsx','csv','txt'].includes(type)) return setFileStatus('Выбери файл Excel, CSV или TXT.');
     if (!file.size || file.size > 5 * 1024 * 1024) return setFileStatus('Выбери непустой файл размером до 5 МБ.');
+    const period = periodField.value;
+    const target = $('time-'+period);
     const job = {session:session.id};
     fileJob = job;
     syncAttachment();
@@ -97,12 +114,12 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       const tasks = imported.trim();
       if (!tasks) return setFileStatus('В файле нет текста. Выбери другой файл или введи задачи вручную.');
       if (tasks.includes('\uFFFD')) return setFileStatus('Сохрани CSV или TXT в UTF-8 и прикрепи файл ещё раз.');
-      const draft = [context.value.trim(),tasks].filter(Boolean).join('\n\n');
-      if (draft.length > context.maxLength) return setFileStatus('Сократи список в файле или в поле. Вместе они должны занимать до 4000 символов.');
-      context.value = draft;
-      context.focus();
-      context.setSelectionRange(draft.length,draft.length);
-      setFileStatus('Список добавлен. Проверь задачи и дополни сроки, длительность и доступное время.');
+      const draft = [target.value.trim(),tasks].filter(Boolean).join('\n\n');
+      if (timeContext(target,draft).length > context.maxLength) return setFileStatus('Сократи список в файле или плане. Вместе они должны занимать до 4000 символов.');
+      target.value = draft;
+      target.focus();
+      target.setSelectionRange(draft.length,draft.length);
+      setFileStatus('Список добавлен в раздел «'+periods[period]+'».');
     } catch (failure) {
       if (isCurrent(job)) setFileStatus(failure.message || 'Не удалось прочитать файл.');
     } finally {
@@ -115,7 +132,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
 
   function setBusy(value) {
     loading(value);
-    for (const control of [context, message, copyAnswer, $('skill-submit'), $('skill-back'), $('skill-finish')]) control.disabled = value;
+    for (const control of [context, message, ...periodInputs.map(({input})=>input), copyAnswer, submit, $('skill-back'), $('skill-finish')]) control.disabled = value;
     syncAttachment();
     updateSubmit(value);
   }
@@ -153,6 +170,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     const showFeedbackGuide = session.topic === 'feedback';
     const canRetry = showFeedbackGuide && session.history.length > 0 && !session.complete;
     $('time-guide').hidden = showFeedbackGuide;
+    $('time-plan-fields').hidden = showFeedbackGuide || Boolean(session.context);
     $('feedback-guide').hidden = !showFeedbackGuide;
     $('feedback-instructions').hidden = !showFeedbackGuide;
     $('time-instructions').hidden = showFeedbackGuide;
@@ -166,14 +184,14 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     $('skill-context-label').classList.toggle('sr-only',showFeedbackGuide);
     $('skill-message-label').classList.toggle('sr-only',showFeedbackGuide && !canRetry);
     $('skill-title').textContent = topic.title;
-    $('skill-instruction').hidden = showFeedbackGuide;
+    $('skill-instruction').hidden = !topic.instruction;
     $('skill-instruction').textContent = topic.instruction || '';
     $('skill-context-label').textContent = topic.situation;
     $('skill-message-label').textContent = isPreparing()
       ? session.question
       : session.history.length ? topic.nextMessage : topic.firstMessage;
-    $('skill-context-field').hidden = Boolean(session.context);
-    context.required = !session.context;
+    $('skill-context-field').hidden = !showFeedbackGuide || Boolean(session.context);
+    context.required = showFeedbackGuide && !session.context;
     $('skill-message-field').hidden = isPreparing() && !session.context;
     message.required = !$('skill-message-field').hidden;
     $('skill-situation').hidden = showFeedbackGuide || !session.context;
@@ -182,12 +200,26 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     const history = $('skill-history');
     history.classList.toggle('messages',showFeedbackGuide);
     if (showFeedbackGuide) renderDialogue(history,topic);
-    else renderPlan(history,topic);
+    else {
+      renderPlan(history,topic);
+      renderTimeTools(session.history.at(-1)?.used);
+    }
     updateSubmit(isBusy());
     form.hidden = session.complete;
     $('skill-finish').hidden = session.complete || session.history.length === 0;
     $('skill-complete').hidden = !session.complete;
     $('skill-return').hidden = !session.complete || showFeedbackGuide;
+  }
+
+  function renderTimeTools(used) {
+    for (const card of $('time-guide').querySelectorAll('[data-time-tool]')) {
+      const status = used?.[card.dataset.timeTool];
+      card.classList.toggle('smart-open',status === false);
+      if (card.classList.contains('time-tool-state')) card.hidden = status === undefined;
+      const label = card.querySelector('.criterion-status');
+      label.hidden = status === undefined;
+      label.textContent = status === true ? 'Использован' : 'Не использован';
+    }
   }
 
   function renderPlan(history,topic) {
@@ -247,7 +279,13 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     const step = preparing ? 'prepare' : 'turn';
     const input = preparing
       ? {message:(session.context ? message : context).value.trim()}
-      : {message:message.value.trim(), ...(!session.context ? {context:context.value.trim()} : {})};
+      : {message:message.value.trim(), ...(!session.context ? {context:timeContext()} : {})};
+    if (!session.context && !preparing && (!input.context || input.context.length > context.maxLength)) {
+      error.textContent = 'Опиши задачи в разделах плана. Всего можно ввести до 4000 символов.';
+      error.hidden = false;
+      focusInput();
+      return;
+    }
     const requestId = pending?.step === step && pending.message === input.message && pending.context === input.context
       ? pending.requestId : crypto.randomUUID();
     pending = {...input, requestId, step};
@@ -256,7 +294,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     try {
       session = await api(`skills/sessions/${session.id}/${step}`, {...input, requestId});
       pending = undefined;
-      context.value = message.value = '';
+      form.reset();
       render();
     } catch (failure) {
       error.textContent = failure.message;

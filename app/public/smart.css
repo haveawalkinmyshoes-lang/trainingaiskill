@@ -265,3 +265,36 @@ button, input, select, textarea, .rating-star, .otp-cell {
 #feedback-criteria :is(.smart-met, .smart-open) .criterion-status {
   margin-top: 8px;
 }
+
+.time-plan-fields {
+  border: 1px solid var(--line);
+  padding: 0 14px;
+  margin-bottom: 12px;
+}
+
+.time-plan-period {
+  padding: 10px 0;
+}
+
+.time-plan-period + .time-plan-period {
+  border-top: 1px solid var(--line);
+}
+
+.time-plan-period textarea {
+  margin-bottom: 0;
+}
+
+.time-tool-state {
+  margin-top: 6px;
+  padding: 6px 8px;
+}
+
+.time-tool-state.smart-open {
+  background: #f9e8e8;
+  color: #80504c;
+}
+
+.time-tool-state .criterion-status {
+  display: inline;
+  margin: 0 0 0 4px;
+}

@@ -35,7 +35,7 @@
         </article>
         <article id="time-card" class="topic-card time" hidden>
           <h2>Управление временем</h2>
-          <p class="topic-description">Составь план реального рабочего дня и проверь, что успеешь с учётом сроков и приоритетов.</p>
+          <p class="topic-description">Спланируй задачи на день, неделю и месяц с инструментами курса.</p>
           <p id="time-unlock" class="skill-unlock"></p>
           <div class="topic-footer"><button id="enter-time" class="primary-button" type="button" aria-describedby="time-unlock" disabled>Управлять временем</button></div>
         </article>
@@ -52,17 +52,37 @@
             <li><p>Предоставь обратную связь своими словами.</p></li>
             <li><p>Тренер даст рекомендации по пяти шагам.</p></li>
           </ol>
-          <ol id="time-instructions" class="instruction-steps" aria-label="Как составить план на день" hidden>
-            <li><p>Выбери 3–7 реальных задач. Впиши их или прикрепи список. Укажи сроки, примерную длительность, встречи и доступное время.</p></li>
-            <li><p>Поставь встречи в календарь, выбери 2–3 приоритета и оставь резерв.</p></li>
-            <li><p>Отметь, что перенесёшь или делегируешь. Отправь план тренеру и доработай его по рекомендации.</p></li>
+          <ol id="time-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
+            <li><p>Опиши свои задачи на день, неделю и месяц. Можно прикрепить список.</p></li>
+            <li><p>Какие инструменты будешь использовать? Выбери минимум три и покажи, как применишь их к своим задачам.</p></li>
+            <li><p>Тренер проверит план и предложит, что улучшить.</p></li>
           </ol>
           <details id="skill-situation" hidden><summary id="skill-situation-title"></summary><p id="skill-situation-text"></p></details>
           <div id="skill-history" aria-live="polite" aria-label="Диалог с тренером"></div>
           <form id="skill-form">
             <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div>
+            <div id="time-plan-fields" class="time-plan-fields" aria-label="Твои задачи на день, неделю и месяц" role="group" hidden>
+              <div class="time-plan-period">
+                <label for="time-day"><strong>ДЕНЬ</strong></label>
+                <textarea id="time-day" maxlength="4000" rows="2"></textarea>
+              </div>
+              <div class="time-plan-period">
+                <label for="time-week"><strong>НЕДЕЛЯ</strong></label>
+                <textarea id="time-week" maxlength="4000" rows="2"></textarea>
+              </div>
+              <div class="time-plan-period">
+                <label for="time-month"><strong>МЕСЯЦ</strong></label>
+                <textarea id="time-month" maxlength="4000" rows="2"></textarea>
+              </div>
+            </div>
             <div id="time-attachment" hidden>
               <input id="time-file" type="file" accept=".xls,.xlsx,.csv,.txt" hidden>
+              <label for="time-file-period">Куда добавить задачи из файла</label>
+              <select id="time-file-period">
+                <option value="day">ДЕНЬ</option>
+                <option value="week">НЕДЕЛЯ</option>
+                <option value="month">МЕСЯЦ</option>
+              </select>
               <button id="attach-time-file" type="button" class="secondary-button" aria-describedby="time-file-hint">Прикрепить файл</button>
               <p id="time-file-hint" class="small-note">Excel, CSV или TXT до 5 МБ.</p>
               <p id="time-file-status" class="small-note" role="status" hidden></p>
@@ -124,29 +144,36 @@
         <aside id="time-guide" class="session-aside" aria-labelledby="time-guide-title" hidden>
           <div class="aside-card">
             <h2 id="time-guide-title">Инструменты курса</h2>
-            <section class="smart-guide-item">
-              <h3>Матрица Эйзенхауэра</h3>
-              <p>Важное и срочное сделай. Важное без срочности запланируй. Срочное неважное делегируй, остальное убери.</p>
-            </section>
-            <section class="smart-guide-item">
-              <h3>Жёсткие, гибкие и бюджетируемые задачи</h3>
-              <p>Встречи привяжи ко времени. Гибкие задачи расставь по приоритету, крупным выдели блок. Оставь резерв.</p>
-            </section>
-            <section class="smart-guide-item">
-              <h3>2–3 приоритета и ясный результат</h3>
-              <p>Начни с главных дел. Пиши «согласовать сроки с подрядчиком» вместо «позвонить подрядчику».</p>
+            <section class="smart-guide-item" data-time-tool="swissCheese">
+              <h3>Швейцарский сыр</h3>
+              <p>Поможет начать сложную задачу с простого фрагмента.</p>
+              <strong class="criterion-status" hidden></strong>
             </section>
             <section class="smart-guide-item">
               <h3>Лягушка и слон</h3>
-              <p>Короткое неприятное дело сделай утром. Большое разбей на измеримые этапы и запланируй один на день.</p>
+              <p>Помогут сделать неприятное дело и разбить крупную задачу на этапы.</p>
+              <div class="time-tool-state" data-time-tool="frog" hidden><span>Лягушка</span> <strong class="criterion-status"></strong></div>
+              <div class="time-tool-state" data-time-tool="elephant" hidden><span>Слон</span> <strong class="criterion-status"></strong></div>
             </section>
-            <section class="smart-guide-item">
-              <h3>Швейцарский сыр</h3>
-              <p>Если трудно начать, возьмись за любой небольшой кусок задачи, доступный прямо сейчас.</p>
+            <section class="smart-guide-item" data-time-tool="pomodoro">
+              <h3>Техника «Помодоро»</h3>
+              <p>Поможет сосредоточиться: 25 минут работы, 5 минут отдыха.</p>
+              <strong class="criterion-status" hidden></strong>
             </section>
-            <section class="smart-guide-item">
-              <h3>Помодоро</h3>
-              <p>25 минут на одну задачу и 5 минут отдыха. После четырёх циклов сделай длинный перерыв.</p>
+            <section class="smart-guide-item" data-time-tool="eisenhower">
+              <h3>Матрица Эйзенхауэра</h3>
+              <p>Поможет отделить важное от срочного и выбрать, что делать первым.</p>
+              <strong class="criterion-status" hidden></strong>
+            </section>
+            <section class="smart-guide-item" data-time-tool="priorities">
+              <h3>2–3 приоритета и ясный результат</h3>
+              <p>Помогут выбрать главное и понять, что должно быть готово.</p>
+              <strong class="criterion-status" hidden></strong>
+            </section>
+            <section class="smart-guide-item" data-time-tool="timeBlocks">
+              <h3>Жёсткие, гибкие и бюджетируемые задачи</h3>
+              <p>Помогут распределить встречи, гибкие дела и крупные задачи с запасом времени.</p>
+              <strong class="criterion-status" hidden></strong>
             </section>
           </div>
         </aside>
