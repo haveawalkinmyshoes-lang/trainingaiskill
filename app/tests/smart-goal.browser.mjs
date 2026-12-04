@@ -76,16 +76,21 @@ try{
   assert.equal(await page.locator('#login-submit').evaluate(node=>getComputedStyle(node).outlineStyle),'none');
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
   assert.equal(await buttonBackground('#enter-smart'),sampleColor);
-  for (const selector of ['#sidebar-toggle','#nav-statistics','#sign-out','#breadcrumb-topics']) {
+  for (const selector of ['#nav-statistics','#sign-out','#breadcrumb-topics']) {
     const style=await page.locator(selector).evaluate(node=>{
       const {backgroundColor,color}=getComputedStyle(node);
       return {backgroundColor,color};
     });
     assert.deepEqual(style,{backgroundColor:'rgba(0, 0, 0, 0)',color:'rgb(0, 0, 0)'});
   }
-  await page.locator('#sidebar-toggle').hover();
-  assert.equal(await buttonBackground('#sidebar-toggle'),'rgba(0, 0, 0, 0)');
   const sidebarToggle = page.locator('#sidebar-toggle');
+  await sidebarToggle.hover();
+  assert.equal(await buttonBackground('#sidebar-toggle'),'rgb(255, 255, 255)');
+  assert(await sidebarToggle.evaluate(node=>{
+    const style=getComputedStyle(node);
+    const sidebar=getComputedStyle(node.closest('.sidebar'));
+    return style.borderRadius==='0px' && style.borderWidth==='1px' && style.borderColor===sidebar.borderRightColor;
+  }));
   assert.equal(await sidebarToggle.getAttribute('aria-expanded'),'false');
   assert.equal(await sidebarToggle.locator('svg').count(),1);
   assert.match(await sidebarToggle.getAttribute('class'),/is-collapsed/);

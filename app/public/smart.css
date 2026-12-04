@@ -656,11 +656,27 @@ body button:hover:not(:disabled):not(:focus-visible) {
   box-shadow: none;
 }
 
-body :is(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics):enabled,
-body.sidebar-collapsed #sidebar-toggle:enabled,
-body #sidebar-toggle:hover:enabled {
+body :is(#nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics):enabled {
   color: #000;
   background-color: transparent;
   border-color: transparent;
   box-shadow: none;
+}
+
+body #sidebar-toggle:enabled,
+body.sidebar-collapsed #sidebar-toggle:enabled,
+body #sidebar-toggle:hover:enabled {
+  color: #000;
+  background-color: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media (max-width: 960px) {
+  body #sidebar-toggle:enabled,
+  body.sidebar-collapsed #sidebar-toggle:enabled,
+  body #sidebar-toggle:hover:enabled {
+    border-color: #d5e0e3;
+  }
 }
