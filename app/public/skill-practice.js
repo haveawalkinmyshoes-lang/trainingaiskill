@@ -179,6 +179,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     const topic = topics[session.topic];
     const showFeedbackGuide = session.topic === 'feedback';
     const showGoalsGuide = session.topic === 'goals';
+    $('skill-layout').classList.toggle('goals-layout',showGoalsGuide);
     const dialogue = showFeedbackGuide || showGoalsGuide;
     const canRetry = dialogue && session.history.length > 0 && !session.complete;
     $('time-guide').hidden = dialogue;

@@ -304,3 +304,27 @@ button, input, select, textarea, .rating-star, .otp-cell {
 .skill-work .composer-editor {
   margin-bottom: 16px;
 }
+
+@media (min-width: 761px) {
+  .chat-layout.goals-layout {
+    align-items: stretch;
+  }
+
+  #goals-guide {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  #goals-guide > .aside-card {
+    height: 100%;
+  }
+
+  .goals-guide-content {
+    position: sticky;
+    top: 24px;
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
