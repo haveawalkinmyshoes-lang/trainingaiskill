@@ -362,7 +362,6 @@ main:has(> #skill-view:not([hidden])) {
 
 :root {
   --button-bg: #5a7a93;
-  --button-hover: #4e6d85;
 }
 
 body #sidebar-toggle,
@@ -640,20 +639,23 @@ body.sidebar-collapsed #sidebar-toggle {
   padding-bottom: 0;
 }
 
-body button:not(:disabled),
-body #sidebar-toggle:not(:disabled),
-body.sidebar-collapsed #sidebar-toggle:not(:disabled),
-body .composer-tools button:not(:disabled),
+body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out),
 #login-view [data-login-step="name"][aria-current] > span {
   color: #fff;
   background-color: var(--button-bg);
   border-color: var(--button-bg);
 }
 
-body button:hover:not(:disabled),
-body #sidebar-toggle:hover:not(:disabled),
-body.sidebar-collapsed #sidebar-toggle:hover:not(:disabled),
-body .composer-tools button:hover:not(:disabled) {
-  background-color: var(--button-hover);
-  border-color: var(--button-hover);
+body button:hover:not(:disabled):not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+body :is(#sidebar-toggle, #nav-statistics, #sign-out):enabled,
+body.sidebar-collapsed #sidebar-toggle:enabled,
+body #sidebar-toggle:hover:enabled {
+  color: #000;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
