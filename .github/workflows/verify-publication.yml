@@ -32,9 +32,10 @@ jobs:
                     '/login-background.webp': 'app/public/login-background.webp'}
           for script in ('api.js', 'composer-inputs.js', 'skill-practice.js', 'workbook-reader.js', 'vendor/sheetjs-0.20.3.js'):
               assets['/' + script] = 'app/public/' + script
-          for topic in ('smart', 'feedback', 'time', 'goals', 'pdca'):
-              image = f'/skill-backgrounds/{topic}.webp'
-              assets[image] = 'app/public' + image
+          for folder in ('skill-backgrounds', 'exercise-backgrounds'):
+              for topic in ('smart', 'feedback', 'time', 'goals', 'pdca'):
+                  image = f'/{folder}/{topic}.webp'
+                  assets[image] = 'app/public' + image
 
           def get(url):
               request = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'Neurotrainer-publication-check'})

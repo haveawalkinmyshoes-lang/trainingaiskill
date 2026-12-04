@@ -243,6 +243,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   function render() {
     const topic = topics[session.topic];
     const dialogue = session.topic !== 'time';
+    $('skill-view').dataset.topic = session.topic;
     $('skill-layout').classList.toggle('goals-layout',session.topic === 'goals');
     const canRetry = dialogue && session.history.length > 0 && !session.complete;
     for (const id of Object.keys(topics)) {
