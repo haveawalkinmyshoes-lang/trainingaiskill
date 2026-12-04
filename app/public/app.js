@@ -7,10 +7,11 @@ const initialGoalPlaceholder = $('message-input').placeholder;
 let skillUI;
 const state={csrf:'',session:null,busy:false,employee:null,connection:null,pending:null,hosted:false};
 const workspaceUI=null;
+const narrowSidebar=matchMedia('(max-width:960px)');
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function uiIcon(){const span=el('span','',' →');span.setAttribute('aria-hidden','true');return span;}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-function showView(name){refreshBrandAvatar();for(const id of ['topics','chat','statistics','skill'])$(id+'-view').hidden=name!==id;$('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
+function showView(name){refreshBrandAvatar();for(const id of ['topics','chat','statistics','skill'])$(id+'-view').hidden=name!==id;$('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');syncSidebarToggle();window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;skillUI?.clear();sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;showView('topics');}toast(message);
@@ -180,8 +181,24 @@ $('finish-conversation').onclick = async () => {
     busy(false);
   }
 };
-$('sidebar-toggle').replaceChildren(document.createTextNode('‹'));
-$('sidebar-toggle').onclick=()=>{const mobile=matchMedia('(max-width:960px)').matches;document.body.classList.toggle(mobile?'sidebar-mobile-open':'sidebar-collapsed');const expanded=mobile?document.body.classList.contains('sidebar-mobile-open'):!document.body.classList.contains('sidebar-collapsed');$('sidebar-toggle').setAttribute('aria-expanded',String(expanded));$('sidebar-toggle').setAttribute('aria-label',expanded?'Свернуть меню':'Развернуть меню');$('sidebar-toggle').textContent=expanded?'‹':'›';};
+function syncSidebarToggle() {
+  const classes = document.body.classList;
+  const expanded = narrowSidebar.matches ? classes.contains('sidebar-mobile-open') : !classes.contains('sidebar-collapsed');
+  const toggle = $('sidebar-toggle');
+  const label = expanded ? 'Свернуть меню' : 'Развернуть меню';
+  toggle.setAttribute('aria-expanded',String(expanded));
+  toggle.setAttribute('aria-label',label);
+  toggle.title = label;
+  toggle.textContent = expanded ? '‹' : '›';
+}
+$('sidebar-toggle').onclick=()=>{
+  document.body.classList.toggle(narrowSidebar.matches ? 'sidebar-mobile-open' : 'sidebar-collapsed');
+  syncSidebarToggle();
+};
+narrowSidebar.addEventListener('change',()=>{
+  document.body.classList.remove('sidebar-mobile-open');
+  syncSidebarToggle();
+});
 $('settings-open').onclick=()=>{for(const [id,value]of [['api-base',state.connection.base],['api-model',state.connection.model],['api-style',state.connection.style]])$(id).value=value;$('api-key').value='';$('settings-dialog').showModal();};
 $('settings-close').onclick=()=>{$('settings-dialog').close();};
 $('settings-form').onsubmit=async event=>{event.preventDefault();try{await api('settings',{base:$('api-base').value,model:$('api-model').value,style:$('api-style').value,...($('api-key').value?{key:$('api-key').value}:{})});$('settings-dialog').close();await init();}catch(error){$('connection-result').textContent=error.message;}};
@@ -192,7 +209,9 @@ function showLogin(message=''){
   refreshBrandAvatar();
   const choices=[...portraitFiles];for(let i=choices.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[choices[i],choices[j]]=[choices[j],choices[i]];}
   $('login-avatars').replaceChildren(...choices.slice(0,3).map((src,i)=>{const img=portrait(src);img.style.setProperty('--avatar-delay',i*100+'ms');return img;}));
-  document.body.classList.add('auth-locked');document.body.classList.remove('auth-checking');
+  document.body.classList.add('auth-locked','sidebar-collapsed');
+  document.body.classList.remove('auth-checking','sidebar-mobile-open');
+  syncSidebarToggle();
   $('access-loading').hidden=true;$('login-view').hidden=false;$('login-message').textContent=message;
 }
 let waitingForCode=false,resendTimer;

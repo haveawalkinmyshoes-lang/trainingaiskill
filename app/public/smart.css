@@ -218,36 +218,16 @@ button, input, select, textarea, .rating-star, .otp-cell {
   }
 }
 
-#chat-view .chat-column,
-#skill-work {
-  background-image:
-    var(--exercise-art-overlay, linear-gradient(90deg, #fffffff0, #ffffffc4 48%, #ffffff38)),
-    linear-gradient(180deg, transparent 60%, #fff),
-    var(--exercise-art, none);
-  background-position: right top;
-  background-repeat: no-repeat;
-  background-size: 100% auto, 100% min(56.25vw, 500px), 100% auto;
+main:has(> #skill-view[data-topic="feedback"]:not([hidden])) {
+  min-height: 100dvh;
+  background: #f7f6f7 url('/exercise-backgrounds/feedback.webp') center top / 100% auto no-repeat;
 }
 
-#chat-view {
-  --exercise-art: url('/exercise-backgrounds/smart.webp');
-}
-
-#skill-view[data-topic="feedback"] {
-  --exercise-art: url('/exercise-backgrounds/feedback.webp');
-  --exercise-art-overlay: linear-gradient(90deg, #ffffff69, #ffffffd9 48%, #ffffff42);
-}
-
-#skill-view[data-topic="time"] {
-  --exercise-art: url('/exercise-backgrounds/time.webp');
-}
-
-#skill-view[data-topic="goals"] {
-  --exercise-art: url('/exercise-backgrounds/goals.webp');
-}
-
-#skill-view[data-topic="pdca"] {
-  --exercise-art: url('/exercise-backgrounds/pdca.webp');
+@media (max-width: 760px) {
+  main:has(> #skill-view[data-topic="feedback"]:not([hidden])) {
+    background-size: auto 100svh;
+    background-position: 14% top;
+  }
 }
 
 #topics-view .skill-locked {

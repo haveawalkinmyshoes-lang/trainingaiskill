@@ -29,13 +29,13 @@ jobs:
           revision = os.environ['GITHUB_SHA']
           repository = os.environ['GITHUB_REPOSITORY']
           assets = {'/': 'app/public/index.html', '/app.js': 'app/public/app.js', '/smart.css': 'app/public/smart.css', '/typography.js': 'app/public/typography.js',
-                    '/login-background.webp': 'app/public/login-background.webp'}
+                    '/login-background.webp': 'app/public/login-background.webp',
+                    '/exercise-backgrounds/feedback.webp': 'app/public/exercise-backgrounds/feedback.webp'}
           for script in ('api.js', 'composer-inputs.js', 'skill-practice.js', 'workbook-reader.js', 'vendor/sheetjs-0.20.3.js'):
               assets['/' + script] = 'app/public/' + script
-          for folder in ('skill-backgrounds', 'exercise-backgrounds'):
-              for topic in ('smart', 'feedback', 'time', 'goals', 'pdca'):
-                  image = f'/{folder}/{topic}.webp'
-                  assets[image] = 'app/public' + image
+          for topic in ('smart', 'feedback', 'time', 'goals', 'pdca'):
+              image = f'/skill-backgrounds/{topic}.webp'
+              assets[image] = 'app/public' + image
 
           def get(url):
               request = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'Neurotrainer-publication-check'})

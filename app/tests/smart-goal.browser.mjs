@@ -68,6 +68,13 @@ try{
   assert.match(await page.locator('#login-view').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Достаточно фамилии и имени. Порядок любой./);
   assert.match(await page.locator('#login-view').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Если ФИО есть в одобренном списке,\s*Твой Нейротренер станет доступен./);
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
+  const sidebarToggle = page.locator('#sidebar-toggle');
+  assert.equal(await sidebarToggle.getAttribute('aria-expanded'),'false');
+  assert(await page.locator('body').evaluate(body=>body.classList.contains('sidebar-collapsed')));
+  await sidebarToggle.click();
+  assert.equal(await sidebarToggle.getAttribute('aria-expanded'),'true');
+  await sidebarToggle.click();
+  assert.equal(await sidebarToggle.getAttribute('aria-expanded'),'false');
   const statisticsLink = page.getByRole('button',{name:'Статистика',exact:true});
   assert(await statisticsLink.evaluate(link => link.previousElementSibling.id === 'signed-in-name' &&
     link.nextElementSibling.id === 'sign-out' && link.childElementCount === 0 &&
