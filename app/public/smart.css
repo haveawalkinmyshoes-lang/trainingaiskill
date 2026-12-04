@@ -207,6 +207,17 @@ button, input, select, textarea, .rating-star, .otp-cell {
   line-height: 1.5;
 }
 
+#login-view {
+  background: #f7f6f7 url('/login-background.webp') center / 100% auto no-repeat;
+}
+
+@media (max-width: 760px) {
+  #login-view {
+    background-size: cover;
+    background-position: 14% center;
+  }
+}
+
 #topics-view .skill-locked {
   background: #e9edef;
   color: #485a62;

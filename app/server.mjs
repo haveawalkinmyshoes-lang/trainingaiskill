@@ -264,6 +264,7 @@ export async function createApp(options={}){
       assets['/workspace.css']=['workspace.css','text/css'];assets['/avatars.js']=['avatars.js','text/javascript'];assets['/api.js']=['api.js','text/javascript'];assets['/smart.css']=['smart.css','text/css'];assets['/typography.js']=['typography.js','text/javascript'];
       for (const script of ['composer-inputs.js','skill-practice.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
       assets['/vendor/SHEETJS-LICENSE.txt'] = ['vendor/SHEETJS-LICENSE.txt','text/plain'];
+      assets['/login-background.webp'] = ['login-background.webp','image/webp'];
       for (const topic of ['smart','feedback','time','goals','pdca']) {
         const image = 'skill-backgrounds/'+topic+'.webp';
         assets['/'+image] = [image,'image/webp'];
