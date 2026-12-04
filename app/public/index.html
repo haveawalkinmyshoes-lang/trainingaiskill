@@ -26,7 +26,60 @@
   </aside>
   <main>
     <header class="topbar"><nav id="page-breadcrumb" aria-label="Навигация по разделам"><button id="breadcrumb-topics" class="breadcrumb-button" type="button">Выбор навыка</button><span aria-hidden="true">/</span><span id="breadcrumb-current" hidden></span></nav><div class="topbar-right"><span id="employee-top-name" class="employee-top-name">Вы</span><div id="employee-top-avatar" class="account-avatar" aria-hidden="true"></div></div></header>
-    <section id="topics-view" class="view"><div class="intro"><div><div class="eyebrow">РАБОЧИЕ НАВЫКИ</div><h1>Выбери тему для проработки</h1><p>Выбери какой навык ты хочешь прокачать сегодня.</p></div></div><div class="topic-grid"><article class="topic-card smart"><h2>Постановка задач<br> по SMART</h2><p>Сформулируй рабочую задачу и доработай<br class="editorial-break">её с Твоим Нейротренером.</p><div class="topic-footer"><button id="enter-smart" class="primary-button" type="button">Войти в блок →</button></div></article></div></section><section id="setup-view" class="view" hidden><button id="back-topics" class="text-button" type="button">← Все темы</button>
+    <section id="topics-view" class="view"><div class="intro"><div><div class="eyebrow">РАБОЧИЕ НАВЫКИ</div><h1>Выбери тему для проработки</h1><p>Выбери какой навык ты хочешь прокачать сегодня.</p></div></div><div class="topic-grid"><article class="topic-card smart"><h2>Постановка задач<br> по SMART</h2><p>Сформулируй рабочую задачу и доработай<br class="editorial-break">её с Твоим Нейротренером.</p><div class="topic-footer"><button id="enter-smart" class="primary-button" type="button">Войти в блок →</button></div></article>
+        <article id="feedback-card" class="topic-card feedback" hidden>
+          <h2>Обратная связь</h2>
+          <p class="topic-description">Потренируйся давать обратную связь на примере своего предстоящего разговора.</p>
+          <p id="feedback-unlock" class="skill-unlock"></p>
+          <div class="topic-footer"><button id="enter-feedback" class="primary-button" type="button" aria-describedby="feedback-unlock" disabled>Начать</button></div>
+        </article>
+      </div>
+    </section>
+    <section id="skill-view" class="view" hidden>
+      <button id="skill-back" class="text-button" type="button">← Все темы</button>
+      <div class="intro"><div><h1 id="skill-title"></h1><p id="skill-instruction"></p></div></div>
+      <div id="skill-layout" class="chat-layout">
+        <div class="aside-card skill-work">
+          <details id="skill-situation" hidden><summary>Твоя рабочая ситуация</summary><p id="skill-situation-text"></p></details>
+          <div id="skill-history" aria-live="polite"></div>
+          <form id="skill-form">
+            <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div>
+            <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><textarea id="skill-message" maxlength="4000" rows="4" required></textarea></div>
+            <button id="skill-submit" type="submit" class="primary-button">Получить разбор →</button>
+          </form>
+          <p id="skill-error" class="small-note" role="alert" hidden></p>
+          <p id="skill-complete" role="status" hidden>Тренировка завершена. Результат засчитан.</p>
+          <button id="skill-finish" type="button" class="secondary-button" hidden>Завершить тренировку</button>
+          <button id="skill-return" type="button" class="primary-button" hidden>К выбору навыка →</button>
+        </div>
+        <aside id="feedback-guide" class="session-aside" aria-labelledby="feedback-guide-title">
+          <div class="aside-card">
+            <h2 id="feedback-guide-title">5 шагов обратной связи</h2>
+            <section class="smart-guide-item">
+              <h3>1. Открытие</h3>
+              <p>Собеседнику понятно, о чём и зачем с ним хотят поговорить. Начало уважительное и прямое. Благодарность уместна, если звучит естественно.</p>
+            </section>
+            <section class="smart-guide-item">
+              <h3>2. Конкретика</h3>
+              <p>Участник называет узнаваемый эпизод, наблюдаемое действие или проверяемый результат. При необходимости сопоставляет факт с договорённостью. Отмечай обобщения, оценки личности и догадки о мотивах.</p>
+            </section>
+            <section class="smart-guide-item">
+              <h3>3. Влияние</h3>
+              <p>Участник объясняет, как эпизод отразился на работе, команде, клиенте или на нём самом. Проверь, понятна ли связь с конкретным эпизодом. Если последствие предполагается, помоги обозначить его как риск.</p>
+            </section>
+            <section class="smart-guide-item">
+              <h3>4. Решение</h3>
+              <p>В реплике есть конкретный и выполнимый следующий шаг, который можно обсудить с собеседником. Проверь, есть ли место для его взгляда. Когда это важно для договорённости, помоги уточнить, кто, что и когда делает.</p>
+            </section>
+            <section class="smart-guide-item">
+              <h3>5. Поддержка</h3>
+              <p>Участник завершает разговор доброжелательно и даёт понять, на что собеседник может рассчитывать. Это может быть конкретная помощь, готовность обсудить препятствия или уверенность, основанная на совместном опыте. Предлагаемая помощь должна быть в силах участника.</p>
+            </section>
+          </div>
+        </aside>
+      </div>
+    </section>
+    <section id="setup-view" class="view" hidden><button id="back-topics" class="text-button" type="button">← Все темы</button>
       <div class="intro"><div><h1>Постановка задач по SMART</h1><p>Научись формулировать свою реальную рабочую цель.</p></div></div>
       <div class="smart-start">
         <div class="aside-card">

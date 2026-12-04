@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
 import {SmartTrainer,loadSmartInstruction,smartGuide} from './lib/smart-trainer.mjs';
 import {SmartStats} from './lib/smart-stats.mjs';
+import {SkillPractice} from './lib/skill-practice.mjs';
 import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart-media.mjs';
 import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
@@ -24,6 +25,20 @@ async function body(req){
   for await(const chunk of req){size+=chunk.length;if(size>48000)throw httpError('Слишком большой запрос',413);chunks.push(chunk);}
   try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw httpError('Некорректный JSON');}
 }
+async function loadFeedbackInstruction(hosted, filename) {
+  const configured = filename || process.env.FEEDBACK_INSTRUCTION_FILE;
+  const source = configured || (hosted ? '/etc/secrets/feedback.txt' : path.join(here, 'feedback.txt'));
+  let instruction;
+  try {
+    instruction = (await readFile(source, 'utf8')).trim();
+  } catch (error) {
+    if (error.code === 'ENOENT' && !configured) return '';
+    throw error;
+  }
+  if (!instruction) throw new Error('Файл инструкции по обратной связи пуст.');
+  return instruction;
+}
+
 async function envFile(){
   try{const text=await readFile(path.join(here,'.env'),'utf8');for(const line of text.split(/\r?\n/)){
     const match=line.match(/^([A-Z_]+)=(.*)$/);if(match&&!process.env[match[1]])process.env[match[1]]=match[2].trim().replace(/^['"]|['"]$/g,'');
@@ -56,6 +71,7 @@ export async function createApp(options={}){
   const call = (...args) => runModel(() => provider(...args));
   const owners=new Map();
   const smartInstruction = await loadSmartInstruction(options.smartPromptPath);
+  const feedbackInstruction = await loadFeedbackInstruction(hosted, options.feedbackInstructionFile);
   const journal=new PracticeJournal({secret:adminConfig.token,local:!hosted&&!access.required});
   if(process.env.SMART_STATS_ADMIN_CODE){if(process.env.SMART_STATS_ADMIN_CODE.length<12)throw new Error('SMART_STATS_ADMIN_CODE должен содержать минимум 12 символов');journal.adminCode=process.env.SMART_STATS_ADMIN_CODE;}
   const statsFile=options.statsPath??process.env.SMART_STATS_DB_FILE;
@@ -80,10 +96,11 @@ export async function createApp(options={}){
     practiceRequestsByEmployee.set(id, usage);
   }
   const smartTrainer = new SmartTrainer(call, session => countPracticeRequest(session, 'text'), smartInstruction);
+  const skillPractice = new SkillPractice(call, session => countPracticeRequest(session, 'text'), stats, {feedbackInstruction});
   const statsStorage=()=>({...stats.storage(),durableAcrossDeploys:stats.persistent&&!hosted});
   const bridge=createAdminBridge({settings:adminConfig,
     status:()=>({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local',hosting:hosted?'production':'local',
-      topics:['Постановка задач по SMART'],
+      topics:feedbackInstruction ? ['Постановка задач по SMART','Обратная связь'] : ['Постановка задач по SMART'],
       ai:{configured:Boolean(connection.key),model:connection.model,style:connection.style,callsInCurrentWindow:aiCalls,windowStartedAt:new Date(usageStart).toISOString(),limitPerDay:Number(process.env.MAX_AI_CALLS_PER_DAY||200),lastFailure:lastAIFailure,lastSuccessAt:lastAISuccessAt},
       access:{required:access.required,allowlistConfigured:access.people.size>0,codeVerification,bitrixConfigured:Boolean(sendCode)},
       dataStorage:statsStorage()}),
@@ -134,14 +151,14 @@ export async function createApp(options={}){
               return send(await codes.request(owner,person,req.socket.remoteAddress||'unknown'));
             }
           }else person=access.login(owner,input.fullName);
-          const oldOwner=owner;smartTrainer.logout(oldOwner);
+          const oldOwner=owner;smartTrainer.logout(oldOwner);skillPractice.logout(oldOwner);
           access.logout(oldOwner);journal.logout(oldOwner);owners.delete(oldOwner);
           owner=randomBytes(24).toString('hex');owners.set(owner,randomBytes(24).toString('hex'));access.grant(owner,person);
           res.setHeader('Set-Cookie',`nt_owner=${owner}; HttpOnly; SameSite=Strict; Path=/${hosted?'; Secure':''}`);
           return send(accessStatus());
         }
         if(req.method==='POST'&&url.pathname==='/api/auth/logout'){
-          await body(req);smartTrainer.logout(owner);access.logout(owner);codes.cancel(owner);journal.logout(owner);owners.delete(owner);
+          await body(req);smartTrainer.logout(owner);skillPractice.logout(owner);access.logout(owner);codes.cancel(owner);journal.logout(owner);owners.delete(owner);
           res.setHeader('Set-Cookie',`nt_owner=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${hosted?'; Secure':''}`);
           return send({ok:true});
         }
@@ -151,8 +168,27 @@ export async function createApp(options={}){
             concept: 'smart-goal', guide: smartGuide, csrf: owners.get(owner),
             connection: safeConnection(connection), hosting: {managed: hosted},
             hasSmartTraining: stats.hasTraining(access.current(owner), owner),
+            ...(feedbackInstruction ? {skillProgress:skillPractice.progress(access.current(owner), owner)} : {}),
             statistics: {storage: statsStorage(), adminAuthorized: journal.authorized(owner), adminConfigured: Boolean(journal.adminCode) || journal.local}
           });
+        }
+        if (feedbackInstruction) {
+          const employee = access.current(owner);
+          if (req.method === 'POST' && url.pathname === '/api/skills/sessions') {
+            const input = await body(req);
+            return send(skillPractice.start(input?.topic, owner, employee, owner, connection), 201);
+          }
+          const skillMatch = url.pathname.match(/^\/api\/skills\/sessions\/([a-f0-9-]+)(?:\/(prepare|turn|finish))?$/);
+          if (skillMatch) {
+            const session = skillPractice.get(skillMatch[1], owner);
+            if (req.method === 'GET' && !skillMatch[2]) return send(skillPractice.view(session));
+            if (req.method === 'POST' && skillMatch[2]) {
+              const input = await body(req);
+              if (skillMatch[2] === 'finish') return send(skillPractice.finish(session));
+              if (skillMatch[2] === 'prepare') return send(await skillPractice.prepare(session, input));
+              return send(await skillPractice.turn(session, input));
+            }
+          }
         }
         if(req.method==='POST'&&url.pathname==='/api/smart/admin/login'){const input=await body(req);return send(journal.loginAdmin(owner,input.code));}
         if(req.method==='GET'&&['/api/smart/statistics','/api/smart/statistics.csv','/api/smart/statistics.xlsx'].includes(url.pathname)){
@@ -193,7 +229,7 @@ export async function createApp(options={}){
               session.busy = false;
             }
           }
-          if(req.method==='POST'&&smartMatch[2]){const input=await body(req);const result=smartMatch[2]==='finish'?smartTrainer.finish(session):await smartTrainer.turn(session,input.message,input.requestId);stats.capture(session);return send(result);}
+          if(req.method==='POST'&&smartMatch[2]){const input=await body(req);const result=smartMatch[2]==='finish'?smartTrainer.finish(session):await smartTrainer.turn(session,input.message,input.requestId);stats.capture(session);return send(feedbackInstruction&&smartMatch[2]==='finish'?{...result,skillProgress:skillPractice.progress(session.employee,owner)}:result);}
         }
         if(req.method==='POST'&&url.pathname==='/api/settings'){
           if(hosted)throw httpError('Настройки ИИ задает администратор в Render',403);
@@ -217,7 +253,7 @@ export async function createApp(options={}){
       }
       const assets={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css'],'/favicon.svg':['favicon.svg','image/svg+xml']};
       assets['/workspace.css']=['workspace.css','text/css'];assets['/avatars.js']=['avatars.js','text/javascript'];assets['/api.js']=['api.js','text/javascript'];assets['/smart.css']=['smart.css','text/css'];assets['/typography.js']=['typography.js','text/javascript'];
-      for (const script of ['composer-inputs.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
+      for (const script of ['composer-inputs.js','skill-practice.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
       assets['/vendor/SHEETJS-LICENSE.txt'] = ['vendor/SHEETJS-LICENSE.txt','text/plain'];
       // Only the eight packaged portraits are public; no arbitrary file paths.
       for(const gender of ['female','male'])for(let i=1;i<=4;i++){

@@ -4,6 +4,7 @@ import {accountPortrait,alternatePortrait,portraitFiles} from '/avatars.js';
 import {createComposerInputs} from '/composer-inputs.js';
 const $=id=>document.getElementById(id);
 const initialGoalPlaceholder = $('message-input').placeholder;
+let skillUI;
 const state={csrf:'',session:null,busy:false,employee:null,connection:null,pending:null,hosted:false};
 const workspaceUI=null;
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
@@ -60,8 +61,8 @@ function startSetupTimer(open) {
   }
   tick();
 }
-function showView(name){refreshBrandAvatar();for(const id of ['topics','setup','chat','statistics'])$(id+'-view').hidden=name!==id;startSetupTimer(name==='setup');$('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
-function newTraining(){if(state.busy)return;state.session=null;state.pending=null;sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
+function showView(name){refreshBrandAvatar();for(const id of ['topics','setup','chat','statistics','skill'])$(id+'-view').hidden=name!==id;startSetupTimer(name==='setup');$('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
+function newTraining(){if(state.busy)return;state.session=null;state.pending=null;skillUI?.clear();sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;showView('topics');}toast(message);
 }});
@@ -70,7 +71,7 @@ const composerInputs = createComposerInputs({api, activeSession:() =>
 });
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src.replace('.webp','-favicon.webp');}
-function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
+function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;skillUI?.syncButtons();composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
 function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function renderChat(){
@@ -134,16 +135,22 @@ async function init(){
     const name=access.employee?.fullName?.split(/\s+/).slice(0,2).join(' ')||'';$('signed-in-name').textContent=name;$('employee-top-name').textContent='Твой Нейротренер';
     $('employee-top-avatar').replaceChildren(portrait(accountPortrait(access.employee?.fullName||'Участник')));
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
+    if (catalog.skillProgress && !skillUI) {
+      const {createSkillPractice} = await import('/skill-practice.js');
+      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast});
+    }
+    skillUI?.updateProgress(catalog.skillProgress);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
     $('setup-mode-notice').textContent=state.connection.configured?'':'Тренер пока не подключён. '+(state.hosted?'Обратись к организатору.':'Добавь ключ в настройках ИИ.');
     await loadSmartIntro(catalog.hasSmartTraining === true);
     showView('topics');
     const saved=sessionStorage.getItem('nt-current-session');if(saved){try{acceptSession(await api('smart/sessions/'+saved));renderChat();showView('chat');}catch(error){sessionStorage.removeItem('nt-current-session');toast(error.message);}}
+    else await skillUI?.restore();
     if(location.hash==='#/admin')await openStatistics();
   }catch(error){showLogin(error.message);}
   finally{$('access-loading').hidden=true;document.body.classList.remove('auth-checking');}
 }
-$('start-session').onclick=async()=>{if($('start-session').disabled)return;busy(true);try{acceptSession(await api('smart/sessions',{}));state.pending=null;$('message-input').value='';$('message-error').hidden=true;renderChat();showView('chat');}catch(error){toast(error.message);}finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}};
+$('start-session').onclick=async()=>{if($('start-session').disabled)return;busy(true);try{acceptSession(await api('smart/sessions',{}));skillUI?.clear();state.pending=null;$('message-input').value='';$('message-error').hidden=true;renderChat();showView('chat');}catch(error){toast(error.message);}finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}};
 $('message-form').onsubmit=async event=>{
   event.preventDefault();if(state.busy||!state.session||composerInputs.isPending())return;const message=$('message-input').value.trim();if(!message)return;
   const requestId=state.pending?.message===message?state.pending.requestId:crypto.randomUUID();state.pending={message,requestId};busy(true);$('message-error').hidden=true;
@@ -172,7 +179,9 @@ $('finish-conversation').onclick = async () => {
   if ($('finish-conversation').disabled) return;
   busy(true);
   try {
-    acceptSession(await api(`smart/sessions/${state.session.id}/finish`, {}));
+    const finished = await api(`smart/sessions/${state.session.id}/finish`, {});
+    acceptSession(finished);
+    if (finished.skillProgress) skillUI?.updateProgress(finished.skillProgress);
     composerInputs.reset();
     renderChat();
   } catch (error) {

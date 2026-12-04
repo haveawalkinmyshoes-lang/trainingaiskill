@@ -17,7 +17,7 @@ export function createApi({getCsrf,setCsrf,onExpired,fetchImpl=fetch}){
           onExpired({login:true,message});throw new Error(message);
         }
         // A restart or a login in another tab may have removed this conversation.
-        const session=path.match(/^(smart\/sessions\/[a-f0-9-]+)(?:\/|$)/);
+        const session=path.match(/^((?:smart|skills)\/sessions\/[a-f0-9-]+)(?:\/|$)/);
         if(session)await api(session[1]);
       }
       return api(path,data,true);
@@ -27,7 +27,7 @@ export function createApi({getCsrf,setCsrf,onExpired,fetchImpl=fetch}){
         const message='Сессия завершена. Войдите снова.';
         onExpired({login:true,message});throw new Error(message);
       }
-      if(response.status===404&&path.startsWith('smart/sessions/')){
+      if(response.status===404&&/^(?:smart|skills)\/sessions\//.test(path)){
         const message='Разговор больше недоступен: сервер был перезапущен или вход изменился. Начните новую тренировку.';
         onExpired({login:false,message});throw new Error(message);
       }

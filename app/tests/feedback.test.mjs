@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {createApp} from '../server.mjs';
+
+const instruction = 'Локальная инструкция из файла для проверки подстановки.';
+const orderedSteps = ['opening','specifics','impact','solution','support'];
+
+test('Сервер в режиме Render читает файл, подтверждает резюме и выдаёт все пять шагов', async t => {
+  const temp = await mkdtemp(path.join(tmpdir(),'render-feedback-'));
+  const prompt = path.join(temp,'feedback.txt');
+  await writeFile(prompt,instruction);
+  const employee = {fullName:'Тестовый Сотрудник'};
+  const {server,stats} = await createApp({
+    hosted:true, accessRequired:true, codeVerification:false,
+    employeeAllowlist:[employee], statsPath:':memory:',
+    connection:{key:'test'}, feedbackInstructionFile:prompt,
+    call:async (_connection, system, input, schema, name) => {
+      assert(system.startsWith(instruction));
+      if (name === 'trainer_feedback_preparation') {
+        if (input.previousStage === 'confirm') {
+          assert.equal(input.clarifications.at(-1).answer,'Да.');
+          return {stage:'ready',text:''};
+        }
+        return {stage:'confirm',text:'Отчёт задержался. Хочешь договориться о предупреждении. Я правильно понял ситуацию?'};
+      }
+      assert.equal(name,'trainer_feedback');
+      assert.deepEqual(schema.properties.steps.required,orderedSteps);
+      assert.equal(input.situation,'Отчёт задержался. Хочу договориться о предупреждении.');
+      const steps = Object.fromEntries(orderedSteps.map(key => [key,{observation:'Шаг разобран.',improvement:''}]));
+      return {onTopic:true,steps,priority:'Предложи конкретный срок.'};
+    }
+  });
+  const employeeId = stats.identity(employee, 'unused').id;
+  for (let index=0; index<5; index++) {
+    stats.db.prepare('INSERT INTO trainings(id,employee_id,name,started_at,answers,status,accepted) VALUES(?,?,?,?,?,?,?)')
+      .run('smart-'+index,employeeId,employee.fullName,Date.now(),1,'completed',1);
+  }
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const launch = 'http://127.0.0.1:'+server.address().port;
+  const previous = process.env.PUBLIC_URL;
+  process.env.PUBLIC_URL = launch;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.PUBLIC_URL;
+    else process.env.PUBLIC_URL = previous;
+    await new Promise(resolve => server.close(resolve));
+    await rm(temp,{recursive:true});
+  });
+  let cookie,csrf;
+  async function api(route, input, status=200) {
+    const headers = cookie ? {Cookie:cookie} : {};
+    if (input) Object.assign(headers,{'Content-Type':'application/json','X-CSRF-Token':csrf});
+    const response = await fetch(launch+'/api/'+route,{
+      headers, method:input ? 'POST' : 'GET', body:input && JSON.stringify(input)
+    });
+    const data = await response.json();
+    cookie = response.headers.getSetCookie()[0]?.split(';')[0] || cookie;
+    csrf = data.csrf || csrf;
+    assert.equal(response.status,status,JSON.stringify(data));
+    return data;
+  }
+
+  await api('bootstrap',undefined,401);
+  await api('auth/status');
+  await api('auth/login',employee);
+  assert.deepEqual((await api('bootstrap')).skillProgress.feedback,{completed:5,unlocked:true});
+  const session = await api('skills/sessions',{topic:'feedback'},201);
+  const route = 'skills/sessions/'+session.id;
+  const question = await api(route+'/prepare',{requestId:'context',message:'Отчёт задержался. Хочу договориться о предупреждении.'});
+  assert.equal(question.preparationStage,'confirm');
+  assert.equal(question.ready,false);
+  const reply = {requestId:'reply',message:'Коллега, давай обсудим сроки отчёта.'};
+  await api(route+'/turn',reply,409);
+  assert.equal((await api(route+'/prepare',{requestId:'confirmation',message:'Да.'})).ready,true);
+  const {review} = (await api(route+'/turn',reply)).history[0];
+  assert.deepEqual(review.match(/^\d+\. [^\n.]+/gm),[
+    '1. Открытие','2. Конкретика','3. Влияние','4. Решение','5. Поддержка'
+  ]);
+  assert.match(review,/Приоритет для доработки/);
+  assert.equal((await api(route+'/finish',{})).complete,true);
+});

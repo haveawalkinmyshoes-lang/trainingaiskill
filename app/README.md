@@ -2,6 +2,12 @@
 
 Поведение и команды запуска описаны в корневом README.md.
 
+## Обратная связь
+
+На Render добавьте `feedback.txt` в Environment → Secret Files. При запуске сервер прочитает `/etc/secrets/feedback.txt` и включит блок «Обратная связь». Для локального запуска положите UTF-8-файл в `app/feedback.txt` или задайте путь через `FEEDBACK_INSTRUCTION_FILE`.
+
+Блок открывается после пяти завершённых тренировок SMART. Тренер уточняет ситуацию, ждёт подтверждения резюме и после реплики участника возвращает разбор всех пяти шагов в заданном порядке.
+
 - lib/smart-trainer.mjs: правила оценки и тон из UTF-8-файла `/etc/secrets/smart-coach.txt`, с прежней встроенной инструкцией для отсутствующего или пустого файла. Модель заполняет поля схемы, сервер выводит приветствие, заголовки и заключение.
 - server.mjs: существующие вход, CSRF и настройки модели; новые маршруты POST /api/smart/sessions, GET /api/smart/sessions/:id и POST /api/smart/sessions/:id/turn и POST /api/smart/sessions/:id/finish. Сообщение содержит message и requestId.
 - public/app.js и index.html: единый блок, чат, вход и настройки. public/smart.css дополняет прежнее оформление; аватары прежние.

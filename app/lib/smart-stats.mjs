@@ -19,7 +19,12 @@ export class SmartStats{
       feedback_quality INTEGER NOT NULL CHECK(feedback_quality BETWEEN 1 AND 5),
       improvement TEXT NOT NULL DEFAULT '',
       saved_at INTEGER NOT NULL
-    );`);
+    );
+    CREATE TABLE IF NOT EXISTS skill_completions (
+      id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, topic TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS skill_completions_by_employee ON skill_completions(employee_id, topic);
+    CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);`);
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
@@ -27,6 +32,15 @@ export class SmartStats{
   hasTraining(employee, owner) {
     const {id} = this.identity(employee, owner);
     return Boolean(this.db.prepare('SELECT 1 FROM trainings WHERE employee_id = ? LIMIT 1').get(id));
+  }
+  completedCount(topic, employee, owner) {
+    const {id} = this.identity(employee, owner);
+    if (topic === 'smart') return this.db.prepare("SELECT COUNT(*) AS count FROM trainings WHERE employee_id = ? AND status = 'completed'").get(id).count;
+    return this.db.prepare('SELECT COUNT(*) AS count FROM skill_completions WHERE employee_id = ? AND topic = ?').get(id, topic).count;
+  }
+  completeSkill(session) {
+    const {id} = this.identity(session.employee, session.progressOwner);
+    this.db.prepare('INSERT INTO skill_completions VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING').run(session.id, id, session.topic);
   }
   capture(s){
     const person=this.identity(s.employee,s.owner),completed=s.finishedByUser===true;
