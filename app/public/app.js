@@ -19,10 +19,38 @@ const exerciseTitles = {
 let adminContactEmail = '';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-function showView(name){refreshBrandAvatar();employeeProfile.open=false;document.querySelector('main').dataset.view=name;for(const id of ['topics','chat','statistics','skill'])$(id+'-view').hidden=name!==id;$('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');syncSidebarToggle();window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
+function replaceNavigation(view,depth=0) {
+  history.replaceState({trainerView:view,trainerDepth:depth},'');
+}
+function showView(name,record=true){
+  if (record) {
+    if (!history.state?.trainerView) replaceNavigation('topics');
+    const {trainerView,trainerDepth} = history.state;
+    if (name==='topics' && trainerView!=='topics' && trainerDepth>0) {
+      history.go(-trainerDepth);
+      return;
+    }
+    if (name!==trainerView) history.pushState({trainerView:name,trainerDepth:trainerDepth+1},'');
+  }
+  refreshBrandAvatar();
+  employeeProfile.open=false;
+  exerciseHistory.open=false;
+  document.querySelector('main').dataset.view=name;
+  for (const id of ['topics','chat','statistics','skill']) $(id+'-view').hidden=name!==id;
+  $('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');
+  $('new-training').classList.toggle('active',name!=='statistics');
+  const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';
+  $('breadcrumb-current').textContent=label;
+  $('breadcrumb-current').hidden=!label;
+  document.body.classList.remove('sidebar-mobile-open');
+  syncSidebarToggle();
+  window.scrollTo({top:0});
+  if (name==='chat') composerInputs.sync();
+  else composerInputs.reset();
+}
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;skillUI?.clear();sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
-  state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;showView('topics');}toast(message);
+  state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;replaceNavigation('topics',history.state?.trainerDepth);showView('topics',false);}toast(message);
 }});
 const composerInputs = createComposerInputs({api, activeSession:() =>
   !state.busy && !state.session?.complete && !$('chat-view').hidden && !$('message-form').hidden ? state.session?.id : null
@@ -282,6 +310,44 @@ async function claimIntroTour(key) {
   }
 }
 
+async function restoreTrainerView(view,record=false) {
+  if (view==='statistics') {
+    await openStatistics(record);
+    return true;
+  }
+  if (view==='skill') return Boolean(await skillUI?.restore(record,()=>record || history.state?.trainerView===view));
+  if (view!=='chat') {
+    showView('topics',false);
+    return true;
+  }
+  const saved = sessionStorage.getItem('nt-current-session');
+  if (saved && state.session?.id!==saved) {
+    try {
+      const session = await api('smart/sessions/'+saved);
+      if (!record && history.state?.trainerView!==view) return true;
+      acceptSession(session);
+    } catch (error) {
+      sessionStorage.removeItem('nt-current-session');
+      toast(error.message);
+      return false;
+    }
+  }
+  if (!saved && state.connection?.configured) return false;
+  renderChat();
+  showView(view,record);
+  return true;
+}
+
+window.addEventListener('popstate',async()=>{
+  if (!$('login-view').hidden || document.body.classList.contains('auth-checking')) return;
+  const entry = history.state;
+  const view = entry?.trainerView || 'topics';
+  if (!await restoreTrainerView(view) && history.state?.trainerView===view) {
+    replaceNavigation('topics',entry.trainerDepth);
+    showView('topics',false);
+  }
+});
+
 async function init(){
   document.body.classList.add('auth-checking');
   let showTour = false;
@@ -293,7 +359,7 @@ async function init(){
     renderEmployeeProfile(access.employee);
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js?v=exercise-history-1');
+      const {createSkillPractice} = await import('/skill-practice.js?v=browser-back-goals-1');
       skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:loadExerciseHistory});
     }
     skillUI?.updateProgress(catalog.skillProgress);
@@ -301,11 +367,16 @@ async function init(){
     const notice = $('smart-connection-notice');
     notice.hidden = state.connection.configured;
     notice.textContent = state.connection.configured ? '' : 'Тренер пока не подключён. ' + (state.hosted ? 'Обратись к организатору.' : 'Добавь ключ в настройках ИИ.');
-    showView('topics');
-    const saved=sessionStorage.getItem('nt-current-session');if(saved){try{acceptSession(await api('smart/sessions/'+saved));renderChat();showView('chat');}catch(error){sessionStorage.removeItem('nt-current-session');toast(error.message);}}
-    else await skillUI?.restore();
-    if(location.hash==='#/admin')await openStatistics();
-    else if (catalog.introTourKey && !state.session && !$('topics-view').hidden) {
+    const entry = history.state;
+    const view = entry?.trainerView
+      || (location.hash==='#/admin' ? 'statistics' : sessionStorage.getItem('nt-current-session') ? 'chat' : sessionStorage.getItem('nt-current-skill') ? 'skill' : 'topics');
+    if (!entry?.trainerView) replaceNavigation('topics');
+    showView('topics',false);
+    if (!await restoreTrainerView(view,!entry?.trainerView)) {
+      replaceNavigation('topics',history.state?.trainerDepth);
+      showView('topics',false);
+    }
+    if (catalog.introTourKey && !state.session && !$('topics-view').hidden) {
       showTour = await claimIntroTour(catalog.introTourKey);
     }
   }catch(error){showLogin(error.message);}
@@ -461,7 +532,7 @@ $('login-resend').addEventListener('click',async()=>{
 $('sign-out').addEventListener('click',async()=>{
   if(state.busy)return toast('Дождитесь завершения ответа');
   composerInputs.reset();
-  try{await api('auth/logout',{});sessionStorage.removeItem('nt-current-session');state.session=null;state.employee=null;await init();}
+  try{await api('auth/logout',{});sessionStorage.removeItem('nt-current-session');state.session=null;state.employee=null;skillUI?.clear();replaceNavigation('topics',history.state?.trainerDepth);await init();}
   catch(error){toast(error.message);}
 });
 
@@ -568,7 +639,7 @@ function renderExerciseTime(people) {
   $('exercise-time-rows').replaceChildren(...rows);
   $('exercise-time-empty').hidden = rows.length > 0;
 }
-async function openStatistics(){if(state.busy)return;showView('statistics');$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
+async function openStatistics(record=true){if(state.busy&&record)return;showView('statistics',record);$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
   if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}
   if(state.statistics.adminAuthorized)await loadStatistics();else $('statistics-status').textContent='Введи код администратора Нейротренера.';
 }
@@ -582,7 +653,7 @@ async function loadStatistics(){
     const suggestions=data.items.filter(item=>item.improvement?.trim());$('statistics-suggestions').replaceChildren();for(const item of suggestions){const card=el('article','employee-suggestion');card.append(el('h3','',item.name),el('p','small-note',new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(item.ratedAt)),el('p','employee-suggestion-text',item.improvement));$('statistics-suggestions').append(card);}$('statistics-no-suggestions').hidden=suggestions.length>0;
   }catch(error){$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}
 }
-$('nav-statistics').onclick=openStatistics;
+$('nav-statistics').onclick=()=>openStatistics();
 $('statistics-login').onsubmit=async event=>{event.preventDefault();try{await api('smart/admin/login',{code:$('statistics-code').value});state.statistics.adminAuthorized=true;$('statistics-code').value='';await loadStatistics();}catch(error){$('statistics-status').textContent=error.message;}};
 $('statistics-period').onchange=loadStatistics;
 $('statistics-excel').onclick=async()=>{try{const response=await fetch('/api/smart/statistics.xlsx?period='+$('statistics-period').value,{credentials:'same-origin'});if(!response.ok)throw new Error('Выгрузка недоступна. Открой статистику и войди снова.');const url=URL.createObjectURL(await response.blob()),link=el('a');link.href=url;link.download='smart-statistics.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){$('statistics-status').textContent=error.message;}};

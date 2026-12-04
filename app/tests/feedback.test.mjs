@@ -38,6 +38,13 @@ test('Сервер в режиме Render читает инструкции из
         ]));
         return {onTopic:true,steps,priority:'Опиши следующий цикл PDCA, если пилот не сработает.'};
       }
+      if (name === 'trainer_goals') {
+        assert.match(system,/Избегай аббревиатуры метода/);
+        const steps=Object.fromEntries(schema.properties.steps.required.map(key=>[
+          key,{met:true,observation:'В OKR есть показатель.',improvement:'Уточни свой OKR.'}
+        ]));
+        return {onTopic:true,steps,priority:'Проверь свой OKR.'};
+      }
       assert(system.startsWith(instruction));
       if (name === 'trainer_feedback_preparation') {
         if (input.previousStage === 'confirm') {
@@ -152,6 +159,18 @@ test('Сервер в режиме Render читает инструкции из
   assert.equal(time.byTopic.pdca,measured.finished_at-measured.started_at);
   stats.completeSkill({...olderCompletion,id:pdca.id,createdAt:0});
   assert.equal(stats.exerciseTime()[0].byTopic.pdca,time.byTopic.pdca);
+  const goals=await api('skills/sessions',{topic:'goals'},201);
+  const goalsTurn=await api('skills/sessions/'+goals.id+'/turn',{
+    requestId:'goal-plan',context:'Команда хочет быстрее обрабатывать заявки.',message:'Сократить время обработки до двух дней.'
+  });
+  assert.doesNotMatch(JSON.stringify(goalsTurn.history),/\bOKR\b/i);
+  assert.match(goalsTurn.history[0].review,/в плане есть показатель/);
+  stats.completeSkill({...olderCompletion,id:'old-goals',topic:'goals',history:[
+    {message:'Мой OKR',review:'Добавь исходное значение в OKR.'}
+  ]});
+  const savedGoals=await api('account/history/old-goals');
+  assert.equal(savedGoals.result.review,'Добавь исходное значение в плане.');
+  assert.equal(savedGoals.result.submission,'Мой OKR');
   await api('auth/logout',{});
   await api('account/progress',undefined,401);
   await api('auth/status');

@@ -120,6 +120,7 @@ try{
   await mobile.close();
 
   const anotherBrowser=await browser.newPage();
+  await anotherBrowser.goto('data:text/html,<title>Предыдущая страница</title>');
   await anotherBrowser.goto(page.url());
   await anotherBrowser.locator('#login-full-name').fill('Сидорова Анна');
   await anotherBrowser.locator('#login-submit').click();
@@ -135,7 +136,16 @@ try{
   await anotherBrowser.locator('#enter-feedback').click();
   await anotherBrowser.locator('#skill-view').waitFor();
   assert.equal(await anotherBrowser.getByRole('button',{name:'Все темы'}).count(),0);
+  const feedbackDraft=anotherBrowser.locator('#skill-context');
+  await feedbackDraft.fill('Черновик для проверки перехода назад.');
+  await anotherBrowser.goBack();
+  await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
+  await anotherBrowser.goForward();
+  await anotherBrowser.locator('#skill-view').waitFor();
+  assert.equal(await feedbackDraft.inputValue(),'Черновик для проверки перехода назад.');
   await anotherBrowser.getByRole('button',{name:'Выбор навыка'}).click();
+  await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
+  await anotherBrowser.reload();
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
   await anotherBrowser.close();
   app.stats.db.prepare("DELETE FROM trainings WHERE id IN ('intro-test-0','intro-test-1')").run();
@@ -177,6 +187,10 @@ try{
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/topics-desktop.png',fullPage:true,animations:'disabled'});
   const topicAvatar=await page.locator('#brand-avatar img').getAttribute('src');assert.equal(await page.locator('.brand-symbol,.brand-mark').count(),0);
   await page.locator('#enter-smart').click();await page.locator('#chat-view').waitFor({state:'visible'});assert.notEqual(await page.locator('#brand-avatar img').getAttribute('src'),topicAvatar);
+  await page.goBack();
+  await page.locator('#topics-view').waitFor({state:'visible'});
+  await page.goForward();
+  await page.locator('#chat-view').waitFor({state:'visible'});
   assert.equal(await page.title(),'Твой Нейротренер');
   const brandPortrait=await page.locator('#brand-avatar img').getAttribute('src');
   const favicon=await page.locator('#app-favicon').getAttribute('href');
@@ -377,7 +391,11 @@ try{
   const download=page.waitForEvent('download');await page.locator('#statistics-excel').click();await (await download).saveAs('outputs/smart-goal-2026-12-02/statistics.xlsx');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-mobile.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-desktop.png',fullPage:true,animations:'disabled'});
-  await page.reload();await returnToSkills.click();await page.locator('#topics-view').waitFor({state:'visible'});
+  await page.reload();
+  await page.locator('#statistics-content').waitFor({state:'visible'});
+  await page.goBack();
+  await returnToSkills.click();
+  await page.locator('#topics-view').waitFor({state:'visible'});
   await page.locator('#enter-smart').click();
   await messageInput.waitFor({state:'visible'});
   assert.equal(await messageInput.getAttribute('placeholder'),'Какую рабочую цель ты хочешь поставить?');

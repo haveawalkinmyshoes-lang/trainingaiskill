@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
 import {SmartTrainer,loadSmartInstruction,smartGuide} from './lib/smart-trainer.mjs';
 import {SmartStats} from './lib/smart-stats.mjs';
-import {loadOkrInstruction,loadPdcaInstruction,SkillPractice} from './lib/skill-practice.mjs';
+import {goalReviewText,loadOkrInstruction,loadPdcaInstruction,SkillPractice} from './lib/skill-practice.mjs';
 import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart-media.mjs';
 import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
@@ -212,7 +212,10 @@ export async function createApp(options={}){
           const employee = access.current(owner);
           if (!employee) throw httpError('Войдите, чтобы посмотреть историю тренировок.',401);
           const sessionId = historyMatch[1];
-          return send(sessionId ? stats.exerciseResult(sessionId,employee,owner) : {items:stats.completedExercises(employee,owner)});
+          if (!sessionId) return send({items:stats.completedExercises(employee,owner)});
+          const item = stats.exerciseResult(sessionId,employee,owner);
+          if (item.topic==='goals' && item.result?.review) item.result.review = goalReviewText(item.result.review);
+          return send(item);
         }
         if (req.method === 'POST' && url.pathname === '/api/account/intro-tour') {
           const employee = access.current(owner);

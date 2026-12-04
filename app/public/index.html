@@ -5,7 +5,7 @@
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=login-opacity-1">
-  <script type="module" src="/app.js?v=exercise-history-1"></script>
+  <script type="module" src="/app.js?v=browser-back-goals-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -81,7 +81,7 @@
         </article>
         <article id="goals-card" class="topic-card goals" hidden>
           <h2>Целеполагание</h2>
-          <p class="topic-description">Сформулируй рабочую цель на квартал и три ключевых результата по OKR.</p>
+          <p class="topic-description">Сформулируй рабочую цель на квартал и три ключевых результата.</p>
           <p id="goals-unlock" class="skill-unlock"></p>
           <div class="topic-footer"><button id="enter-goals" class="primary-button" type="button" aria-describedby="goals-unlock" disabled>Сформулировать</button></div>
         </article>
@@ -109,10 +109,10 @@
               <li><p>Какие инструменты будешь использовать? Выбери минимум три и покажи, как применишь их к своим задачам.</p></li>
               <li><p>Тренер проверит план и предложит, что улучшить.</p></li>
             </ol>
-            <ol id="goals-instructions" class="instruction-steps" aria-label="Как проходит тренировка по OKR" hidden>
+            <ol id="goals-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
               <li><p>Опиши, чего хочет добиться твоя команда и что ты можешь изменить.</p></li>
               <li><p>Сформулируй одну цель на квартал и три измеримых ключевых результата.<br>Укажи, откуда возьмёшь данные и когда проверишь прогресс.</p></li>
-              <li><p>Получи рекомендации тренера и доработай OKR.</p></li>
+              <li><p>Получи рекомендации тренера и доработай цель и ключевые результаты.</p></li>
               <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
             </ol>
             <ol id="pdca-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
@@ -271,7 +271,7 @@
         <aside id="goals-guide" class="session-aside" aria-labelledby="goals-guide-title" hidden>
           <div class="aside-card">
             <div class="goals-guide-content">
-              <h2 id="goals-guide-title">Шпаргалка по OKR</h2>
+              <h2 id="goals-guide-title">Шпаргалка по целеполаганию</h2>
               <div id="goals-criteria">
                 <section class="smart-guide-item" data-letter="objective">
                   <h3>Цель</h3>

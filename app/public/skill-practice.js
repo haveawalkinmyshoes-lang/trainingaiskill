@@ -25,7 +25,7 @@ const topics = {
     situation: 'Какой результат команды ты хочешь изменить за квартал и зачем?',
     firstMessage: 'Сформулируй одну цель, три ключевых результата и запланируй проверку прогресса.',
     submit: 'Получить рекомендации',
-    nextMessage: 'Как ты доработаешь свой OKR?',
+    nextMessage: 'Как ты доработаешь цель и ключевые результаты?',
     unlockHint: afterFeedback
   },
   pdca: {
@@ -314,7 +314,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     }
   }
 
-  function open(value) {
+  function open(value,record=true) {
     session = value;
     pending = undefined;
     error.hidden = true;
@@ -324,7 +324,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     sessionStorage.setItem(storageKey, session.id);
     sessionStorage.removeItem('nt-current-session');
     render();
-    show('skill');
+    show('skill',record);
     if (!session.complete) focusInput();
     else if (session.topic !== 'time') showSkillRating(session.id,false);
   }
@@ -422,11 +422,22 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       resetAttachment();
       sessionStorage.removeItem(storageKey);
     },
-    async restore() {
+    async restore(record=true,isCurrent=()=>true) {
       const saved = sessionStorage.getItem(storageKey);
-      if (!progress || !saved) return;
-      try { open(await api('skills/sessions/'+saved)); }
-      catch (failure) { sessionStorage.removeItem(storageKey); toast(failure.message); }
+      if (!progress || !saved) return false;
+      if (session?.id===saved) {
+        show('skill',record);
+        return true;
+      }
+      try {
+        const value = await api('skills/sessions/'+saved);
+        if (isCurrent()) open(value,record);
+        return true;
+      } catch (failure) {
+        sessionStorage.removeItem(storageKey);
+        toast(failure.message);
+        return false;
+      }
     }
   };
 }
