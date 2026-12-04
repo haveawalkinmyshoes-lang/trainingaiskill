@@ -64,29 +64,31 @@
       <div class="intro"><div><h1 id="skill-title"></h1><p id="skill-instruction"></p></div></div>
       <div id="skill-layout" class="chat-layout">
         <div class="aside-card skill-work" id="skill-work">
-          <ol id="feedback-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
-            <li><p>Опиши ситуацию и скажи, кому хочешь дать обратную связь.</p></li>
-            <li><p>Тренер уточнит важные детали.</p></li>
-            <li><p>Предоставь обратную связь своими словами.</p></li>
-            <li><p>Тренер даст рекомендации по пяти шагам.</p></li>
-          </ol>
-          <ol id="time-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
-            <li><p>Опиши свои задачи на день, неделю и месяц. Можно прикрепить список.</p></li>
-            <li><p>Какие инструменты будешь использовать? Выбери минимум три и покажи, как применишь их к своим задачам.</p></li>
-            <li><p>Тренер проверит план и предложит, что улучшить.</p></li>
-          </ol>
-          <ol id="goals-instructions" class="instruction-steps" aria-label="Как проходит тренировка по OKR" hidden>
-            <li><p>Опиши, чего хочет добиться твоя команда и что ты можешь изменить.</p></li>
-            <li><p>Сформулируй одну цель на квартал и три измеримых ключевых результата.<br>Укажи, откуда возьмёшь данные и когда проверишь прогресс.</p></li>
-            <li><p>Получи рекомендации тренера и доработай OKR.</p></li>
-            <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
-          </ol>
-          <ol id="pdca-instructions" class="instruction-steps" aria-label="Как проходит тренировка по PDCA" hidden>
-            <li><p>Выбери рабочий процесс и опиши одну повторяющуюся проблему.</p></li>
-            <li><p>Предложи одно изменение и распиши его проверку по четырём шагам PDCA.</p></li>
-            <li><p>Получи рекомендации тренера и доработай цикл.</p></li>
-            <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
-          </ol>
+          <div class="exercise-instructions">
+            <ol id="feedback-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
+              <li><p>Опиши ситуацию и скажи, кому хочешь дать обратную связь.</p></li>
+              <li><p>Тренер уточнит важные детали.</p></li>
+              <li><p>Предоставь обратную связь своими словами.</p></li>
+              <li><p>Тренер даст рекомендации по пяти шагам.</p></li>
+            </ol>
+            <ol id="time-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
+              <li><p>Опиши свои задачи на день, неделю и месяц. Можно прикрепить список.</p></li>
+              <li><p>Какие инструменты будешь использовать? Выбери минимум три и покажи, как применишь их к своим задачам.</p></li>
+              <li><p>Тренер проверит план и предложит, что улучшить.</p></li>
+            </ol>
+            <ol id="goals-instructions" class="instruction-steps" aria-label="Как проходит тренировка по OKR" hidden>
+              <li><p>Опиши, чего хочет добиться твоя команда и что ты можешь изменить.</p></li>
+              <li><p>Сформулируй одну цель на квартал и три измеримых ключевых результата.<br>Укажи, откуда возьмёшь данные и когда проверишь прогресс.</p></li>
+              <li><p>Получи рекомендации тренера и доработай OKR.</p></li>
+              <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
+            </ol>
+            <ol id="pdca-instructions" class="instruction-steps" aria-label="Как проходит тренировка по PDCA" hidden>
+              <li><p>Выбери рабочий процесс и опиши одну повторяющуюся проблему.</p></li>
+              <li><p>Предложи одно изменение и распиши его проверку по четырём шагам PDCA.</p></li>
+              <li><p>Получи рекомендации тренера и доработай цикл.</p></li>
+              <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
+            </ol>
+          </div>
           <details id="pdca-example" class="pdca-example" hidden>
             <summary>Учебная ситуация</summary>
             <p id="pdca-example-text">За прошлую неделю команда вернула на уточнение 12 из 40 внутренних заявок. Чаще всего в них не было срока или описания нужного результата. Ты можешь неделю проверять изменение в одной команде.</p>
@@ -313,11 +315,13 @@
     <section id="chat-view" class="view" hidden>
       <div class="chat-heading"><div><div class="eyebrow">ПОСТАНОВКА ЗАДАЧ ПО SMART</div><h1 tabindex="-1">Твоя рабочая цель</h1><p id="answer-count" role="status">Ответы тренера: 0</p></div></div>
       <div class="chat-layout"><div class="chat-column">
-      <ol class="instruction-steps" aria-label="Как проходит тренировка по SMART">
-        <li><p>Сформулируй реальную рабочую задачу по SMART.</p></li>
-        <li><p>Получи обратную связь от Нейротренера и доработай формулировку.</p></li>
-        <li><p>Заверши разговор и пройди короткий опрос.</p></li>
-      </ol>
+      <div class="exercise-instructions">
+        <ol class="instruction-steps" aria-label="Как проходит тренировка по SMART">
+          <li><p>Сформулируй реальную рабочую задачу по SMART.</p></li>
+          <li><p>Получи обратную связь от Нейротренера и доработай формулировку.</p></li>
+          <li><p>Заверши разговор и пройди короткий опрос.</p></li>
+        </ol>
+      </div>
       <div class="conversation-person"><div id="person-avatar" class="person-avatar" aria-hidden="true"></div><div><h2>Твой Нейротренер</h2><p>Поможет проверить цель по SMART</p></div></div>
       <p class="conversation-guidance">Напиши свою рабочую цель. Отдельно описывать должность или рабочую ситуацию не нужно.</p>
       <p id="smart-connection-notice" class="small-note" role="status" hidden></p>

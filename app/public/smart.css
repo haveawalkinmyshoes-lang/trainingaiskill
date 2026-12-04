@@ -218,13 +218,83 @@ button, input, select, textarea, .rating-star, .otp-cell {
   }
 }
 
+main:has(> #chat-view:not([hidden])) {
+  --exercise-page-art: url('/exercise-backgrounds/smart-dialogue.webp');
+}
+
 main:has(> #skill-view[data-topic="feedback"]:not([hidden])) {
+  --exercise-page-art: url('/exercise-backgrounds/feedback.webp');
+}
+
+main:has(> #skill-view[data-topic="time"]:not([hidden])) {
+  --exercise-page-art: url('/exercise-backgrounds/time-dialogue.webp');
+}
+
+main:has(> #skill-view[data-topic="goals"]:not([hidden])) {
+  --exercise-page-art: url('/exercise-backgrounds/goals-dialogue.webp');
+}
+
+main:has(> #skill-view[data-topic="pdca"]:not([hidden])) {
+  --exercise-page-art: url('/exercise-backgrounds/pdca-dialogue.webp');
+}
+
+main:has(> #chat-view:not([hidden])),
+main:has(> #skill-view:not([hidden])) {
   min-height: 100dvh;
-  background: #f7f6f7 url('/exercise-backgrounds/feedback.webp') center top / 100% auto no-repeat;
+  background: #f7f6f7 var(--exercise-page-art) center top / 100% auto no-repeat;
+}
+
+#chat-view .chat-column,
+#skill-work {
+  --exercise-panel-block-padding: 24px;
+  --exercise-panel-inline-padding: 24px;
+  padding: var(--exercise-panel-block-padding) var(--exercise-panel-inline-padding);
+}
+
+#chat-view .chat-column,
+#skill-work,
+:is(#chat-view, #skill-view) .session-aside > .aside-card {
+  background-color: rgb(255 255 255 / 60%);
+}
+
+#skill-work.aside-card {
+  --exercise-panel-block-padding: 20px;
+  --exercise-panel-inline-padding: 20px;
+}
+
+.exercise-instructions {
+  margin: calc(-1 * var(--exercise-panel-block-padding)) calc(-1 * var(--exercise-panel-inline-padding)) 16px;
+  padding: var(--exercise-panel-block-padding) var(--exercise-panel-inline-padding) 0;
+  background: #fff;
+}
+
+.exercise-instructions .instruction-steps {
+  margin-bottom: 0;
+}
+
+#skill-view[data-topic="feedback"] .exercise-instructions {
+  margin-bottom: 24px;
+}
+
+@media (max-width: 960px) {
+  #chat-view .chat-column,
+  #skill-work.chat-column {
+    --exercise-panel-block-padding: 22px;
+    --exercise-panel-inline-padding: 22px;
+  }
+}
+
+@media (max-width: 680px) {
+  #chat-view .chat-column,
+  #skill-work.chat-column {
+    --exercise-panel-block-padding: 18px;
+    --exercise-panel-inline-padding: 14px;
+  }
 }
 
 @media (max-width: 760px) {
-  main:has(> #skill-view[data-topic="feedback"]:not([hidden])) {
+  main:has(> #chat-view:not([hidden])),
+  main:has(> #skill-view:not([hidden])) {
     background-size: auto 100svh;
     background-position: 14% top;
   }
@@ -328,10 +398,6 @@ main:has(> #skill-view[data-topic="feedback"]:not([hidden])) {
 
 #skill-finish {
   margin-top: 16px;
-}
-
-#feedback-instructions {
-  margin-bottom: 24px;
 }
 
 :is(#feedback-criteria, #goals-criteria, #pdca-criteria) :is(.smart-met, .smart-open) .criterion-definition {

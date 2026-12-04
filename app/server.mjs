@@ -266,6 +266,10 @@ export async function createApp(options={}){
       assets['/vendor/SHEETJS-LICENSE.txt'] = ['vendor/SHEETJS-LICENSE.txt','text/plain'];
       assets['/login-background.webp'] = ['login-background.webp','image/webp'];
       assets['/exercise-backgrounds/feedback.webp'] = ['exercise-backgrounds/feedback.webp','image/webp'];
+      for (const topic of ['smart','time','goals','pdca']) {
+        const image = 'exercise-backgrounds/'+topic+'-dialogue.webp';
+        assets['/'+image] = [image,'image/webp'];
+      }
       for (const topic of ['smart','feedback','time','goals','pdca']) {
         const image = 'skill-backgrounds/'+topic+'.webp';
         assets['/'+image] = [image,'image/webp'];
