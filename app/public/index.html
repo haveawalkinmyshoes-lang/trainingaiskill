@@ -63,15 +63,15 @@
             <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div>
             <div id="time-plan-fields" class="time-plan-fields" aria-label="Твои задачи на день, неделю и месяц" role="group" hidden>
               <div class="time-plan-period">
-                <label for="time-day"><strong>ДЕНЬ</strong></label>
+                <label for="time-day">День:</label>
                 <textarea id="time-day" maxlength="4000" rows="2"></textarea>
               </div>
               <div class="time-plan-period">
-                <label for="time-week"><strong>НЕДЕЛЯ</strong></label>
+                <label for="time-week">Неделя:</label>
                 <textarea id="time-week" maxlength="4000" rows="2"></textarea>
               </div>
               <div class="time-plan-period">
-                <label for="time-month"><strong>МЕСЯЦ</strong></label>
+                <label for="time-month">Месяц:</label>
                 <textarea id="time-month" maxlength="4000" rows="2"></textarea>
               </div>
             </div>
@@ -79,11 +79,11 @@
               <input id="time-file" type="file" accept=".xls,.xlsx,.csv,.txt" hidden>
               <label for="time-file-period">Куда добавить задачи из файла</label>
               <select id="time-file-period">
-                <option value="day">ДЕНЬ</option>
-                <option value="week">НЕДЕЛЯ</option>
-                <option value="month">МЕСЯЦ</option>
+                <option value="day">День</option>
+                <option value="week">Неделя</option>
+                <option value="month">Месяц</option>
               </select>
-              <button id="attach-time-file" type="button" class="secondary-button" aria-describedby="time-file-hint">Прикрепить файл</button>
+              <button id="attach-time-file" type="button" class="primary-button" aria-describedby="time-file-hint">Прикрепить файл</button>
               <p id="time-file-hint" class="small-note">Excel, CSV или TXT до 5 МБ.</p>
               <p id="time-file-status" class="small-note" role="status" hidden></p>
             </div>
