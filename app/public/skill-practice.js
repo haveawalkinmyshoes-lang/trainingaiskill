@@ -21,10 +21,20 @@ const topics = {
   },
   goals: {
     title: 'Целеполагание',
+    inlinePrompt: true,
     situation: 'Какой результат команды ты хочешь изменить за квартал и зачем?',
     firstMessage: 'Сформулируй одну цель, три ключевых результата и запланируй проверку прогресса.',
     submit: 'Получить рекомендации',
     nextMessage: 'Как ты доработаешь свой OKR?',
+    unlockHint: afterFeedback
+  },
+  pdca: {
+    title: 'Улучшение процессов по PDCA',
+    inlinePrompt: true,
+    situation: 'Какой рабочий процесс ты хочешь улучшить и что в нём регулярно идёт не так?',
+    firstMessage: 'Опиши проверку одного изменения по шагам Plan, Do, Check и Act.',
+    submit: 'Получить рекомендации',
+    nextMessage: 'Как ты доработаешь свой цикл?',
     unlockHint: afterFeedback
   }
 };
@@ -221,37 +231,33 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       user(answer);
     }
     if (!session.ready && session.question) coach(session.question);
-    if (session.ready && (session.topic !== 'goals' || session.context)) coach(topic.firstMessage);
+    if (session.ready && (!topic.inlinePrompt || session.context)) coach(topic.firstMessage);
     for (const {message, review} of session.history) {
       user(message);
       coach(review,'Твой Нейротренер · рекомендации','feedback-review');
     }
     history.replaceChildren(...messages);
-    renderCriteria(session.history.at(-1)?.criteria, $(session.topic === 'feedback' ? 'feedback-criteria' : 'goals-criteria'));
+    renderCriteria(session.history.at(-1)?.criteria, $(session.topic+'-criteria'));
   }
 
   function render() {
     const topic = topics[session.topic];
-    const showFeedbackGuide = session.topic === 'feedback';
-    const showGoalsGuide = session.topic === 'goals';
-    $('skill-layout').classList.toggle('goals-layout',showGoalsGuide);
-    const dialogue = showFeedbackGuide || showGoalsGuide;
+    const dialogue = session.topic !== 'time';
+    $('skill-layout').classList.toggle('goals-layout',session.topic === 'goals');
     const canRetry = dialogue && session.history.length > 0 && !session.complete;
-    $('time-guide').hidden = dialogue;
+    for (const id of Object.keys(topics)) {
+      $(id+'-guide').hidden = $(id+'-instructions').hidden = id !== session.topic;
+    }
     $('time-plan-fields').hidden = dialogue || Boolean(session.context);
-    $('feedback-guide').hidden = !showFeedbackGuide;
-    $('goals-guide').hidden = !showGoalsGuide;
-    $('feedback-instructions').hidden = !showFeedbackGuide;
-    $('goals-instructions').hidden = !showGoalsGuide;
-    $('goals-checklist').hidden = !showGoalsGuide;
-    $('time-instructions').hidden = dialogue;
+    $('goals-checklist').hidden = session.topic !== 'goals';
+    $('pdca-example').hidden = session.topic !== 'pdca' || Boolean(session.context);
     $('time-attachment').hidden = dialogue || Boolean(session.context);
     $('feedback-rating').hidden = !dialogue || !session.complete;
     const work = $('skill-work');
     work.classList.toggle('chat-column', dialogue);
     work.classList.toggle('aside-card', !dialogue);
-    const inlinePrompt = showGoalsGuide && !session.context;
-    const prompt = $('goals-compose-prompt');
+    const inlinePrompt = topic.inlinePrompt && !session.context;
+    const prompt = $('skill-compose-prompt');
     prompt.hidden = !inlinePrompt;
     prompt.replaceChildren(...(inlinePrompt ? [messageRow({role:'coach',text:topic.firstMessage},'Твой Нейротренер')] : []));
     $('feedback-retry').hidden = !canRetry;
@@ -312,6 +318,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     pending = undefined;
     error.hidden = true;
     form.reset();
+    $('pdca-example').open = false;
     resetAttachment();
     sessionStorage.setItem(storageKey, session.id);
     sessionStorage.removeItem('nt-current-session');
@@ -344,6 +351,12 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     message.value = previous;
     message.focus();
     message.setSelectionRange(previous.length,previous.length);
+  };
+  $('use-pdca-example').onclick = () => {
+    if (isBusy()) return;
+    if (!context.value.trim()) context.value = $('pdca-example-text').textContent.trim();
+    else toast('В поле уже есть описание ситуации.');
+    context.focus();
   };
 
   form.onsubmit = async event => {

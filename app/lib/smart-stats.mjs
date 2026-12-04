@@ -58,7 +58,7 @@ export class SmartStats{
   }
   own(id,employee,owner,scope){
     const query = scope === 'skills'
-      ? "SELECT 'completed' AS status FROM skill_completions WHERE id=? AND employee_id=? AND topic IN ('feedback','goals')"
+      ? "SELECT 'completed' AS status FROM skill_completions WHERE id=? AND employee_id=? AND topic IN ('feedback','goals','pdca')"
       : 'SELECT * FROM trainings WHERE id=? AND employee_id=?';
     const record = this.db.prepare(query).get(id,this.identity(employee,owner).id);
     if (!record) throw fail('Тренировка не найдена',404);

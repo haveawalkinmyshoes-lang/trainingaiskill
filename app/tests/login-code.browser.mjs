@@ -39,7 +39,7 @@ try{
   assert.equal(await signedInName(),'Тестов Тест');
   assert.equal(await page.locator('#position-input,#difficulty').count(),0);
   await page.screenshot({path:'../.work/ui/17-two-step-setup.png',fullPage:true});
-  await page.locator('#enter-smart').click();await page.locator('#start-session').click();await page.locator('#chat-view').waitFor({state:'visible'});
+  await page.locator('#enter-smart').click();await page.locator('#chat-view').waitFor({state:'visible'});
   await page.locator('#message-input').fill('До пятницы подготовить отчёт по обучению');await page.locator('#send-message').click();await page.locator('.message-row.character').waitFor();
   await page.screenshot({path:'../.work/ui/14-personal-name.png',fullPage:true});
   await page.reload();await page.locator('#signed-in-name').waitFor({state:'visible'});assert.equal(await signedInName(),'Тестов Тест');

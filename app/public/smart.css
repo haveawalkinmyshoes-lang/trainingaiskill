@@ -68,22 +68,10 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
   overflow-wrap: anywhere;
 }
 
-.setup-countdown {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 1.25em;
-  height: 1.25em;
-  border-radius: 50%;
-  background: #d3dfe4;
-  color: #365360;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Apply the same shape to skill cards, forms, controls and chat feedback. */
 form, dialog, .chat-column, .composer-editor, .rating-section,
-.topic-card, .smart-start > .aside-card:first-child,
-.message-text, #chat-view .session-aside .aside-card, #feedback-guide .aside-card, #time-guide .aside-card, #goals-guide .aside-card, #chat-guide .smart-guide-item,
+.topic-card,
+.message-text, .session-aside .aside-card, #chat-guide .smart-guide-item,
 button, input, select, textarea, .rating-star, .otp-cell {
   border-radius: 0 !important;
 }
@@ -252,11 +240,11 @@ button, input, select, textarea, .rating-star, .otp-cell {
   margin-bottom: 24px;
 }
 
-:is(#feedback-criteria, #goals-criteria) :is(.smart-met, .smart-open) .criterion-definition {
+:is(#feedback-criteria, #goals-criteria, #pdca-criteria) :is(.smart-met, .smart-open) .criterion-definition {
   display: none;
 }
 
-:is(#feedback-criteria, #goals-criteria) :is(.smart-met, .smart-open) .criterion-status {
+:is(#feedback-criteria, #goals-criteria, #pdca-criteria) :is(.smart-met, .smart-open) .criterion-status {
   margin-top: 8px;
 }
 
@@ -376,7 +364,11 @@ button, input, select, textarea, .rating-star, .otp-cell {
   outline-offset: 2px;
 }
 
-#skill-work:has(#goals-compose-prompt:not([hidden])) > #skill-history {
+.pdca-example {
+  margin-bottom: 16px;
+}
+
+#skill-work:has(#skill-compose-prompt:not([hidden])) > #skill-history {
   min-height: 0;
   padding-bottom: 0;
 }

@@ -73,44 +73,31 @@ try{
     link.nextElementSibling.id === 'sign-out' && link.childElementCount === 0 &&
     getComputedStyle(link).fontSize === getComputedStyle(link.nextElementSibling).fontSize));
   assert.equal(await page.locator('#breadcrumb-topics').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Выбор навыка');assert(await page.locator('#breadcrumb-current').isHidden());
-  assert(await page.locator('#setup-view').isHidden());assert.match(await page.locator('#topics-view .topic-card').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Постановка задач по SMART/);assert.equal(await page.locator('#enter-smart').evaluate(node=>node.tagName),'BUTTON');
-  assert.equal(await page.locator('#topics-view .topic-card').evaluate(card=>getComputedStyle(card).borderRadius),'0px');
+  const smartCard = page.locator('#topics-view .topic-card.smart');
+  assert(await page.locator('#chat-view').isHidden());assert.match(await smartCard.evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Постановка задач по SMART/);assert.equal(await page.locator('#enter-smart').evaluate(node=>node.tagName),'BUTTON');
+  assert.equal(await smartCard.evaluate(card=>getComputedStyle(card).borderRadius),'0px');
   await auditTypography(page,'topics');
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/topics-desktop.png',fullPage:true,animations:'disabled'});
-  await page.clock.install();
-  const startButton = page.getByRole('button',{name:'Начать',exact:true});
-  const countdown = startButton.locator('#setup-countdown');
   const topicAvatar=await page.locator('#brand-avatar img').getAttribute('src');assert.equal(await page.locator('.brand-symbol,.brand-mark').count(),0);
-  await page.locator('#enter-smart').click();await page.locator('#setup-view').waitFor({state:'visible'});assert.notEqual(await page.locator('#brand-avatar img').getAttribute('src'),topicAvatar);
+  await page.locator('#enter-smart').click();await page.locator('#chat-view').waitFor({state:'visible'});assert.notEqual(await page.locator('#brand-avatar img').getAttribute('src'),topicAvatar);
   assert.equal(await page.title(),'Твой Нейротренер');
   const brandPortrait=await page.locator('#brand-avatar img').getAttribute('src');
   const favicon=await page.locator('#app-favicon').getAttribute('href');
   assert.equal(favicon,brandPortrait.replace('.webp','-favicon.webp'));
   assert.equal((await page.request.get(new URL(favicon,page.url()).href)).status(),200);
-  assert(await startButton.isDisabled());
-  assert(await page.locator('#setup-reading-notice').isVisible());
-  assert.equal(await countdown.innerText(),'3');
-  await page.clock.fastForward(1000);
-  assert(await startButton.isDisabled());
-  assert.equal(await page.locator('#breadcrumb-current').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Постановка задач по SMART');assert(await page.locator('#breadcrumb-current').isVisible());await page.locator('#breadcrumb-topics').click();await page.locator('#topics-view').waitFor({state:'visible'});assert(await page.locator('#breadcrumb-current').isHidden());await page.locator('#enter-smart').click();
-  for (const seconds of ['3','2','1']) {
-    assert(await startButton.isDisabled());
-    assert.equal(await countdown.innerText(),seconds);
-    await page.clock.fastForward(1000);
-  }
-  assert(await startButton.isEnabled());
-  assert(await countdown.isHidden());
-  assert(await page.locator('#setup-reading-notice').isHidden());
+  assert.equal(await page.getByRole('button',{name:'Начать',exact:true}).count(),0);
+  assert.equal(await page.locator('#breadcrumb-current').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Постановка задач по SMART');assert(await page.locator('#breadcrumb-current').isVisible());
   assert.equal(await page.locator('#employee-top-name').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Твой Нейротренер');
   assert.equal(await page.locator('[data-topic],#scenario-list,#nav-leaderboard,#show-result').count(),0);
-  assert.equal(await page.locator('#setup-guide .smart-guide-item').count(),5);
-  const steps = page.locator('#setup-view ol.instruction-steps > li');
-  assert.equal(await steps.count(),3);
-  await auditTypography(page,'setup');
-    await page.screenshot({path:'outputs/smart-goal-2026-12-02/start-desktop.png',fullPage:true,animations:'disabled'});
-  await page.reload();await page.locator('#enter-smart').click();
-  assert(await startButton.isEnabled() && await countdown.isHidden());
-  await page.locator('#start-session').click();await page.locator('#chat-view').waitFor({state:'visible'});
+  const steps = page.locator('#chat-view ol.instruction-steps');
+  assert.equal(await steps.locator('li').count(),3);
+  assert(await steps.evaluate(list => ['#messages','#message-form'].every(selector =>
+    Boolean(list.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING))));
+  assert.equal(calls,0);
+  await page.locator('#breadcrumb-topics').click();await page.locator('#topics-view').waitFor({state:'visible'});assert(await page.locator('#breadcrumb-current').isHidden());
+  await page.locator('#enter-smart').click();await page.locator('#chat-view').waitFor({state:'visible'});
+  await page.reload();await page.locator('#chat-view').waitFor({state:'visible'});assert(await steps.isVisible());
+  await auditTypography(page,'chat instructions');
   const insertAnswer = page.getByRole('button',{name:'Вставить мой последний ответ',exact:true});
   const messageInput = page.locator('#message-input');
   assert(await insertAnswer.isHidden());
@@ -249,18 +236,15 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-mobile.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-desktop.png',fullPage:true,animations:'disabled'});
   await page.reload();await returnToSkills.click();await page.locator('#topics-view').waitFor({state:'visible'});
-  await page.locator('#enter-smart').click();assert(await startButton.isEnabled() && await countdown.isHidden());await startButton.click();
+  await page.locator('#enter-smart').click();
   await messageInput.waitFor({state:'visible'});
   assert.equal(await messageInput.getAttribute('placeholder'),'Какую рабочую цель ты хочешь поставить?');
   await send('Моя корректная рабочая цель',1);
   assert.equal(await page.locator('#chat-guide .smart-met').count(),5);assert(await messageInput.isVisible());await page.locator('#finish-conversation').click();await page.locator('#rating-section').waitFor({state:'visible'});assert.equal(await page.locator('#chat-complete').count(),0);
   await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-5"]').click();
   await ratingText.fill('Всё устроило');await saveRating.click();
-  await anotherGoal.click();await page.locator('#setup-view').waitFor({state:'visible'});
-  assert(await startButton.isEnabled() && await countdown.isHidden());assert.equal(calls,5);
-
-  await startButton.click();
-  await page.locator('#chat-view').waitFor({state:'visible'});
+  await anotherGoal.click();await messageInput.waitFor({state:'visible'});
+  assert(await steps.isVisible());assert.equal(calls,5);
   const reportCards=page.locator('#chat-guide [data-letter]');
   const statusTexts=async()=>(await reportCards.locator('.criterion-status').allTextContents())
     .map(status=>status.replace(/\u00a0/g,' '));

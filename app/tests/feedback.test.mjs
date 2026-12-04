@@ -108,6 +108,7 @@ test('Две завершённые тренировки открывают сл
   assert.equal(practice.start('feedback','pilot',pilot,'pilot',{key:'test'}).topic,'feedback');
   assert.equal(practice.start('time','pilot',pilot,'pilot',{key:'test'}).topic,'time');
   assert.equal(practice.start('goals','pilot',pilot,'pilot',{key:'test'}).topic,'goals');
+  assert.equal(practice.start('pdca','pilot',pilot,'pilot',{key:'test'}).topic,'pdca');
   assert.throws(() => practice.start('feedback','employee',employee,'employee',{key:'test'}),{status:403});
   assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
   completed.smart = 1;
@@ -118,7 +119,9 @@ test('Две завершённые тренировки открывают сл
   completed.feedback = 1;
   assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
   assert.throws(() => practice.start('goals','employee',employee,'employee',{key:'test'}),{status:403});
+  assert.throws(() => practice.start('pdca','employee',employee,'employee',{key:'test'}),{status:403});
   completed.feedback = 2;
   assert.equal(practice.start('time','employee',employee,'employee',{key:'test'}).topic,'time');
   assert.equal(practice.start('goals','employee',employee,'employee',{key:'test'}).topic,'goals');
+  assert.equal(practice.start('pdca','employee',employee,'employee',{key:'test'}).topic,'pdca');
 });
