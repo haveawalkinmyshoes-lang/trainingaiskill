@@ -74,16 +74,26 @@ function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild
 function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;skillUI?.syncButtons();composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
 function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
+function chatPortraits() {
+  const user = accountPortrait(state.employee?.fullName || 'Участник');
+  return {user, coach:alternatePortrait('Тренер',null,[user])};
+}
+function messageRow(message, label) {
+  const user = message.role === 'user';
+  const portraits = chatPortraits();
+  const row = el('div','message-row '+(user ? 'user' : 'character'));
+  const avatar = el('div','smart-message-avatar');
+  avatar.append(portrait(user ? portraits.user : portraits.coach));
+  const content = el('div','message-content');
+  content.append(el('div','message-label',label || (user ? 'Ты' : `Твой Нейротренер · ответ ${message.answer}`)),messageText(message));
+  row.append(avatar,content);
+  return row;
+}
 function renderChat(){
   const session=state.session;if(!session)return;
   $('answer-count').textContent=`Ответы тренера: ${session.answers}`;
-  const userPortrait=accountPortrait(state.employee?.fullName||'Участник');
-  const coachPortrait=alternatePortrait('Тренер',null,[userPortrait]);$('person-avatar').replaceChildren(portrait(coachPortrait));
-  const box=$('messages');box.replaceChildren();
-  for(const message of session.history){const user=message.role==='user',row=el('div','message-row '+(user?'user':'character'));
-    const avatar=el('div','smart-message-avatar');avatar.append(portrait(user?userPortrait:coachPortrait));
-    const content=el('div','message-content');content.append(el('div','message-label',user?'Ты':`Твой Нейротренер · ответ ${message.answer}`),messageText(message));row.append(avatar,content);box.append(row);
-  }
+  $('person-avatar').replaceChildren(portrait(chatPortraits().coach));
+  const box=$('messages');box.replaceChildren(...session.history.map(message => messageRow(message)));
   $('message-form').hidden = session.complete;
   $('chat-actions').hidden = session.complete || session.answers === 0;
   $('finish-conversation').hidden = session.complete || !session.canFinish;
@@ -112,8 +122,8 @@ function renderGuide(guide) {
     }
   }
 }
-function renderCriteria(criteria) {
-  for (const section of $('chat-guide').children) {
+function renderCriteria(criteria, guide = $('chat-guide')) {
+  for (const section of guide.children) {
     const item = criteria?.[section.dataset.letter];
     section.classList.toggle('smart-met',item?.met === true);
     section.classList.toggle('smart-open',item?.met === false);
@@ -137,7 +147,7 @@ async function init(){
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     if (catalog.skillProgress && !skillUI) {
       const {createSkillPractice} = await import('/skill-practice.js');
-      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast});
+      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria});
     }
     skillUI?.updateProgress(catalog.skillProgress);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';

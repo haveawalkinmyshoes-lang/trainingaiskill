@@ -1,7 +1,6 @@
 const topics = {
   feedback: {
     title: 'Обратная связь',
-    instruction: 'Опиши предстоящий разговор. Тренер уточнит детали, а после твоей реплики даст разбор по пяти шагам.',
     situation: 'С кем предстоит разговор, что произошло и чего ты хочешь добиться?',
     firstMessage: 'Предоставь обратную связь. Шпаргалка справа поможет это сделать.',
     firstSubmit: 'Дать обратную связь',
@@ -20,7 +19,7 @@ const topics = {
 };
 const storageKey = 'nt-current-skill';
 
-export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) {
+export function createSkillPractice({api, $, el, show, loading, isBusy, toast, messageRow, renderCriteria}) {
   let session;
   let progress;
   let pending;
@@ -62,13 +61,40 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
     $('skill-submit').textContent = value ? 'Тренер отвечает…' : label;
   }
 
+  function renderDialogue(history, topic) {
+    const messages = [];
+    const coach = (text, label = 'Твой Нейротренер') => messages.push(messageRow({role:'coach',text},label));
+    const user = text => messages.push(messageRow({role:'user',text}));
+    coach(topic.situation);
+    if (session.context) user(session.context);
+    for (const {question, answer} of session.clarifications || []) {
+      coach(question);
+      user(answer);
+    }
+    if (!session.ready && session.question) coach(session.question);
+    if (session.ready) coach(topic.firstMessage);
+    for (const {message, review} of session.history) {
+      user(message);
+      coach(review,'Твой Нейротренер · рекомендации');
+    }
+    history.replaceChildren(...messages);
+    renderCriteria(session.history.at(-1)?.criteria, $('feedback-criteria'));
+  }
+
   function render() {
     const topic = topics[session.topic];
     const showFeedbackGuide = session.topic === 'feedback';
     $('skill-layout').classList.toggle('chat-layout', showFeedbackGuide);
     $('feedback-guide').hidden = !showFeedbackGuide;
+    $('feedback-instructions').hidden = !showFeedbackGuide;
+    const work = $('skill-work');
+    work.classList.toggle('chat-column', showFeedbackGuide);
+    work.classList.toggle('aside-card', !showFeedbackGuide);
+    form.classList.toggle('composer', showFeedbackGuide);
+    for (const label of [$('skill-context-label'), $('skill-message-label')]) label.classList.toggle('sr-only', showFeedbackGuide);
     $('skill-title').textContent = topic.title;
-    $('skill-instruction').textContent = topic.instruction;
+    $('skill-instruction').hidden = showFeedbackGuide;
+    $('skill-instruction').textContent = topic.instruction || '';
     $('skill-context-label').textContent = topic.situation;
     $('skill-message-label').textContent = isPreparing()
       ? session.question
@@ -77,16 +103,21 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
     context.required = !session.context;
     $('skill-message-field').hidden = isPreparing() && !session.context;
     message.required = !$('skill-message-field').hidden;
-    $('skill-situation').hidden = !session.context;
+    $('skill-situation').hidden = showFeedbackGuide || !session.context;
     $('skill-situation-title').textContent = session.topic === 'time' ? 'Задачи и ограничения' : 'Твоя рабочая ситуация';
     $('skill-situation-text').textContent = session.context;
     const history = $('skill-history');
+    history.classList.toggle('messages',showFeedbackGuide);
+    if (showFeedbackGuide) renderDialogue(history,topic);
+    else renderPlan(history,topic);
+    updateSubmit(isBusy());
+    form.hidden = session.complete;
+    $('skill-finish').hidden = session.complete || session.history.length === 0;
+    $('skill-return').hidden = $('skill-complete').hidden = !session.complete;
+  }
+
+  function renderPlan(history,topic) {
     history.replaceChildren();
-    for (const {question, answer, stage} of session.clarifications || []) {
-      const entry = el('article','skill-turn');
-      entry.append(el('h3','',stage === 'confirm' ? 'Как тренер понял ситуацию' : 'Уточнение тренера'), el('p','',question), el('h3','','Твой ответ'), el('p','',answer));
-      history.append(entry);
-    }
     for (const turn of session.history) {
       const entry = el('article','skill-turn');
       for (const [label, text] of [['Твой ответ',turn.message], [topic.reply,turn.reply], ['Разбор тренера',turn.review]]) {
@@ -94,10 +125,6 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
       }
       history.append(entry);
     }
-    updateSubmit(isBusy());
-    form.hidden = session.complete;
-    $('skill-finish').hidden = session.complete || session.history.length === 0;
-    $('skill-return').hidden = $('skill-complete').hidden = !session.complete;
   }
 
   function open(value) {

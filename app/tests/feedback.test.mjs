@@ -31,7 +31,7 @@ test('Сервер в режиме Render читает файл, подтвер�
       assert.equal(name,'trainer_feedback');
       assert.deepEqual(schema.properties.steps.required,orderedSteps);
       assert.equal(input.situation,'Отчёт задержался. Хочу договориться о предупреждении.');
-      const steps = Object.fromEntries(orderedSteps.map(key => [key,{observation:'Шаг разобран.',improvement:''}]));
+      const steps = Object.fromEntries(orderedSteps.map(key => [key,{met:key !== 'support', observation:'Шаг разобран.',improvement:''}]));
       return {onTopic:true,steps,priority:'Предложи конкретный срок.'};
     }
   });

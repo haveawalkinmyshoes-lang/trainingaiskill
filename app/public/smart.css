@@ -253,3 +253,15 @@ button, input, select, textarea, .rating-star, .otp-cell {
 #skill-finish {
   margin-top: 16px;
 }
+
+#feedback-instructions {
+  margin-bottom: 24px;
+}
+
+#feedback-criteria :is(.smart-met, .smart-open) .criterion-definition {
+  display: none;
+}
+
+#feedback-criteria :is(.smart-met, .smart-open) .criterion-status {
+  margin-top: 8px;
+}
