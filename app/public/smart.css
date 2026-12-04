@@ -207,6 +207,77 @@ button, input, select, textarea, .rating-star, .otp-cell {
   line-height: 1.5;
 }
 
+#topics-view .skill-locked {
+  background: #e9edef;
+  color: #485a62;
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+#topics-view .skill-unlock {
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+@media (min-width: 681px) {
+  #topics-view article.topic-card {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 4;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  #topics-view .topic-card h2 {
+    grid-row: 1;
+    margin-top: 0;
+  }
+
+  #topics-view .topic-description {
+    grid-row: 2;
+  }
+
+  #topics-view .skill-unlock {
+    grid-row: 3;
+  }
+
+  #topics-view .topic-card .topic-footer {
+    grid-row: 4;
+  }
+}
+
+#topics-view .topic-footer button {
+  white-space: nowrap;
+}
+
+#topics-view .topic-card {
+  background-image:
+    linear-gradient(90deg, #fff 0%, #fffffff0 38%, #ffffffa6 65%, #ffffff14 100%),
+    var(--topic-background, none);
+  background-position: center, right center;
+  background-size: cover;
+}
+
+#topics-view .topic-card.smart {
+  --topic-background: url('/skill-backgrounds/smart.webp');
+}
+
+#feedback-card {
+  --topic-background: url('/skill-backgrounds/feedback.webp');
+}
+
+#time-card {
+  --topic-background: url('/skill-backgrounds/time.webp');
+}
+
+#goals-card {
+  --topic-background: url('/skill-backgrounds/goals.webp');
+}
+
+#pdca-card {
+  --topic-background: url('/skill-backgrounds/pdca.webp');
+}
+
 #skill-back {
   margin-bottom: 20px;
 }

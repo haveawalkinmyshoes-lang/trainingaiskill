@@ -31,11 +31,15 @@ jobs:
           assets = {'/': 'app/public/index.html', '/app.js': 'app/public/app.js', '/smart.css': 'app/public/smart.css', '/typography.js': 'app/public/typography.js'}
           for script in ('api.js', 'composer-inputs.js', 'skill-practice.js', 'workbook-reader.js', 'vendor/sheetjs-0.20.3.js'):
               assets['/' + script] = 'app/public/' + script
+          for topic in ('smart', 'feedback', 'time', 'goals', 'pdca'):
+              image = f'/skill-backgrounds/{topic}.webp'
+              assets[image] = 'app/public' + image
 
           def get(url):
               request = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'Neurotrainer-publication-check'})
               with urllib.request.urlopen(request, timeout=15) as response:
-                  return response.read().replace(b'\r\n', b'\n')
+                  content = response.read()
+                  return content if url.endswith('.webp') else content.replace(b'\r\n', b'\n')
 
           expected = {route: get(f'https://raw.githubusercontent.com/{repository}/{revision}/{path}') for route, path in assets.items()}
           deadline = time.monotonic() + 300
