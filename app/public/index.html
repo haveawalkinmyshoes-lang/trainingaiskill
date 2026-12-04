@@ -33,14 +33,20 @@
           <p id="feedback-unlock" class="skill-unlock"></p>
           <div class="topic-footer"><button id="enter-feedback" class="primary-button" type="button" aria-describedby="feedback-unlock" disabled>Начать</button></div>
         </article>
+        <article id="time-card" class="topic-card time" hidden>
+          <h2>Управление временем</h2>
+          <p class="topic-description">Составь план реального рабочего дня и проверь, что успеешь с учётом сроков и приоритетов.</p>
+          <p id="time-unlock" class="skill-unlock"></p>
+          <div class="topic-footer"><button id="enter-time" class="primary-button" type="button" aria-describedby="time-unlock" disabled>Начать</button></div>
+        </article>
       </div>
     </section>
     <section id="skill-view" class="view" hidden>
       <button id="skill-back" class="text-button" type="button">← Все темы</button>
       <div class="intro"><div><h1 id="skill-title"></h1><p id="skill-instruction"></p></div></div>
-      <div id="skill-layout" class="chat-layout">
+      <div id="skill-layout">
         <div class="aside-card skill-work">
-          <details id="skill-situation" hidden><summary>Твоя рабочая ситуация</summary><p id="skill-situation-text"></p></details>
+          <details id="skill-situation" hidden><summary id="skill-situation-title"></summary><p id="skill-situation-text"></p></details>
           <div id="skill-history" aria-live="polite"></div>
           <form id="skill-form">
             <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div>
@@ -52,7 +58,7 @@
           <button id="skill-finish" type="button" class="secondary-button" hidden>Завершить тренировку</button>
           <button id="skill-return" type="button" class="primary-button" hidden>К выбору навыка →</button>
         </div>
-        <aside id="feedback-guide" class="session-aside" aria-labelledby="feedback-guide-title">
+        <aside id="feedback-guide" class="session-aside" aria-labelledby="feedback-guide-title" hidden>
           <div class="aside-card">
             <h2 id="feedback-guide-title">5 шагов обратной связи</h2>
             <section class="smart-guide-item">

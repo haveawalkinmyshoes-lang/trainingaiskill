@@ -5,6 +5,7 @@ import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createApp} from '../server.mjs';
+import {SkillPractice} from '../lib/skill-practice.mjs';
 
 const instruction = 'Локальная инструкция из файла для проверки подстановки.';
 const orderedSteps = ['opening','specifics','impact','solution','support'];
@@ -82,4 +83,23 @@ test('Сервер в режиме Render читает файл, подтвер�
   ]);
   assert.match(review,/Приоритет для доработки/);
   assert.equal((await api(route+'/finish',{})).complete,true);
+});
+
+test('Профиль пилота открывает оба блока сразу, остальные проходят их по порядку', () => {
+  const pilot = {fullName:'Тестовый Пилот'};
+  const employee = {fullName:'Тестовый Сотрудник'};
+  const completed = {smart:0,feedback:0};
+  const practice = new SkillPractice(() => {}, () => {}, {
+    completedCount: topic => completed[topic]
+  }, {feedbackInstruction:instruction,timeEnabled:true,isPilot:person => person === pilot});
+
+  assert.equal(practice.start('feedback','pilot',pilot,'pilot',{key:'test'}).topic,'feedback');
+  assert.equal(practice.start('time','pilot',pilot,'pilot',{key:'test'}).topic,'time');
+  assert.throws(() => practice.start('feedback','employee',employee,'employee',{key:'test'}),{status:403});
+  assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
+  completed.smart = 5;
+  assert.equal(practice.start('feedback','employee',employee,'employee',{key:'test'}).topic,'feedback');
+  assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
+  completed.feedback = 5;
+  assert.equal(practice.start('time','employee',employee,'employee',{key:'test'}).topic,'time');
 });

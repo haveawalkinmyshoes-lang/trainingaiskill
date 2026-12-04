@@ -6,6 +6,15 @@ const topics = {
     firstMessage: 'Представь, что этот человек перед тобой. Что ты ему скажешь?',
     nextMessage: 'Как ты доработаешь свою реплику?',
     prerequisite: 'по SMART'
+  },
+  time: {
+    title: 'Управление временем',
+    instruction: 'Выбери 3–7 реальных задач. Составь план на день, затем проверь его с тренером и при необходимости доработай.',
+    situation: 'Какие задачи предстоят, сколько времени есть и какие сроки уже известны?',
+    firstMessage: 'Что ты сделаешь сегодня и в каком порядке?',
+    nextMessage: 'Как ты уточнишь свой план?',
+    reply: 'Проверка плана',
+    prerequisite: 'по обратной связи'
   }
 };
 const storageKey = 'nt-current-skill';
@@ -18,7 +27,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
   const context = $('skill-context');
   const message = $('skill-message');
   const error = $('skill-error');
-  const isPreparing = () => session && !session.ready;
+  const isPreparing = () => session?.topic === 'feedback' && !session.ready;
   const focusInput = () => ($('skill-context-field').hidden ? message : context).focus();
 
   function syncButtons() {
@@ -48,6 +57,9 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
 
   function render() {
     const topic = topics[session.topic];
+    const showFeedbackGuide = session.topic === 'feedback';
+    $('skill-layout').classList.toggle('chat-layout', showFeedbackGuide);
+    $('feedback-guide').hidden = !showFeedbackGuide;
     $('skill-title').textContent = topic.title;
     $('skill-instruction').textContent = topic.instruction;
     $('skill-context-label').textContent = topic.situation;
@@ -59,6 +71,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
     $('skill-message-field').hidden = isPreparing() && !session.context;
     message.required = !$('skill-message-field').hidden;
     $('skill-situation').hidden = !session.context;
+    $('skill-situation-title').textContent = session.topic === 'time' ? 'Задачи и ограничения' : 'Твоя рабочая ситуация';
     $('skill-situation-text').textContent = session.context;
     const history = $('skill-history');
     history.replaceChildren();
@@ -69,7 +82,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
     }
     for (const turn of session.history) {
       const entry = el('article','skill-turn');
-      for (const [label, text] of [['Твой ответ',turn.message], ['Разбор тренера',turn.review]]) {
+      for (const [label, text] of [['Твой ответ',turn.message], [topic.reply,turn.reply], ['Разбор тренера',turn.review]]) {
         if (text) entry.append(el('h3','',label), el('p','',text));
       }
       history.append(entry);
@@ -110,7 +123,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
     const step = preparing ? 'prepare' : 'turn';
     const input = preparing
       ? {message:(session.context ? message : context).value.trim()}
-      : {message:message.value.trim()};
+      : {message:message.value.trim(), ...(!session.context ? {context:context.value.trim()} : {})};
     const requestId = pending?.step === step && pending.message === input.message && pending.context === input.context
       ? pending.requestId : crypto.randomUUID();
     pending = {...input, requestId, step};
