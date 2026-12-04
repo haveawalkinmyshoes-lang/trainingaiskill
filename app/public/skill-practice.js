@@ -17,11 +17,19 @@ const topics = {
     nextMessage: 'Как ты доработаешь план?',
     reply: 'Проверка плана',
     prerequisite: 'по обратной связи'
+  },
+  goals: {
+    title: 'Целеполагание',
+    situation: 'Какой результат команды ты хочешь изменить за квартал и зачем?',
+    firstMessage: 'Сформулируй одну цель, три ключевых результата и запланируй проверку прогресса.',
+    submit: 'Проверить OKR',
+    nextMessage: 'Как ты доработаешь свой OKR?',
+    prerequisite: 'по управлению временем'
   }
 };
 const storageKey = 'nt-current-skill';
 
-export function createSkillPractice({api, $, el, show, loading, isBusy, toast, messageRow, renderCriteria, showFeedbackRating}) {
+export function createSkillPractice({api, $, el, show, loading, isBusy, toast, messageRow, renderCriteria, showSkillRating}) {
   let session;
   let progress;
   let pending;
@@ -163,24 +171,28 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       coach(review,'Твой Нейротренер · рекомендации','feedback-review');
     }
     history.replaceChildren(...messages);
-    renderCriteria(session.history.at(-1)?.criteria, $('feedback-criteria'));
+    renderCriteria(session.history.at(-1)?.criteria, $(session.topic === 'feedback' ? 'feedback-criteria' : 'goals-criteria'));
   }
 
   function render() {
     const topic = topics[session.topic];
     const showFeedbackGuide = session.topic === 'feedback';
-    const canRetry = showFeedbackGuide && session.history.length > 0 && !session.complete;
-    $('time-guide').hidden = showFeedbackGuide;
-    $('time-plan-fields').hidden = showFeedbackGuide || Boolean(session.context);
+    const showGoalsGuide = session.topic === 'goals';
+    const dialogue = showFeedbackGuide || showGoalsGuide;
+    const canRetry = dialogue && session.history.length > 0 && !session.complete;
+    $('time-guide').hidden = dialogue;
+    $('time-plan-fields').hidden = dialogue || Boolean(session.context);
     $('feedback-guide').hidden = !showFeedbackGuide;
+    $('goals-guide').hidden = !showGoalsGuide;
     $('feedback-instructions').hidden = !showFeedbackGuide;
-    $('time-instructions').hidden = showFeedbackGuide;
-    $('time-attachment').hidden = showFeedbackGuide || Boolean(session.context);
-    $('feedback-rating').hidden = !showFeedbackGuide || !session.complete;
+    $('goals-instructions').hidden = !showGoalsGuide;
+    $('time-instructions').hidden = dialogue;
+    $('time-attachment').hidden = dialogue || Boolean(session.context);
+    $('feedback-rating').hidden = !dialogue || !session.complete;
     const work = $('skill-work');
-    work.classList.toggle('chat-column', showFeedbackGuide);
-    work.classList.toggle('aside-card', !showFeedbackGuide);
-    form.classList.toggle('composer', showFeedbackGuide);
+    work.classList.toggle('chat-column', dialogue);
+    work.classList.toggle('aside-card', !dialogue);
+    form.classList.toggle('composer', dialogue);
     $('feedback-retry').hidden = !canRetry;
     $('skill-context-label').classList.toggle('sr-only',showFeedbackGuide);
     $('skill-message-label').classList.toggle('sr-only',showFeedbackGuide && !canRetry);
@@ -191,16 +203,16 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     $('skill-message-label').textContent = isPreparing()
       ? session.question
       : session.history.length ? topic.nextMessage : topic.firstMessage;
-    $('skill-context-field').hidden = !showFeedbackGuide || Boolean(session.context);
-    context.required = showFeedbackGuide && !session.context;
+    $('skill-context-field').hidden = !dialogue || Boolean(session.context);
+    context.required = dialogue && !session.context;
     $('skill-message-field').hidden = isPreparing() && !session.context;
     message.required = !$('skill-message-field').hidden;
-    $('skill-situation').hidden = showFeedbackGuide || !session.context;
+    $('skill-situation').hidden = dialogue || !session.context;
     $('skill-situation-title').textContent = session.topic === 'time' ? 'Задачи и ограничения' : 'Твоя рабочая ситуация';
     $('skill-situation-text').textContent = session.context;
     const history = $('skill-history');
-    history.classList.toggle('messages',showFeedbackGuide);
-    if (showFeedbackGuide) renderDialogue(history,topic);
+    history.classList.toggle('messages',dialogue);
+    if (dialogue) renderDialogue(history,topic);
     else {
       renderPlan(history,topic);
       renderTimeTools(session.history.at(-1)?.used);
@@ -209,7 +221,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     form.hidden = session.complete;
     $('skill-finish').hidden = session.complete || session.history.length === 0;
     $('skill-complete').hidden = !session.complete;
-    $('skill-return').hidden = !session.complete || showFeedbackGuide;
+    $('skill-return').hidden = !session.complete || dialogue;
   }
 
   function renderTimeTools(used) {
@@ -245,7 +257,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     render();
     show('skill');
     if (!session.complete) focusInput();
-    else if (session.topic === 'feedback') showFeedbackRating(session.id,false);
+    else if (session.topic !== 'time') showSkillRating(session.id,false);
   }
 
   for (const id of Object.keys(topics)) {
@@ -280,9 +292,9 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     const step = preparing ? 'prepare' : 'turn';
     const input = preparing
       ? {message:(session.context ? message : context).value.trim()}
-      : {message:message.value.trim(), ...(!session.context ? {context:timeContext()} : {})};
+      : {message:message.value.trim(), ...(!session.context ? {context:session.topic === 'time' ? timeContext() : context.value.trim()} : {})};
     if (!session.context && !preparing && (!input.context || input.context.length > context.maxLength)) {
-      error.textContent = 'Опиши задачи в разделах плана. Всего можно ввести до 4000 символов.';
+      error.textContent = session.topic === 'time' ? 'Опиши задачи в разделах плана. Всего можно ввести до 4000 символов.' : 'Опиши рабочий контекст до 4000 символов.';
       error.hidden = false;
       focusInput();
       return;
@@ -313,7 +325,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       session = await api(`skills/sessions/${session.id}/finish`, {});
       updateProgress(session.progress);
       render();
-      if (session.topic === 'feedback') showFeedbackRating(session.id,true);
+      if (session.topic !== 'time') showSkillRating(session.id,true);
       else $('skill-return').focus();
     } catch (failure) {
       error.textContent = failure.message;

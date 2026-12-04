@@ -39,6 +39,12 @@
           <p id="time-unlock" class="skill-unlock"></p>
           <div class="topic-footer"><button id="enter-time" class="primary-button" type="button" aria-describedby="time-unlock" disabled>Управлять временем</button></div>
         </article>
+        <article id="goals-card" class="topic-card goals" hidden>
+          <h2>Целеполагание</h2>
+          <p class="topic-description">Сформулируй рабочую цель на квартал и три ключевых результата по OKR.</p>
+          <p id="goals-unlock" class="skill-unlock"></p>
+          <div class="topic-footer"><button id="enter-goals" class="primary-button" type="button" aria-describedby="goals-unlock" disabled>Сформулировать OKR</button></div>
+        </article>
       </div>
     </section>
     <section id="skill-view" class="view" hidden>
@@ -56,6 +62,12 @@
             <li><p>Опиши свои задачи на день, неделю и месяц. Можно прикрепить список.</p></li>
             <li><p>Какие инструменты будешь использовать? Выбери минимум три и покажи, как применишь их к своим задачам.</p></li>
             <li><p>Тренер проверит план и предложит, что улучшить.</p></li>
+          </ol>
+          <ol id="goals-instructions" class="instruction-steps" aria-label="Как проходит тренировка по OKR" hidden>
+            <li><p>Опиши, чего хочет добиться твоя команда и что ты можешь изменить.</p></li>
+            <li><p>Сформулируй одну цель на квартал и три измеримых ключевых результата. Укажи, откуда возьмёшь данные и когда проверишь прогресс.</p></li>
+            <li><p>Получи рекомендации тренера и доработай OKR.</p></li>
+            <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
           </ol>
           <details id="skill-situation" hidden><summary id="skill-situation-title"></summary><p id="skill-situation-text"></p></details>
           <div id="skill-history" aria-live="polite" aria-label="Диалог с тренером"></div>
@@ -175,6 +187,48 @@
               <p>Помогут распределить встречи, гибкие дела и крупные задачи с запасом времени.</p>
               <strong class="criterion-status" hidden></strong>
             </section>
+          </div>
+        </aside>
+        <aside id="goals-guide" class="session-aside" aria-labelledby="goals-guide-title" hidden>
+          <div class="aside-card">
+            <h2 id="goals-guide-title">Шпаргалка по OKR</h2>
+            <div id="goals-criteria">
+              <section class="smart-guide-item" data-letter="objective">
+                <h3>Цель</h3>
+                <p class="criterion-definition">Опиши, что должно измениться к концу квартала и для кого.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p>
+                <p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+              <section class="smart-guide-item" data-letter="alignment">
+                <h3>Вклад в приоритет</h3>
+                <p class="criterion-definition">Свяжи цель с приоритетом команды или компании.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p>
+                <p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+              <section class="smart-guide-item" data-letter="results">
+                <h3>Ключевые результаты</h3>
+                <p class="criterion-definition">Назови три изменения, по которым будет виден успех.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p>
+                <p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+              <section class="smart-guide-item" data-letter="measurement">
+                <h3>Измеримость</h3>
+                <p class="criterion-definition">Укажи показатель, целевое значение и источник данных. Если важно изменение, добавь исходное значение.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p>
+                <p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+              <section class="smart-guide-item" data-letter="progress">
+                <h3>Проверка прогресса</h3>
+                <p class="criterion-definition">Укажи, когда впервые сверишь результаты и как часто будешь их проверять.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p>
+                <p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+            </div>
           </div>
         </aside>
       </div>

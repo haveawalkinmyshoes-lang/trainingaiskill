@@ -100,7 +100,7 @@ export async function createApp(options={}){
   const statsStorage=()=>({...stats.storage(),durableAcrossDeploys:stats.persistent&&!hosted});
   const bridge=createAdminBridge({settings:adminConfig,
     status:()=>({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local',hosting:hosted?'production':'local',
-      topics:feedbackInstruction ? ['Постановка задач по SMART','Обратная связь','Управление временем'] : ['Постановка задач по SMART'],
+      topics:feedbackInstruction ? ['Постановка задач по SMART','Обратная связь','Управление временем','Целеполагание'] : ['Постановка задач по SMART'],
       ai:{configured:Boolean(connection.key),model:connection.model,style:connection.style,callsInCurrentWindow:aiCalls,windowStartedAt:new Date(usageStart).toISOString(),limitPerDay:Number(process.env.MAX_AI_CALLS_PER_DAY||200),lastFailure:lastAIFailure,lastSuccessAt:lastAISuccessAt},
       access:{required:access.required,allowlistConfigured:access.people.size>0,codeVerification,bitrixConfigured:Boolean(sendCode)},
       dataStorage:statsStorage()}),

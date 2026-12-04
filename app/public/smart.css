@@ -83,7 +83,7 @@ h1,h2,h3,h4,legend{text-wrap:balance}p,li,label,button,.message-text,.criterion-
 /* Apply the same shape to skill cards, forms, controls and chat feedback. */
 form, dialog, .chat-column, .composer-editor, .rating-section,
 .topic-card, .smart-start > .aside-card:first-child,
-.message-text, #chat-view .session-aside .aside-card, #feedback-guide .aside-card, #time-guide .aside-card, #chat-guide .smart-guide-item,
+.message-text, #chat-view .session-aside .aside-card, #feedback-guide .aside-card, #time-guide .aside-card, #goals-guide .aside-card, #chat-guide .smart-guide-item,
 button, input, select, textarea, .rating-star, .otp-cell {
   border-radius: 0 !important;
 }
@@ -258,11 +258,11 @@ button, input, select, textarea, .rating-star, .otp-cell {
   margin-bottom: 24px;
 }
 
-#feedback-criteria :is(.smart-met, .smart-open) .criterion-definition {
+:is(#feedback-criteria, #goals-criteria) :is(.smart-met, .smart-open) .criterion-definition {
   display: none;
 }
 
-#feedback-criteria :is(.smart-met, .smart-open) .criterion-status {
+:is(#feedback-criteria, #goals-criteria) :is(.smart-met, .smart-open) .criterion-status {
   margin-top: 8px;
 }
 

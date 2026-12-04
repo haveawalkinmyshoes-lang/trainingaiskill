@@ -100,13 +100,14 @@ test('Сервер в режиме Render читает файл, подтвер�
 test('Профиль пилота открывает оба блока сразу, остальные проходят их по порядку', () => {
   const pilot = {fullName:'Тестовый Пилот'};
   const employee = {fullName:'Тестовый Сотрудник'};
-  const completed = {smart:0,feedback:0};
+  const completed = {smart:0,feedback:0,time:0};
   const practice = new SkillPractice(() => {}, () => {}, {
     completedCount: topic => completed[topic]
   }, {feedbackInstruction:instruction,timeEnabled:true,isPilot:person => person === pilot});
 
   assert.equal(practice.start('feedback','pilot',pilot,'pilot',{key:'test'}).topic,'feedback');
   assert.equal(practice.start('time','pilot',pilot,'pilot',{key:'test'}).topic,'time');
+  assert.equal(practice.start('goals','pilot',pilot,'pilot',{key:'test'}).topic,'goals');
   assert.throws(() => practice.start('feedback','employee',employee,'employee',{key:'test'}),{status:403});
   assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
   completed.smart = 5;
@@ -114,4 +115,7 @@ test('Профиль пилота открывает оба блока сраз�
   assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
   completed.feedback = 5;
   assert.equal(practice.start('time','employee',employee,'employee',{key:'test'}).topic,'time');
+  assert.throws(() => practice.start('goals','employee',employee,'employee',{key:'test'}),{status:403});
+  completed.time = 5;
+  assert.equal(practice.start('goals','employee',employee,'employee',{key:'test'}).topic,'goals');
 });

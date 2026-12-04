@@ -73,7 +73,7 @@ function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;i
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src.replace('.webp','-favicon.webp');}
 function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;skillUI?.syncButtons();composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
-const feedbackHeadings = /^(Открытие|Конкретика|Влияние|Решение|Поддержка|Приоритет для доработки):/;
+const feedbackHeadings = /^(Открытие|Конкретика|Влияние|Решение|Поддержка|Приоритет для доработки|Цель|Вклад в приоритет|Ключевые результаты|Измеримость|Проверка прогресса):/;
 function feedbackParagraph(block) {
   const paragraph = el('p','feedback-paragraph');
   const heading = block.match(feedbackHeadings)?.[0];
@@ -158,7 +158,7 @@ async function init(){
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     if (catalog.skillProgress && !skillUI) {
       const {createSkillPractice} = await import('/skill-practice.js');
-      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showFeedbackRating});
+      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating});
     }
     skillUI?.updateProgress(catalog.skillProgress);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
@@ -296,7 +296,7 @@ function showRatingNavigation(available) {
 function disableRatingFields(disabled) {
   for (const field of ratingForm.querySelectorAll('input, textarea, #save-rating')) field.disabled = disabled;
 }
-function showFeedbackRating(id, focus) {
+function showSkillRating(id, focus) {
   const survey = $('rating-section');
   $('feedback-rating').append(survey);
   survey.hidden = false;
