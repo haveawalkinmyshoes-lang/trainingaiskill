@@ -22,7 +22,7 @@ const preparationSchema = object({
   text:string
 });
 const preparationProtocol = `Выполняй только подготовку. В context исходное описание. В clarifications вопросы тренера и ответы участника.
-Если не хватает существенной детали, верни stage=clarify и короткий вопрос в text.
+Если не хватает существенной детали, верни stage=clarify и один короткий вопрос об одной самой важной детали в text. После ответа на это уточнение приложение само запросит реплику участника.
 Когда информации достаточно, верни stage=confirm и краткое резюме в text с вопросом «Я правильно понял ситуацию?».
 Если участник поправил резюме, верни обновлённое резюме с тем же вопросом.
 Верни stage=ready и пустой text только когда previousStage=confirm и участник однозначно подтвердил последнее резюме без поправок.
@@ -112,12 +112,20 @@ export class SkillPractice {
     if (session.ready || session.busy) throw fail('Сейчас нельзя отправить уточнение.', 409);
     session.busy = true;
     try {
-      this.beforeTurn(session);
       const answer = message.trim();
       const context = session.context || answer;
       const clarifications = session.context
         ? [...session.clarifications, {question:session.question, answer, stage:session.preparationStage}]
         : [];
+      if (session.preparationStage === 'clarify') {
+        session.clarifications = clarifications;
+        session.question = '';
+        session.preparationStage = 'ready';
+        session.ready = true;
+        session.preparationRequests.set(requestId, message);
+        return this.view(session);
+      }
+      this.beforeTurn(session);
       const result = await this.call(session.connection, this.feedbackInstruction + '\n\n' + preparationProtocol,
         {context, clarifications, previousStage:session.preparationStage}, preparationSchema, 'trainer_feedback_preparation');
       const stage = result?.stage;

@@ -3,7 +3,8 @@ const topics = {
     title: 'Обратная связь',
     instruction: 'Опиши предстоящий разговор. Тренер уточнит детали, а после твоей реплики даст разбор по пяти шагам.',
     situation: 'С кем предстоит разговор, что произошло и чего ты хочешь добиться?',
-    firstMessage: 'Представь, что этот человек перед тобой. Что ты ему скажешь?',
+    firstMessage: 'Предоставь обратную связь. Шпаргалка справа поможет это сделать.',
+    firstSubmit: 'Дать обратную связь',
     nextMessage: 'Как ты доработаешь свою реплику?',
     prerequisite: 'по SMART'
   },
@@ -52,7 +53,13 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
   function setBusy(value) {
     loading(value);
     for (const control of [context, message, $('skill-submit'), $('skill-back'), $('skill-finish')]) control.disabled = value;
-    $('skill-submit').textContent = value ? 'Тренер отвечает…' : isPreparing() ? 'Продолжить →' : 'Получить разбор →';
+    updateSubmit(value);
+  }
+
+  function updateSubmit(value) {
+    const firstSubmit = session && !session.history.length && topics[session.topic].firstSubmit;
+    const label = isPreparing() ? 'Продолжить →' : firstSubmit || 'Получить разбор →';
+    $('skill-submit').textContent = value ? 'Тренер отвечает…' : label;
   }
 
   function render() {
@@ -87,6 +94,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast}) 
       }
       history.append(entry);
     }
+    updateSubmit(isBusy());
     form.hidden = session.complete;
     $('skill-finish').hidden = session.complete || session.history.length === 0;
     $('skill-return').hidden = $('skill-complete').hidden = !session.complete;
