@@ -5,21 +5,36 @@ import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createApp} from '../server.mjs';
-import {SkillPractice} from '../lib/skill-practice.mjs';
+import {loadPdcaInstruction, SkillPractice} from '../lib/skill-practice.mjs';
 
 const instruction = 'Локальная инструкция из файла для проверки подстановки.';
 const orderedSteps = ['opening','specifics','impact','solution','support'];
 
-test('Сервер в режиме Render читает файл, подтверждает резюме и выдаёт все пять шагов', async t => {
+test('Сервер в режиме Render читает инструкции из файлов для обратной связи и PDCA', async t => {
   const temp = await mkdtemp(path.join(tmpdir(),'render-feedback-'));
   const prompt = path.join(temp,'feedback.txt');
   await writeFile(prompt,instruction);
+  const pdcaPrompt = path.join(temp,'pdca-coach.txt');
+  const pdcaInstruction = 'Ты — тренер по PDCA. Это тестовая инструкция из файла.';
+  assert.equal((await loadPdcaInstruction(pdcaPrompt)).source,'built-in');
+  await writeFile(pdcaPrompt,'\n  \n');
+  assert.equal((await loadPdcaInstruction(pdcaPrompt)).source,'built-in');
+  await writeFile(pdcaPrompt,pdcaInstruction);
   const employee = {fullName:'Тестовый Сотрудник'};
   const {server,stats} = await createApp({
     hosted:true, accessRequired:true, codeVerification:false,
     employeeAllowlist:[employee], statsPath:':memory:',
-    connection:{key:'test'}, feedbackInstructionFile:prompt,
+    connection:{key:'test'}, feedbackInstructionFile:prompt, pdcaInstructionFile:pdcaPrompt,
     call:async (_connection, system, input, schema, name) => {
+      if (name === 'trainer_pdca') {
+        assert.equal(system,pdcaInstruction);
+        assert.equal(input.situation,'Заявки возвращаются на уточнение.');
+        assert.deepEqual(schema.properties.steps.required,['plan','do','check','act']);
+        const steps = Object.fromEntries(['plan','do','check','act'].map(key => [
+          key,{met:key !== 'act', observation:'Шаг разобран.', improvement:''}
+        ]));
+        return {onTopic:true,steps,priority:'Опиши, что сделаешь, если пилот не сработает.'};
+      }
       assert(system.startsWith(instruction));
       if (name === 'trainer_feedback_preparation') {
         if (input.previousStage === 'confirm') {
@@ -51,6 +66,9 @@ test('Сервер в режиме Render читает файл, подтвер�
     await new Promise(resolve => server.close(resolve));
     await rm(temp,{recursive:true});
   });
+  const health = await (await fetch(launch+'/healthz')).json();
+  assert.equal(health.pdcaInstructionSource,'file');
+  assert(!JSON.stringify(health).includes(pdcaInstruction));
   let cookie,csrf;
   async function api(route, input, status=200) {
     const headers = cookie ? {Cookie:cookie} : {};
@@ -95,6 +113,14 @@ test('Сервер в режиме Render читает файл, подтвер�
   assert(savedAt);
   assert.deepEqual(actual,answers);
   await api('smart/ratings/'+session.id,undefined,404);
+  stats.completeSkill({id:'feedback-2', topic:'feedback', employee, progressOwner:'unused'});
+  const pdca = await api('skills/sessions',{topic:'pdca'},201);
+  const {history} = await api('skills/sessions/'+pdca.id+'/turn',{
+    requestId:'pdca-plan', context:'Заявки возвращаются на уточнение.',
+    message:'Проверю форму на заявках одной команды в течение недели.'
+  });
+  assert.deepEqual(history[0].review.match(/^(Plan|Do|Check|Act):/gm),['Plan:','Do:','Check:','Act:']);
+  assert.equal(history[0].criteria.act.met,false);
 });
 
 test('Две завершённые тренировки открывают следующие блоки, пилот входит сразу', () => {

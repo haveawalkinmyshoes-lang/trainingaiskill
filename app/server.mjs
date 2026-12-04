@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
 import {SmartTrainer,loadSmartInstruction,smartGuide} from './lib/smart-trainer.mjs';
 import {SmartStats} from './lib/smart-stats.mjs';
-import {loadOkrInstruction,SkillPractice} from './lib/skill-practice.mjs';
+import {loadOkrInstruction,loadPdcaInstruction,SkillPractice} from './lib/skill-practice.mjs';
 import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart-media.mjs';
 import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
@@ -97,7 +97,12 @@ export async function createApp(options={}){
   }
   const smartTrainer = new SmartTrainer(call, session => countPracticeRequest(session, 'text'), smartInstruction);
   const okrInstruction = await loadOkrInstruction(options.okrInstructionFile ?? (hosted ? '/etc/secrets/okr-coach.txt' : undefined));
-  const skillPractice = new SkillPractice(call, session => countPracticeRequest(session, 'text'), stats, {feedbackInstruction, okrInstruction, timeEnabled:Boolean(feedbackInstruction)});
+  const {text:pdcaInstruction, source:pdcaInstructionSource} = await loadPdcaInstruction(
+    options.pdcaInstructionFile ?? (hosted ? '/etc/secrets/pdca-coach.txt' : undefined)
+  );
+  const skillPractice = new SkillPractice(call, session => countPracticeRequest(session, 'text'), stats, {
+    feedbackInstruction, okrInstruction, pdcaInstruction, timeEnabled:Boolean(feedbackInstruction)
+  });
   const statsStorage=()=>({...stats.storage(),durableAcrossDeploys:stats.persistent&&!hosted});
   const bridge=createAdminBridge({settings:adminConfig,
     status:()=>({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local',hosting:hosted?'production':'local',
@@ -114,7 +119,9 @@ export async function createApp(options={}){
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const send=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
     try{
-      if(req.method==='GET'&&req.url==='/healthz')return send({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local'});
+      if(req.method==='GET'&&req.url==='/healthz')return send({
+        ok:true, revision:process.env.RENDER_GIT_COMMIT||'local', pdcaInstructionSource
+      });
       const host=req.headers.host||'';
       const publicUrl=hosted&&(process.env.PUBLIC_URL||process.env.RENDER_EXTERNAL_URL);
       if(hosted&&!publicUrl)throw httpError('Администратору нужно настроить PUBLIC_URL',503);
