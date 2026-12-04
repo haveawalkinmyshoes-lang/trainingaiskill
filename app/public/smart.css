@@ -364,13 +364,6 @@ main:has(> #skill-view:not([hidden])) {
   --button-bg: #5a7a93;
 }
 
-body #sidebar-toggle,
-body.sidebar-collapsed #sidebar-toggle {
-  width: 52px;
-  padding: 0;
-  transform: translateX(-20px);
-}
-
 .employee-profile {
   position: relative;
 }
@@ -651,7 +644,7 @@ body.sidebar-collapsed #sidebar-toggle {
   padding-bottom: 0;
 }
 
-body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin-email),
+body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics),
 #login-view [data-login-step="name"][aria-current] > span {
   color: #fff;
   background-color: var(--button-bg);
@@ -663,7 +656,7 @@ body button:hover:not(:disabled):not(:focus-visible) {
   box-shadow: none;
 }
 
-body :is(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin-email):enabled,
+body :is(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics):enabled,
 body.sidebar-collapsed #sidebar-toggle:enabled,
 body #sidebar-toggle:hover:enabled {
   color: #000;

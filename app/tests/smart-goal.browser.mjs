@@ -76,7 +76,7 @@ try{
   assert.equal(await page.locator('#login-submit').evaluate(node=>getComputedStyle(node).outlineStyle),'none');
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
   assert.equal(await buttonBackground('#enter-smart'),sampleColor);
-  for (const selector of ['#sidebar-toggle','#nav-statistics','#sign-out']) {
+  for (const selector of ['#sidebar-toggle','#nav-statistics','#sign-out','#breadcrumb-topics']) {
     const style=await page.locator(selector).evaluate(node=>{
       const {backgroundColor,color}=getComputedStyle(node);
       return {backgroundColor,color};
@@ -87,9 +87,12 @@ try{
   assert.equal(await buttonBackground('#sidebar-toggle'),'rgba(0, 0, 0, 0)');
   const sidebarToggle = page.locator('#sidebar-toggle');
   assert.equal(await sidebarToggle.getAttribute('aria-expanded'),'false');
+  assert.equal(await sidebarToggle.locator('svg').count(),1);
+  assert.match(await sidebarToggle.getAttribute('class'),/is-collapsed/);
   assert(await page.locator('body').evaluate(body=>body.classList.contains('sidebar-collapsed')));
   await sidebarToggle.click();
   assert.equal(await sidebarToggle.getAttribute('aria-expanded'),'true');
+  assert.doesNotMatch(await sidebarToggle.getAttribute('class'),/is-collapsed/);
   await sidebarToggle.click();
   assert.equal(await sidebarToggle.getAttribute('aria-expanded'),'false');
   const statisticsLink = page.getByRole('button',{name:'Статистика',exact:true});

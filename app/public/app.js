@@ -249,6 +249,7 @@ function syncSidebarToggle() {
   const expanded = narrowSidebar.matches ? classes.contains('sidebar-mobile-open') : !classes.contains('sidebar-collapsed');
   const toggle = $('sidebar-toggle');
   const label = expanded ? 'Свернуть меню' : 'Развернуть меню';
+  toggle.classList.toggle('is-collapsed',!expanded);
   toggle.setAttribute('aria-expanded',String(expanded));
   toggle.setAttribute('aria-label',label);
   toggle.title = label;
