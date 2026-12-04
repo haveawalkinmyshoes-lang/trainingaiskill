@@ -86,7 +86,9 @@ try{
   assert(await page.locator('#employee-profile summary.intro-tour-target').isVisible());
   await nextTour.click();
   assert(await skipTour.isVisible());
-  assert(await page.locator('.topic-card.smart.intro-tour-target').isVisible());
+  const tourButton=page.locator('#enter-smart.intro-tour-target');
+  assert(await tourButton.isVisible());
+  assert.equal(await tourButton.evaluate(node=>getComputedStyle(node).outlineColor),sampleColor);
   await nextTour.click();
   assert(await skipTour.isVisible());
   assert(await tourDialog.locator('#intro-tour-example').isVisible());
@@ -124,10 +126,9 @@ try{
   }
   await anotherBrowser.reload();
   await anotherBrowser.locator('#enter-feedback').click();
-  const back=anotherBrowser.getByRole('button',{name:'Все темы'});
-  await back.hover();
-  assert.equal(await back.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)');
-  await back.click();
+  await anotherBrowser.locator('#skill-view').waitFor();
+  assert.equal(await anotherBrowser.getByRole('button',{name:'Все темы'}).count(),0);
+  await anotherBrowser.getByRole('button',{name:'Выбор навыка'}).click();
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
   await anotherBrowser.close();
   app.stats.db.prepare("DELETE FROM trainings WHERE id IN ('intro-test-0','intro-test-1')").run();
@@ -300,6 +301,24 @@ try{
   assert(await page.locator('#finish-conversation').isVisible());
   await send('Проверять новые обращения каждый час',4);
   assert.equal(await page.locator('#chat-complete').count(),0);assert(await page.locator('#rating-section').isHidden());assert.equal(app.stats.report().totals.completed,0);await page.locator('#finish-conversation').click();
+  const historyMenu=page.locator('#exercise-history > summary');
+  await historyMenu.click();
+  const historyItem=page.locator('.exercise-history-item').filter({hasText:'Постановка задач по SMART'});
+  await historyItem.waitFor();
+  assert.match(await historyItem.innerText(),/ПРОЙДЕНО[\s\S]*Посмотреть результат/);
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.locator('.exercise-history-panel').evaluate(node=>{
+    const box=node.getBoundingClientRect();
+    return box.left>=0 && box.right<=innerWidth;
+  }));
+  await historyItem.click();
+  const savedResult=page.locator('#exercise-result');
+  await savedResult.getByRole('heading',{name:'Твой ответ'}).waitFor();
+  assert(await savedResult.getByRole('heading',{name:'Рекомендации тренера'}).isVisible());
+  await savedResult.getByRole('button',{name:'Закрыть'}).click();
+  await savedResult.waitFor({state:'hidden'});
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1440,height:1050});
   await page.locator('#rating-section').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(calls,4);
   await employeeProfile.locator('summary').click();
   await employeeProfile.locator('dd[data-progress-topic=smart]').filter({hasText:/^1$/}).waitFor();

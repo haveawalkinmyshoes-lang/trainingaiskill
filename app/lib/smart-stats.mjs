@@ -48,8 +48,11 @@ export class SmartStats{
     CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);`);
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
     const completionColumns = new Set(this.db.prepare('PRAGMA table_info(skill_completions)').all().map(column=>column.name));
-    for (const [column,type] of [['name','TEXT'],['started_at','INTEGER'],['finished_at','INTEGER']]) {
+    for (const [column,type] of [['name','TEXT'],['started_at','INTEGER'],['finished_at','INTEGER'],['result','TEXT']]) {
       if (!completionColumns.has(column)) this.db.exec(`ALTER TABLE skill_completions ADD COLUMN ${column} ${type}`);
+    }
+    if (!this.db.prepare('PRAGMA table_info(trainings)').all().some(column=>column.name==='result')) {
+      this.db.exec('ALTER TABLE trainings ADD COLUMN result TEXT');
     }
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
@@ -69,9 +72,36 @@ export class SmartStats{
   }
   completeSkill(session) {
     const {id,name} = this.identity(session.employee, session.progressOwner);
-    this.db.prepare(`INSERT INTO skill_completions(id, employee_id, topic, name, started_at, finished_at)
-      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
-      .run(session.id,id,session.topic,session.employee?.fullName || name,session.createdAt ?? null,Date.now());
+    const last = session.history?.at(-1);
+    const result = last ? JSON.stringify({
+      context:session.context,
+      submission:last.message,
+      review:[last.reply,last.review].filter(Boolean).join('\n\n')
+    }) : null;
+    this.db.prepare(`INSERT INTO skill_completions(id, employee_id, topic, name, started_at, finished_at, result)
+      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+      .run(session.id,id,session.topic,session.employee?.fullName || name,session.createdAt ?? null,Date.now(),result);
+  }
+  completedExercises(employee,owner){
+    const {id} = this.identity(employee,owner);
+    return this.db.prepare(`
+      SELECT id, 'smart' AS topic, COALESCE(finished_at, started_at) AS finishedAt
+      FROM trainings WHERE employee_id=? AND status='completed'
+      UNION ALL
+      SELECT id, topic, COALESCE(finished_at, started_at) AS finishedAt
+      FROM skill_completions WHERE employee_id=?
+      ORDER BY finishedAt DESC, id DESC`).all(id,id);
+  }
+  exerciseResult(sessionId,employee,owner){
+    const {id} = this.identity(employee,owner);
+    const row = this.db.prepare(`
+      SELECT 'smart' AS topic, finished_at AS finishedAt, result
+      FROM trainings WHERE id=? AND employee_id=? AND status='completed'
+      UNION ALL
+      SELECT topic, finished_at AS finishedAt, result
+      FROM skill_completions WHERE id=? AND employee_id=?`).get(sessionId,id,sessionId,id);
+    if (!row) throw fail('Тренировка не найдена',404);
+    return {...row, result:row.result ? JSON.parse(row.result) : null};
   }
   exerciseTime(period='all'){
     const after = periodStart(period);
@@ -100,9 +130,14 @@ export class SmartStats{
   capture(s){
     const person=this.identity(s.employee,s.owner),completed=s.finishedByUser===true;
     const status=completed?'completed':s.complete?'abandoned':s.answers?'in_progress':'opened';
-    this.db.prepare(`INSERT INTO trainings(id,employee_id,name,started_at,answers,status,accepted,finished_at) VALUES(?,?,?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET answers=excluded.answers,status=excluded.status,accepted=excluded.accepted,finished_at=COALESCE(trainings.finished_at,excluded.finished_at)`)
-      .run(s.id,person.id,person.name,s.createdAt,s.answers,status,s.accepted?1:0,s.complete?Date.now():null);
+    const result = completed && s.history?.length ? JSON.stringify({
+      submission:s.history.findLast(item=>item.role==='user')?.text,
+      review:s.history.findLast(item=>item.role==='assistant')?.text
+    }) : null;
+    this.db.prepare(`INSERT INTO trainings(id,employee_id,name,started_at,answers,status,accepted,finished_at,result) VALUES(?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET answers=excluded.answers,status=excluded.status,accepted=excluded.accepted,
+        finished_at=COALESCE(trainings.finished_at,excluded.finished_at),result=COALESCE(trainings.result,excluded.result)`)
+      .run(s.id,person.id,person.name,s.createdAt,s.answers,status,s.accepted?1:0,s.complete?Date.now():null,result);
   }
   own(id,employee,owner,scope){
     const query = scope === 'skills'

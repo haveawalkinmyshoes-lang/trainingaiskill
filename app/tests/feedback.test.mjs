@@ -30,13 +30,13 @@ test('Сервер в режиме Render читает инструкции из
     connection:{key:'test'}, feedbackInstructionFile:prompt, pdcaInstructionFile:pdcaPrompt,
     call:async (_connection, system, input, schema, name) => {
       if (name === 'trainer_pdca') {
-        assert.equal(system,pdcaInstruction);
+        assert(system.startsWith(pdcaInstruction+'\n'));
         assert.equal(input.situation,'Заявки возвращаются на уточнение.');
         assert.deepEqual(schema.properties.steps.required,['plan','do','check','act']);
         const steps = Object.fromEntries(['plan','do','check','act'].map(key => [
           key,{met:key !== 'act', observation:'Шаг разобран.', improvement:''}
         ]));
-        return {onTopic:true,steps,priority:'Опиши, что сделаешь, если пилот не сработает.'};
+        return {onTopic:true,steps,priority:'Опиши следующий цикл PDCA, если пилот не сработает.'};
       }
       assert(system.startsWith(instruction));
       if (name === 'trainer_feedback_preparation') {
@@ -88,8 +88,11 @@ test('Сервер в режиме Render читает инструкции из
 
   await api('bootstrap',undefined,401);
   await api('account/progress',undefined,401);
+  await api('account/history',undefined,401);
   await api('auth/status');
   await api('auth/login',employee);
+  assert.equal((await api('account/history')).items.length,5);
+  assert.equal((await api('account/history/smart-0')).result,null);
   assert.deepEqual((await api('bootstrap')).skillProgress.feedback,{completed:5,unlocked:true});
   const session = await api('skills/sessions',{topic:'feedback'},201);
   const route = 'skills/sessions/'+session.id;
@@ -109,6 +112,9 @@ test('Сервер в режиме Render читает инструкции из
   const answers = {usefulness:5,feedbackQuality:4,improvement:'Больше примеров.'};
   await api(survey,answers,404);
   assert.equal((await api(route+'/finish',{})).complete,true);
+  assert((await api('account/history')).items.some(item=>item.id===session.id&&item.topic==='feedback'));
+  const completedFeedback=await api('account/history/'+session.id);
+  assert.deepEqual(completedFeedback.result,{context:'Отчёт задержался. Хочу договориться о предупреждении.',submission:reply.message,review});
   assert.equal((await api(survey)).rating,null);
   await api(survey,{...answers,improvement:''},400);
   assert.equal((await api(survey,answers)).ok,true);
@@ -135,6 +141,7 @@ test('Сервер в режиме Render читает инструкции из
     message:'Проверю форму на заявках одной команды в течение недели.'
   });
   assert.deepEqual(history[0].review.match(/^(Plan|Do|Check|Act):/gm),['Plan:','Do:','Check:','Act:']);
+  assert.doesNotMatch(history[0].review,/\bPDCA\b/i);
   assert.equal(history[0].criteria.act.met,false);
   assert.equal((await api('skills/sessions/'+pdca.id+'/finish',{})).complete,true);
   assert.deepEqual((await api('account/progress')).completed,{smart:5,feedback:2,time:0,goals:0,pdca:1});
@@ -149,6 +156,8 @@ test('Сервер в режиме Render читает инструкции из
   await api('account/progress',undefined,401);
   await api('auth/status');
   await api('auth/login',otherEmployee);
+  assert.deepEqual((await api('account/history')).items,[]);
+  await api('account/history/'+session.id,undefined,404);
   assert.deepEqual((await api('account/progress')).completed,{smart:0,feedback:0,time:0,goals:0,pdca:0});
 });
 

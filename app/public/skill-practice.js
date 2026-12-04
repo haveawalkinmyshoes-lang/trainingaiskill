@@ -29,7 +29,7 @@ const topics = {
     unlockHint: afterFeedback
   },
   pdca: {
-    title: 'Улучшение процессов по PDCA',
+    title: 'Улучшение рабочих процессов',
     inlinePrompt: true,
     situation: 'Какой рабочий процесс ты хочешь улучшить и что в нём регулярно идёт не так?',
     firstMessage: 'Опиши проверку одного изменения по шагам Plan, Do, Check и Act.',
@@ -81,7 +81,7 @@ function readPlan(sheets) {
   return Object.fromEntries(Object.entries(tasks).map(([period, rows]) => [period, rows.join('\n')]));
 }
 
-export function createSkillPractice({api, $, el, show, loading, isBusy, toast, messageRow, renderCriteria, showSkillRating}) {
+export function createSkillPractice({api, $, el, show, loading, isBusy, toast, messageRow, renderCriteria, showSkillRating, onComplete}) {
   let session;
   let progress;
   let pending;
@@ -207,7 +207,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
 
   function setBusy(value) {
     loading(value);
-    for (const control of [context, message, ...periodInputs.map(({input})=>input), copyAnswer, submit, $('skill-back'), $('skill-finish')]) control.disabled = value;
+    for (const control of [context, message, ...periodInputs.map(({input})=>input), copyAnswer, submit, $('skill-finish')]) control.disabled = value;
     syncAttachment();
     updateSubmit(value);
   }
@@ -398,6 +398,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     error.hidden = true;
     try {
       session = await api(`skills/sessions/${session.id}/finish`, {});
+      void onComplete();
       updateProgress(session.progress);
       render();
       if (session.topic !== 'time') showSkillRating(session.id,true);
@@ -407,7 +408,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       error.hidden = false;
     } finally { setBusy(false); }
   };
-  $('skill-back').onclick = $('skill-return').onclick = () => {
+  $('skill-return').onclick = () => {
     resetAttachment();
     show('topics');
   };

@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=intro-tour-1">
-  <script type="module" src="/app.js?v=intro-tour-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=exercise-history-1">
+  <script type="module" src="/app.js?v=exercise-history-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -50,6 +50,14 @@
             </div>
           </section>
         </details>
+        <details id="exercise-history" class="exercise-history" hidden>
+          <summary aria-label="История тренировок" title="История тренировок"><span aria-hidden="true">◷</span></summary>
+          <aside class="exercise-history-panel" aria-labelledby="exercise-history-title">
+            <h2 id="exercise-history-title">История тренировок</h2>
+            <p id="exercise-history-status" class="small-note" role="status" hidden></p>
+            <ul id="exercise-history-items"></ul>
+          </aside>
+        </details>
       </div>
     </header>
     <section id="topics-view" class="view"><div class="intro"><div><div class="eyebrow">РАБОЧИЕ НАВЫКИ</div><h1>Выбери тему для проработки</h1><p>Выбери какой навык ты хочешь прокачать сегодня.</p></div></div>
@@ -86,7 +94,6 @@
       </div>
     </section>
     <section id="skill-view" class="view" hidden>
-      <button id="skill-back" class="text-button" type="button">Все темы</button>
       <div class="intro"><div><h1 id="skill-title"></h1><p id="skill-instruction"></p></div></div>
       <div id="skill-layout" class="chat-layout">
         <div class="aside-card skill-work" id="skill-work">
@@ -108,9 +115,9 @@
               <li><p>Получи рекомендации тренера и доработай OKR.</p></li>
               <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
             </ol>
-            <ol id="pdca-instructions" class="instruction-steps" aria-label="Как проходит тренировка по PDCA" hidden>
+            <ol id="pdca-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
               <li><p>Выбери рабочий процесс и опиши одну повторяющуюся проблему.</p></li>
-              <li><p>Предложи одно изменение и распиши его проверку по четырём шагам PDCA.</p></li>
+              <li><p>Предложи одно изменение и распиши его проверку по четырём шагам.</p></li>
               <li><p>Получи рекомендации тренера и доработай цикл.</p></li>
               <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
             </ol>
@@ -307,7 +314,7 @@
         </aside>
         <aside id="pdca-guide" class="session-aside" aria-labelledby="pdca-guide-title" hidden>
           <div class="aside-card">
-            <h2 id="pdca-guide-title">Шпаргалка по PDCA</h2>
+            <h2 id="pdca-guide-title">Шпаргалка по улучшению процессов</h2>
             <div id="pdca-criteria">
               <section class="smart-guide-item" data-letter="plan">
                 <h3>Plan · Планируй</h3>
@@ -404,7 +411,7 @@
         <p class="small-note">Время от открытия до завершения тренировки. Прочерк означает, что длительность не записана.</p>
         <div class="stats-table-wrap">
           <table><caption class="sr-only">Время по упражнениям и сотрудникам</caption>
-            <thead><tr><th scope="col">Сотрудник</th><th scope="col">SMART</th><th scope="col">Обратная связь</th><th scope="col">Управление временем</th><th scope="col">Целеполагание</th><th scope="col">PDCA</th><th scope="col">Всего</th></tr></thead>
+            <thead><tr><th scope="col">Сотрудник</th><th scope="col">SMART</th><th scope="col">Обратная связь</th><th scope="col">Управление временем</th><th scope="col">Целеполагание</th><th scope="col">Улучшение рабочих процессов</th><th scope="col">Всего</th></tr></thead>
             <tbody id="exercise-time-rows"></tbody>
           </table>
         </div>
@@ -422,6 +429,14 @@
       <button id="intro-tour-skip" type="button" class="text-button">Пропустить</button>
       <button id="intro-tour-next" type="button" class="primary-button">Далее</button>
     </div>
+  </dialog>
+  <dialog id="exercise-result" aria-labelledby="exercise-result-title">
+    <h2 id="exercise-result-title"></h2>
+    <p id="exercise-result-status" role="status"></p>
+    <div id="exercise-result-content"></div>
+    <form method="dialog" class="dialog-actions">
+      <button class="primary-button">Закрыть</button>
+    </form>
   </dialog>
   <dialog id="settings-dialog"><form id="settings-form"><div class="dialog-heading"><div><span class="eyebrow">ПОДКЛЮЧЕНИЕ МОДЕЛИ</span><h2>Настройки ИИ</h2></div><button id="settings-close" type="button" class="close-button" aria-label="Закрыть настройки">×</button></div><p>Ключ отправляется локальному серверу и хранится только в его памяти. В HTML и историю браузера он не записывается.</p><label for="api-style">Протокол</label><select id="api-style"><option value="responses">OpenAI Responses</option><option value="chat">Совместимый Chat Completions API</option></select><label for="api-base">Адрес API</label><input id="api-base" type="url" required placeholder="https://api.openai.com/v1"><label for="api-model">Модель</label><input id="api-model" required placeholder="gpt-6.1-sol" maxlength="120"><label for="api-key">API-ключ</label><input id="api-key" type="password" autocomplete="off" placeholder="Вставьте ключ здесь, не в чат" maxlength="2000"><p id="key-status" class="field-hint"></p><p class="small-note">Ключ используется только для выбранного адреса API. Проверка соединения делает один короткий запрос. Новые настройки применяются к новой тренировке.</p><div id="connection-result" role="status" class="settings-status"></div><div class="dialog-actions"><button id="test-connection" type="button" class="secondary-button">Проверить соединение</button><button id="save-settings" class="primary-button">Сохранить</button></div></form></dialog>
   <div id="toast" role="alert" hidden></div>

@@ -10,6 +10,12 @@ const workspaceUI=null;
 const narrowSidebar=matchMedia('(max-width:960px)');
 const employeeProfile = $('employee-profile');
 const employeeContact = $('employee-contact');
+const exerciseHistory = $('exercise-history');
+const resultDialog = $('exercise-result');
+const exerciseTitles = {
+  smart:'Постановка задач по SMART', feedback:'Обратная связь', time:'Управление временем',
+  goals:'Целеполагание', pdca:'Улучшение рабочих процессов'
+};
 let adminContactEmail = '';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
@@ -25,6 +31,10 @@ function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;i
 function renderEmployeeProfile(employee) {
   employeeProfile.open = false;
   employeeProfile.hidden = !employee;
+  exerciseHistory.open = false;
+  exerciseHistory.hidden = !employee;
+  $('exercise-history-items').replaceChildren();
+  if (resultDialog.open) resultDialog.close();
   $('topbar-brand').hidden = Boolean(employee);
   $('employee-progress-counts').hidden = $('employee-progress-status').hidden = true;
   employeeContact.hidden = true;
@@ -77,13 +87,76 @@ $('copy-admin-email').addEventListener('click',async()=>{
 });
 document.addEventListener('click',event=>{
   if (employeeProfile.open && !employeeProfile.contains(event.target)) employeeProfile.open = false;
+  if (exerciseHistory.open && !exerciseHistory.contains(event.target)) exerciseHistory.open = false;
 });
 document.addEventListener('keydown',event=>{
   if (event.key === 'Escape' && employeeProfile.open) {
     employeeProfile.open = false;
     employeeProfile.querySelector('summary').focus();
   }
+  if (event.key === 'Escape' && exerciseHistory.open && !resultDialog.open) {
+    exerciseHistory.open = false;
+    exerciseHistory.querySelector('summary').focus();
+  }
 });
+let historyRequest = 0;
+async function loadExerciseHistory() {
+  if (!exerciseHistory.open || !state.employee) return;
+  const request = ++historyRequest;
+  const employee = state.employee;
+  const items = $('exercise-history-items');
+  const status = $('exercise-history-status');
+  const isCurrent = () => employee === state.employee && request === historyRequest && exerciseHistory.open;
+  items.replaceChildren();
+  status.hidden = false;
+  status.textContent = 'Загружаем историю…';
+  try {
+    const data = await api('account/history');
+    if (!isCurrent()) return;
+    for (const {id,topic} of data.items) {
+      if (!Object.hasOwn(exerciseTitles,topic)) continue;
+      const item = el('li');
+      const button = el('button','exercise-history-item');
+      button.type = 'button';
+      button.append(el('span','small-note','ПРОЙДЕНО'),el('strong','',exerciseTitles[topic]),el('span','small-note exercise-history-link','Посмотреть результат'));
+      button.onclick = () => openExerciseResult(id,topic);
+      item.append(button);
+      items.append(item);
+    }
+    status.hidden = Boolean(items.children.length);
+    status.textContent = status.hidden ? '' : 'Завершённых тренировок пока нет.';
+  } catch (error) {
+    if (isCurrent()) status.textContent = error.message;
+  }
+}
+exerciseHistory.addEventListener('toggle',loadExerciseHistory);
+
+let resultRequest = 0;
+async function openExerciseResult(id,topic) {
+  const request = ++resultRequest;
+  const status = $('exercise-result-status');
+  const content = $('exercise-result-content');
+  $('exercise-result-title').textContent = exerciseTitles[topic];
+  status.textContent = 'Загружаем результат…';
+  content.replaceChildren();
+  resultDialog.showModal();
+  try {
+    const {finishedAt,result} = await api('account/history/'+encodeURIComponent(id));
+    if (!resultDialog.open || request !== resultRequest) return;
+    const completed = finishedAt ? 'Завершено '+new Intl.DateTimeFormat('ru',{dateStyle:'long',timeZone:'Europe/Moscow'}).format(finishedAt) : '';
+    status.textContent = result ? completed : [completed,'Сохранилась отметка о завершении тренировки. Текст ответа и разбор недоступны.'].filter(Boolean).join('. ');
+    if (result) {
+      for (const [heading,value] of [['Ситуация',result.context],['Твой ответ',result.submission],['Рекомендации тренера',result.review]]) {
+        if (!value) continue;
+        const section = el('section');
+        section.append(el('h3','',heading),el('p','message-text',value));
+        content.append(section);
+      }
+    }
+  } catch (error) {
+    if (resultDialog.open && request === resultRequest) status.textContent = error.message;
+  }
+}
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src.replace('.webp','-favicon.webp');}
 function busy(value){state.busy=value;document.body.classList.toggle('busy',value);$('message-input').disabled=value||!state.session;for(const id of ['insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','breadcrumb-topics'])$(id).disabled=value;skillUI?.syncButtons();composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
@@ -160,7 +233,7 @@ function renderCriteria(criteria, guide = $('chat-guide')) {
 const introTour = $('intro-tour');
 const introSteps = [
   {target:'#employee-profile > summary', title:'Где моя статистика?', description:'Нажми на своё имя справа вверху, чтобы увидеть, сколько тренировок ты завершил по каждому навыку.'},
-  {target:'.topic-card.smart', title:'Как начать тренировку?', description:'Нажми на карточку «Постановка задач по SMART» или на кнопку «Поставить задачу».'},
+  {target:'#enter-smart', title:'Как начать тренировку?', description:'Нажми на карточку «Постановка задач по SMART» или на кнопку «Поставить задачу».'},
   {target:'#breadcrumb-topics', title:'Как выбрать другое упражнение?', description:'Внутри упражнения нажми «Выбор навыка» вверху страницы, чтобы вернуться к списку.'}
 ];
 let introStep = 0;
@@ -220,8 +293,8 @@ async function init(){
     renderEmployeeProfile(access.employee);
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js');
-      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating});
+      const {createSkillPractice} = await import('/skill-practice.js?v=exercise-history-1');
+      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:loadExerciseHistory});
     }
     skillUI?.updateProgress(catalog.skillProgress);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
@@ -295,6 +368,7 @@ $('finish-conversation').onclick = async () => {
   try {
     const finished = await api(`smart/sessions/${state.session.id}/finish`, {});
     acceptSession(finished);
+    void loadExerciseHistory();
     if (finished.skillProgress) skillUI?.updateProgress(finished.skillProgress);
     composerInputs.reset();
     renderChat();

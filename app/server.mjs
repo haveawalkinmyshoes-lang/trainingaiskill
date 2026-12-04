@@ -207,6 +207,13 @@ export async function createApp(options={}){
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
+        const historyMatch = url.pathname.match(/^\/api\/account\/history(?:\/([a-z0-9-]+))?$/i);
+        if (req.method === 'GET' && historyMatch) {
+          const employee = access.current(owner);
+          if (!employee) throw httpError('Войдите, чтобы посмотреть историю тренировок.',401);
+          const sessionId = historyMatch[1];
+          return send(sessionId ? stats.exerciseResult(sessionId,employee,owner) : {items:stats.completedExercises(employee,owner)});
+        }
         if (req.method === 'POST' && url.pathname === '/api/account/intro-tour') {
           const employee = access.current(owner);
           if (!employee) throw httpError('Войдите, чтобы пройти экскурсию.',401);
