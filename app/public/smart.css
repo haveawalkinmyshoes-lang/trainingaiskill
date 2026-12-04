@@ -772,6 +772,60 @@ body .intro-tour-target {
   margin-bottom: 6px;
 }
 
+#exercise-time-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#exercise-time-table :is(th,td) {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+#exercise-time-table thead {
+  background-color: #eaf0f1;
+}
+
+#exercise-time-table th[scope="row"] {
+  font-weight: normal;
+}
+
+.period-select {
+  display: grid;
+  position: relative;
+  grid-template-columns: max-content 1fr;
+  grid-template-rows: 1fr;
+  min-width: 120px;
+  padding-inline-start: 15px;
+  font-size: 15px;
+}
+
+.period-select select {
+  grid-area: 1 / 1 / 2 / 3;
+  width: calc(100% + 15px);
+  margin-inline-start: -15px;
+  appearance: none;
+}
+
+#statistics-period-text {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.period-select-arrow {
+  grid-area: 1 / 2;
+  place-self: center;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+  pointer-events: none;
+}
+
 body #sidebar-toggle:enabled,
 body.sidebar-collapsed #sidebar-toggle:enabled,
 body #sidebar-toggle:hover:enabled {

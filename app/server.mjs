@@ -251,7 +251,9 @@ export async function createApp(options={}){
           const employee = access.current(owner);
           if (req.method === 'POST' && url.pathname === '/api/skills/sessions') {
             const input = await body(req);
-            return send(skillPractice.start(input?.topic, owner, employee, owner, connection), 201);
+            const result = skillPractice.start(input?.topic, owner, employee, owner, connection);
+            stats.captureSkillAttempt(skillPractice.get(result.id,owner));
+            return send(result, 201);
           }
           const skillMatch = url.pathname.match(/^\/api\/skills\/sessions\/([a-f0-9-]+)(?:\/(prepare|turn|finish))?$/);
           if (skillMatch) {
@@ -264,16 +266,18 @@ export async function createApp(options={}){
                 return send(employee ? {...finished,historyEntry:historyEntry(session.id,employee)} : finished);
               }
               if (skillMatch[2] === 'prepare') return send(await skillPractice.prepare(session, input));
-              return send(await skillPractice.turn(session, input));
+              const reviewed = await skillPractice.turn(session, input);
+              stats.captureSkillAttempt(session);
+              return send(reviewed);
             }
           }
         }
         if(req.method==='POST'&&url.pathname==='/api/smart/admin/login'){const input=await body(req);return send(journal.loginAdmin(owner,input.code));}
         if(req.method==='GET'&&['/api/smart/statistics','/api/smart/statistics.csv','/api/smart/statistics.xlsx'].includes(url.pathname)){
           if(!journal.authorized(owner))throw httpError('Для просмотра статистики нужен код администратора',403);
-          if(url.pathname.endsWith('.csv')){res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="smart-statistics.csv"'});res.end(stats.csv(url.searchParams.get('period')||'all'));return;}
+          if(url.pathname.endsWith('.csv')){res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="training-statistics.csv"'});res.end(stats.csv(url.searchParams.get('period')||'all'));return;}
           const report=stats.report(url.searchParams.get('period')||'all');report.storage=statsStorage();
-          if(url.pathname.endsWith('.xlsx')){res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="smart-statistics.xlsx"'});res.end(statisticsXlsx(report));return;}
+          if(url.pathname.endsWith('.xlsx')){res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="training-statistics.xlsx"'});res.end(statisticsXlsx(report));return;}
           return send({...report, exerciseTime:stats.exerciseTime(report.period)});
         }
         const ratingMatch=url.pathname.match(/^\/api\/(smart|skills)\/ratings\/([a-f0-9-]+)$/);

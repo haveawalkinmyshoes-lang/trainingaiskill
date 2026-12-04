@@ -657,20 +657,36 @@ function formatDuration(milliseconds) {
   return [hours && hours+' ч', minutes && minutes+' мин', seconds%60+' с'].filter(Boolean).join(' ');
 }
 function renderExerciseTime(people) {
-  const rows = people.map(person => {
-    const row = el('tr');
-    const name = el('th','',person.name);
-    name.scope = 'row';
-    const durations = ['smart','feedback','time','goals','pdca'].map(topic=>person.byTopic[topic]);
-    row.append(name,...[...durations,person.total].map(duration=>el('td','',formatDuration(duration))));
-    return row;
-  });
-  $('exercise-time-rows').replaceChildren(...rows);
-  $('exercise-time-empty').hidden = rows.length > 0;
+  const table = $('exercise-time-table');
+  for (const body of [...table.tBodies]) body.remove();
+  for (const person of people) {
+    const body = el('tbody');
+    const durations = Object.entries(exerciseTitles).map(([topic,title])=>[
+      topic==='smart' ? 'Постановка задач' : title, person.byTopic[topic]
+    ]);
+    durations.push(['Всего',person.total]);
+    for (const [title,duration] of durations) {
+      const row = el('tr');
+      if (!body.rows.length) {
+        const name = el('th','',person.name);
+        name.scope = 'rowgroup';
+        name.rowSpan = durations.length;
+        row.append(name);
+      }
+      const label = el('th','',title);
+      label.scope = 'row';
+      row.append(label,el('td','',formatDuration(duration)));
+      body.append(row);
+    }
+    table.append(body);
+  }
+  $('exercise-time-table-wrap').hidden = !people.length;
+  $('exercise-time-empty').hidden = Boolean(people.length);
 }
 async function openStatistics(record=true){if(state.busy&&record)return;showView('statistics',record);$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
+  $('statistics-status').textContent='';
   if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}
-  if(state.statistics.adminAuthorized)await loadStatistics();else $('statistics-status').textContent='Введи код администратора Нейротренера.';
+  if(state.statistics.adminAuthorized)await loadStatistics();
 }
 async function loadStatistics(){
   $('statistics-status').textContent='Загружаем статистику…';
@@ -678,14 +694,22 @@ async function loadStatistics(){
     $('statistics-status').textContent='';
     renderExerciseTime(data.exerciseTime);
     const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings],['Средняя польза / 5',data.totals.usefulness],['Среднее качество ОС / 5',data.totals.feedbackQuality]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
-    $('statistics-rows').replaceChildren();for(const item of data.employees){const row=el('tr');for(const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt)])row.append(el('td','',String(value)));$('statistics-rows').append(row);}$('statistics-empty').hidden=Boolean(data.employees.length);
+    $('statistics-rows').replaceChildren();for(const item of data.employees){const row=el('tr');const lastAt=item.lastAt?new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt):'—';for(const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),lastAt])row.append(el('td','',String(value)));$('statistics-rows').append(row);}$('statistics-empty').hidden=Boolean(data.employees.length);
     const suggestions=data.items.filter(item=>item.improvement?.trim());$('statistics-suggestions').replaceChildren();for(const item of suggestions){const card=el('article','employee-suggestion');card.append(el('h3','',item.name),el('p','small-note',new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(item.ratedAt)),el('p','employee-suggestion-text',item.improvement));$('statistics-suggestions').append(card);}$('statistics-no-suggestions').hidden=suggestions.length>0;
   }catch(error){$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}
 }
 $('nav-statistics').onclick=()=>openStatistics();
 $('statistics-login').onsubmit=async event=>{event.preventDefault();try{await api('smart/admin/login',{code:$('statistics-code').value});state.statistics.adminAuthorized=true;$('statistics-code').value='';await loadStatistics();}catch(error){$('statistics-status').textContent=error.message;}};
-$('statistics-period').onchange=loadStatistics;
-$('statistics-excel').onclick=async()=>{try{const response=await fetch('/api/smart/statistics.xlsx?period='+$('statistics-period').value,{credentials:'same-origin'});if(!response.ok)throw new Error('Выгрузка недоступна. Открой статистику и войди снова.');const url=URL.createObjectURL(await response.blob()),link=el('a');link.href=url;link.download='smart-statistics.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){$('statistics-status').textContent=error.message;}};
+const statisticsPeriod = $('statistics-period');
+function syncStatisticsPeriod() {
+  $('statistics-period-text').textContent = statisticsPeriod.selectedOptions[0].textContent;
+}
+statisticsPeriod.onchange=()=>{
+  syncStatisticsPeriod();
+  void loadStatistics();
+};
+syncStatisticsPeriod();
+$('statistics-excel').onclick=async()=>{try{const response=await fetch('/api/smart/statistics.xlsx?period='+statisticsPeriod.value,{credentials:'same-origin'});if(!response.ok)throw new Error('Выгрузка недоступна. Открой статистику и войди снова.');const url=URL.createObjectURL(await response.blob()),link=el('a');link.href=url;link.download='training-statistics.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){$('statistics-status').textContent=error.message;}};
 renderCodeDigits(false);
 startTypography(document.body);
 await init();

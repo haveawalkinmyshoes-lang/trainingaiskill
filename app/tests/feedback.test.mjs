@@ -171,6 +171,14 @@ test('Сервер в режиме Render читает инструкции из
   const savedGoals=await api('account/history/old-goals');
   assert.equal(savedGoals.result.review,'Добавь исходное значение в плане.');
   assert.equal(savedGoals.result.submission,'Мой OKR');
+  const report=stats.report();
+  assert.equal(report.items.find(item=>item.id===session.id).topic,'feedback');
+  assert.equal(report.items.find(item=>item.id===session.id).feedbackQuality,2);
+  assert.equal(report.items.find(item=>item.id===goals.id).status,'in_progress');
+  assert.equal(report.items.find(item=>item.id===goals.id).answers,1);
+  assert.equal(report.items.find(item=>item.id==='old-goals').status,'completed');
+  assert.equal(report.items.find(item=>item.id==='old-goals').answers,null);
+  assert.equal(report.totals.completed,9);
   await api('auth/logout',{});
   await api('account/progress',undefined,401);
   await api('auth/status');

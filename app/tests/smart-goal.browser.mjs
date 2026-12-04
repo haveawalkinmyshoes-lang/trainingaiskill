@@ -430,11 +430,31 @@ try{
   assert.equal(await page.locator('.sidebar').evaluate(n=>Math.round(n.getBoundingClientRect().width)),64);
   assert(await statisticsLink.evaluate(link => getComputedStyle(link).fontSize === getComputedStyle(link.nextElementSibling).fontSize &&
     link.getBoundingClientRect().right <= link.closest('.sidebar').getBoundingClientRect().right));
-  await statisticsLink.click();await page.locator('#statistics-code').fill('wrong');await page.locator('#statistics-login button').click();await page.waitForFunction(()=>document.querySelector('#statistics-status').textContent.replace(/\u00a0/g,' ').includes('не подошел'));
+  await statisticsLink.click();
+  await page.getByRole('heading',{name:'Посмотреть успеваемость'}).waitFor();
+  assert(await page.locator('#statistics-status').isHidden());
+  assert.equal(await page.locator('#statistics-login p').count(),0);
+  assert.equal(await page.locator('#statistics-title').innerText(),'Статистика упражнений');
+  await page.locator('#statistics-code').fill('wrong');await page.locator('#statistics-login button').click();await page.waitForFunction(()=>document.querySelector('#statistics-status').textContent.replace(/\u00a0/g,' ').includes('не подошел'));
   await page.locator('#statistics-code').fill(analyticsCode(secret));await page.locator('#statistics-login button').click();await page.locator('#statistics-content').waitFor({state:'visible'});
-  const timing = page.locator('#exercise-time-rows tr');
-  assert.match(await timing.locator('th').innerText(),/Петров\sИван/);
+  const timing = page.locator('#exercise-time-table tbody');
+  assert.match(await timing.locator('th[scope="rowgroup"]').innerText(),/Петров\sИван/);
+  assert.equal(await timing.locator('tr').count(),6);
+  assert.deepEqual((await timing.locator('th[scope="row"]').allTextContents()).map(title=>title.replace(/\u00a0/g,' ')),[
+    'Постановка задач','Обратная связь','Управление временем','Целеполагание','Улучшение рабочих процессов','Всего'
+  ]);
   assert.match(await timing.locator('td').first().innerText(),/\d+\sс$/);
+  const period=page.locator('#statistics-period');
+  const positionsMatch=()=>period.evaluate(select=>{
+    const text=select.parentElement.querySelector('#statistics-period-text').getBoundingClientRect();
+    const arrow=select.parentElement.querySelector('.period-select-arrow').getBoundingClientRect();
+    const expected=(text.right+select.getBoundingClientRect().right)/2;
+    return Math.abs(arrow.left+arrow.width/2-expected)<1;
+  });
+  assert(await positionsMatch());
+  await period.selectOption('7');
+  assert(await positionsMatch());
+  await period.selectOption('all');
   assert.match(await page.locator('#statistics-rows').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Петров Иван/);assert.equal(app.stats.report().totals.ratings,1);assert.equal(app.stats.report().totals.completed,1);
   assert.equal(await page.locator('.employee-suggestion-text').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),improvement);assert.equal(await page.locator('.employee-suggestion-text').locator('уточнения').count(),0);
   await auditTypography(page,'statistics');

@@ -28,6 +28,10 @@ export class SmartStats{
       id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, topic TEXT NOT NULL,
       name TEXT, started_at INTEGER, finished_at INTEGER
     );
+    CREATE TABLE IF NOT EXISTS skill_attempts (
+      id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, topic TEXT NOT NULL,
+      name TEXT NOT NULL, started_at INTEGER NOT NULL, answers INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS skill_ratings (
       session_id TEXT PRIMARY KEY REFERENCES skill_completions(id),
       usefulness INTEGER NOT NULL CHECK(usefulness BETWEEN 1 AND 5),
@@ -81,6 +85,12 @@ export class SmartStats{
     this.db.prepare(`INSERT INTO skill_completions(id, employee_id, topic, name, started_at, finished_at, result)
       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
       .run(session.id,id,session.topic,session.employee?.fullName || name,session.createdAt ?? null,Date.now(),result);
+  }
+  captureSkillAttempt(session) {
+    const {id,name} = this.identity(session.employee,session.progressOwner);
+    this.db.prepare(`INSERT INTO skill_attempts(id,employee_id,topic,name,started_at,answers)
+      VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET answers=excluded.answers`)
+      .run(session.id,id,session.topic,name,session.createdAt,session.history.length);
   }
   completedExercises(employee,owner){
     const {id} = this.identity(employee,owner);
@@ -190,15 +200,29 @@ export class SmartStats{
   }
   report(period='all'){
     const after=periodStart(period);
-    const items=this.db.prepare(`SELECT t.id,t.name,t.employee_id AS employeeId,t.started_at AS startedAt,t.answers,t.status,t.accepted,t.finished_at AS finishedAt,
-      r.usefulness,r.feedback_quality AS feedbackQuality,r.improvement,r.saved_at AS ratedAt FROM trainings t LEFT JOIN ratings r ON r.session_id=t.id WHERE t.started_at>=? ORDER BY t.started_at DESC,t.id`).all(after);
+    const items=this.db.prepare(`WITH other_attempts AS (
+      SELECT id, employee_id, topic, name, started_at, answers FROM skill_attempts
+      UNION ALL
+      SELECT c.id,c.employee_id,c.topic,COALESCE(c.name,c.employee_id),
+        COALESCE(c.started_at,c.finished_at,0),NULL
+      FROM skill_completions c WHERE NOT EXISTS (SELECT 1 FROM skill_attempts a WHERE a.id=c.id)
+    )
+    SELECT t.id,t.name,t.employee_id AS employeeId,'smart' AS topic,t.started_at AS startedAt,t.answers,t.status,t.accepted,t.finished_at AS finishedAt,
+      r.usefulness,r.feedback_quality AS feedbackQuality,r.improvement,r.saved_at AS ratedAt
+    FROM trainings t LEFT JOIN ratings r ON r.session_id=t.id WHERE t.started_at>=?
+    UNION ALL
+    SELECT a.id,a.name,a.employee_id,a.topic,a.started_at,a.answers,
+      CASE WHEN c.id IS NOT NULL THEN 'completed' WHEN a.answers>0 THEN 'in_progress' ELSE 'opened' END,
+      NULL,c.finished_at,r.usefulness,r.feedback_quality,r.improvement,r.saved_at
+    FROM other_attempts a LEFT JOIN skill_completions c ON c.id=a.id LEFT JOIN skill_ratings r ON r.session_id=a.id
+    WHERE a.started_at>=? ORDER BY startedAt DESC,id`).all(after,after);
     const groups=new Map();
     for(const item of items){let group=groups.get(item.employeeId);if(!group){group={name:item.name,opened:0,started:0,completed:0,accepted:0,unfinished:0,ratings:0,usefulness:[],feedbackQuality:[],lastAt:0};groups.set(item.employeeId,group);}
-      group.opened++;if(item.answers>0)group.started++;if(item.status==='completed')group.completed++;else if(item.answers>0)group.unfinished++;if(item.accepted&&item.status==='completed')group.accepted++;
+      group.opened++;if(item.answers>0||item.status==='completed')group.started++;if(item.status==='completed')group.completed++;else if(item.answers>0)group.unfinished++;if(item.accepted&&item.status==='completed')group.accepted++;
       group.lastAt=Math.max(group.lastAt,item.startedAt);if(item.usefulness!==null){group.ratings++;group.usefulness.push(item.usefulness);group.feedbackQuality.push(item.feedbackQuality);}
     }
     const ratings=items.filter(i=>i.usefulness!==null),employees=[...groups.values()].map(g=>({...g,usefulness:average(g.usefulness),feedbackQuality:average(g.feedbackQuality)})).sort((a,b)=>b.completed-a.completed||a.name.localeCompare(b.name,'ru'));
-    return {storage:this.storage(),period,totals:{employees:employees.length,opened:items.length,started:items.filter(i=>i.answers>0).length,completed:items.filter(i=>i.status==='completed').length,accepted:items.filter(i=>i.accepted&&i.status==='completed').length,ratings:ratings.length,usefulness:average(ratings.map(i=>i.usefulness)),feedbackQuality:average(ratings.map(i=>i.feedbackQuality))},employees,items:items.map(({employeeId,...i})=>i)};
+    return {storage:this.storage(),period,totals:{employees:employees.length,opened:items.length,started:items.filter(i=>i.answers>0||i.status==='completed').length,completed:items.filter(i=>i.status==='completed').length,accepted:items.filter(i=>i.accepted&&i.status==='completed').length,ratings:ratings.length,usefulness:average(ratings.map(i=>i.usefulness)),feedbackQuality:average(ratings.map(i=>i.feedbackQuality))},employees,items:items.map(({employeeId,...i})=>i)};
   }
   csv(period){
     const report=this.report(period),cell=value=>'"'+String(value??'').replaceAll('"','""').replace(/^[=+@\-\t\r]/,"'$&")+'"';
