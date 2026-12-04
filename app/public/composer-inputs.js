@@ -117,7 +117,7 @@ export function createComposerInputs({api, activeSession}) {
     if (file.size === 0 || file.size > maxFileSize) return showStatus('Выбери непустой файл размером до 5 МБ.');
     const job = begin(isWorkbook ? 'Читаем Excel…' : 'Распознаём рабочие цели на изображении…');
     try {
-      const items = isWorkbook ? await readExcel(file, extension, job) :
+      const items = isWorkbook ? await readWorkbookFile(file, extension, job, isCurrent) :
         (await api(`smart/sessions/${job.session}/image-goals`, file.slice(0,file.size,mime))).goals.map((text,index) => ({label:`Цель ${index + 1}`, text}));
       if (!isCurrent(job)) return;
       if (items.length) {
@@ -131,23 +131,6 @@ export function createComposerInputs({api, activeSession}) {
       if (isCurrent(job)) showStatus(error.message);
     } finally { finish(job); }
   };
-
-  async function readExcel(file, extension, job) {
-    const buffer = await file.arrayBuffer();
-    if (!isCurrent(job)) return [];
-    const worker = new Worker('/workbook-reader.js');
-    return new Promise((resolve,reject) => {
-      function stop() { clearTimeout(timer); worker.terminate(); }
-      const timer = setTimeout(() => {
-        stop();
-        reject(new Error('Excel не удалось прочитать вовремя. Попробуй файл с меньшим числом строк.'));
-      }, workbookTime);
-      job.cancel = () => { stop(); resolve([]); };
-      worker.onmessage = ({data}) => { stop(); if (data.error) reject(new Error(data.error)); else resolve(data.choices); };
-      worker.onerror = () => { stop(); reject(new Error('Не удалось открыть Excel. Проверь файл и попробуй снова.')); };
-      worker.postMessage({buffer,extension}, [buffer]);
-    });
-  }
 
   dictate.onclick = async () => {
     if (pending?.stopRecording) return pending.stopRecording();
@@ -209,4 +192,21 @@ export function createComposerInputs({api, activeSession}) {
   };
 
   return {sync, reset, isPending:() => Boolean(pending)};
+}
+
+export async function readWorkbookFile(file, extension, job, isCurrent, mode) {
+  const buffer = await file.arrayBuffer();
+  if (!isCurrent(job)) return [];
+  const worker = new Worker('/workbook-reader.js');
+  return new Promise((resolve,reject) => {
+    function stop() { clearTimeout(timer); worker.terminate(); }
+    const timer = setTimeout(() => {
+      stop();
+      reject(new Error('Excel не удалось прочитать вовремя. Попробуй файл с меньшим числом строк.'));
+    }, workbookTime);
+    job.cancel = () => { stop(); resolve([]); };
+    worker.onmessage = ({data}) => { stop(); if (data.error) reject(new Error(data.error)); else resolve(data.choices); };
+    worker.onerror = () => { stop(); reject(new Error('Не удалось открыть Excel. Проверь файл и попробуй снова.')); };
+    worker.postMessage({buffer,extension,mode}, [buffer]);
+  });
 }

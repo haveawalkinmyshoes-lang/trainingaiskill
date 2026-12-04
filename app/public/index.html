@@ -44,7 +44,7 @@
     <section id="skill-view" class="view" hidden>
       <button id="skill-back" class="text-button" type="button">← Все темы</button>
       <div class="intro"><div><h1 id="skill-title"></h1><p id="skill-instruction"></p></div></div>
-      <div id="skill-layout">
+      <div id="skill-layout" class="chat-layout">
         <div class="aside-card skill-work" id="skill-work">
           <ol id="feedback-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
             <li><p>Опиши ситуацию и скажи, кому хочешь дать обратную связь.</p></li>
@@ -52,10 +52,21 @@
             <li><p>Предоставь обратную связь своими словами.</p></li>
             <li><p>Тренер даст рекомендации по пяти шагам.</p></li>
           </ol>
+          <ol id="time-instructions" class="instruction-steps" aria-label="Как составить план на день" hidden>
+            <li><p>Выбери 3–7 реальных задач. Впиши их или прикрепи список. Укажи сроки, примерную длительность, встречи и доступное время.</p></li>
+            <li><p>Поставь встречи в календарь, выбери 2–3 приоритета и оставь резерв.</p></li>
+            <li><p>Отметь, что перенесёшь или делегируешь. Отправь план тренеру и доработай его по рекомендации.</p></li>
+          </ol>
           <details id="skill-situation" hidden><summary id="skill-situation-title"></summary><p id="skill-situation-text"></p></details>
           <div id="skill-history" aria-live="polite" aria-label="Диалог с тренером"></div>
           <form id="skill-form">
             <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div>
+            <div id="time-attachment" hidden>
+              <input id="time-file" type="file" accept=".xls,.xlsx,.csv,.txt" hidden>
+              <button id="attach-time-file" type="button" class="secondary-button" aria-describedby="time-file-hint">Прикрепить файл</button>
+              <p id="time-file-hint" class="small-note">Excel, CSV или TXT до 5 МБ.</p>
+              <p id="time-file-status" class="small-note" role="status" hidden></p>
+            </div>
             <div id="feedback-retry" class="chat-actions" hidden>
               <button id="copy-feedback-answer" type="button" class="secondary-button">Скопировать мой прошлый ответ</button>
             </div>
@@ -108,6 +119,35 @@
                 <p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
               </section>
             </div>
+          </div>
+        </aside>
+        <aside id="time-guide" class="session-aside" aria-labelledby="time-guide-title" hidden>
+          <div class="aside-card">
+            <h2 id="time-guide-title">Инструменты курса</h2>
+            <section class="smart-guide-item">
+              <h3>Матрица Эйзенхауэра</h3>
+              <p>Важное и срочное сделай. Важное без срочности запланируй. Срочное неважное делегируй, остальное убери.</p>
+            </section>
+            <section class="smart-guide-item">
+              <h3>Жёсткие, гибкие и бюджетируемые задачи</h3>
+              <p>Встречи привяжи ко времени. Гибкие задачи расставь по приоритету, крупным выдели блок. Оставь резерв.</p>
+            </section>
+            <section class="smart-guide-item">
+              <h3>2–3 приоритета и ясный результат</h3>
+              <p>Начни с главных дел. Пиши «согласовать сроки с подрядчиком» вместо «позвонить подрядчику».</p>
+            </section>
+            <section class="smart-guide-item">
+              <h3>Лягушка и слон</h3>
+              <p>Короткое неприятное дело сделай утром. Большое разбей на измеримые этапы и запланируй один на день.</p>
+            </section>
+            <section class="smart-guide-item">
+              <h3>Швейцарский сыр</h3>
+              <p>Если трудно начать, возьмись за любой небольшой кусок задачи, доступный прямо сейчас.</p>
+            </section>
+            <section class="smart-guide-item">
+              <h3>Помодоро</h3>
+              <p>25 минут на одну задачу и 5 минут отдыха. После четырёх циклов сделай длинный перерыв.</p>
+            </section>
           </div>
         </aside>
       </div>

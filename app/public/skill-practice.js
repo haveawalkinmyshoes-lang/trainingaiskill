@@ -1,3 +1,5 @@
+import {readWorkbookFile} from '/composer-inputs.js';
+
 const topics = {
   feedback: {
     title: 'Обратная связь',
@@ -9,10 +11,10 @@ const topics = {
   },
   time: {
     title: 'Управление временем',
-    instruction: 'Выбери 3–7 реальных задач. Составь план на день, затем проверь его с тренером и при необходимости доработай.',
-    situation: 'Какие задачи предстоят, сколько времени есть и какие сроки уже известны?',
-    firstMessage: 'Что ты сделаешь сегодня и в каком порядке?',
-    nextMessage: 'Как ты уточнишь свой план?',
+    instruction: 'Составь выполнимый план на один рабочий день.',
+    situation: 'Задачи, сроки, встречи и доступное время',
+    firstMessage: 'Твой план на день в порядке приоритета',
+    nextMessage: 'Как ты доработаешь план?',
     reply: 'Проверка плана',
     prerequisite: 'по обратной связи'
   }
@@ -23,11 +25,16 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   let session;
   let progress;
   let pending;
+  let fileJob;
   const form = $('skill-form');
   const context = $('skill-context');
   const message = $('skill-message');
   const error = $('skill-error');
   const copyAnswer = $('copy-feedback-answer');
+  const fileInput = $('time-file');
+  const attachFile = $('attach-time-file');
+  const fileStatus = $('time-file-status');
+  const submit = $('skill-submit');
   const isPreparing = () => session?.topic === 'feedback' && !session.ready;
   const focusInput = () => ($('skill-context-field').hidden ? message : context).focus();
 
@@ -50,9 +57,66 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     syncButtons();
   }
 
+  function setFileStatus(text = '') {
+    fileStatus.textContent = text;
+    fileStatus.hidden = !text;
+  }
+
+  function syncAttachment() {
+    attachFile.disabled = isBusy() || Boolean(fileJob);
+    submit.disabled = attachFile.disabled;
+  }
+
+  function resetAttachment() {
+    const job = fileJob;
+    fileJob = undefined;
+    job?.cancel?.();
+    fileInput.value = '';
+    setFileStatus();
+    syncAttachment();
+  }
+
+  attachFile.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file || fileJob || isBusy() || session?.topic !== 'time' || session.context || $('skill-view').hidden) return;
+    const type = file.name.split('.').at(-1).toLowerCase();
+    if (!['xls','xlsx','csv','txt'].includes(type)) return setFileStatus('Выбери файл Excel, CSV или TXT.');
+    if (!file.size || file.size > 5 * 1024 * 1024) return setFileStatus('Выбери непустой файл размером до 5 МБ.');
+    const job = {session:session.id};
+    fileJob = job;
+    syncAttachment();
+    setFileStatus('Читаем список задач…');
+    const isCurrent = current => fileJob === current && session?.id === current.session && !$('skill-view').hidden;
+    try {
+      const imported = type === 'xls' || type === 'xlsx'
+        ? (await readWorkbookFile(file,type,job,isCurrent,'tasks')).map(item => item.text).join('\n')
+        : await file.text();
+      if (!isCurrent(job)) return;
+      const tasks = imported.trim();
+      if (!tasks) return setFileStatus('В файле нет текста. Выбери другой файл или введи задачи вручную.');
+      if (tasks.includes('\uFFFD')) return setFileStatus('Сохрани CSV или TXT в UTF-8 и прикрепи файл ещё раз.');
+      const draft = [context.value.trim(),tasks].filter(Boolean).join('\n\n');
+      if (draft.length > context.maxLength) return setFileStatus('Сократи список в файле или в поле. Вместе они должны занимать до 4000 символов.');
+      context.value = draft;
+      context.focus();
+      context.setSelectionRange(draft.length,draft.length);
+      setFileStatus('Список добавлен. Проверь задачи и дополни сроки, длительность и доступное время.');
+    } catch (failure) {
+      if (isCurrent(job)) setFileStatus(failure.message || 'Не удалось прочитать файл.');
+    } finally {
+      if (fileJob === job) {
+        fileJob = undefined;
+        syncAttachment();
+      }
+    }
+  };
+
   function setBusy(value) {
     loading(value);
     for (const control of [context, message, copyAnswer, $('skill-submit'), $('skill-back'), $('skill-finish')]) control.disabled = value;
+    syncAttachment();
     updateSubmit(value);
   }
 
@@ -88,9 +152,11 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     const topic = topics[session.topic];
     const showFeedbackGuide = session.topic === 'feedback';
     const canRetry = showFeedbackGuide && session.history.length > 0 && !session.complete;
-    $('skill-layout').classList.toggle('chat-layout', showFeedbackGuide);
+    $('time-guide').hidden = showFeedbackGuide;
     $('feedback-guide').hidden = !showFeedbackGuide;
     $('feedback-instructions').hidden = !showFeedbackGuide;
+    $('time-instructions').hidden = showFeedbackGuide;
+    $('time-attachment').hidden = showFeedbackGuide || Boolean(session.context);
     $('feedback-rating').hidden = !showFeedbackGuide || !session.complete;
     const work = $('skill-work');
     work.classList.toggle('chat-column', showFeedbackGuide);
@@ -140,6 +206,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     pending = undefined;
     error.hidden = true;
     form.reset();
+    resetAttachment();
     sessionStorage.setItem(storageKey, session.id);
     sessionStorage.removeItem('nt-current-session');
     render();
@@ -175,7 +242,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
 
   form.onsubmit = async event => {
     event.preventDefault();
-    if (isBusy() || !session || session.complete) return;
+    if (isBusy() || fileJob || !session || session.complete) return;
     const preparing = isPreparing();
     const step = preparing ? 'prepare' : 'turn';
     const input = preparing
@@ -214,7 +281,10 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       error.hidden = false;
     } finally { setBusy(false); }
   };
-  $('skill-back').onclick = $('skill-return').onclick = () => show('topics');
+  $('skill-back').onclick = $('skill-return').onclick = () => {
+    resetAttachment();
+    show('topics');
+  };
 
   return {
     updateProgress,
@@ -222,6 +292,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     title: () => topics[session?.topic]?.title || '',
     clear() {
       session = pending = undefined;
+      resetAttachment();
       sessionStorage.removeItem(storageKey);
     },
     async restore() {
