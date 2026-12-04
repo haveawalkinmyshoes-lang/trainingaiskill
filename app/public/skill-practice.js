@@ -57,8 +57,10 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   }
 
   function updateSubmit(value) {
-    const submit = topics[session?.topic]?.submit;
-    const label = isPreparing() ? 'Продолжить →' : submit || 'Получить разбор →';
+    let label = topics[session?.topic]?.submit || 'Получить разбор →';
+    if (isPreparing()) {
+      label = session.context ? 'Дополнить контекст разговора' : 'Дать контекст разговора';
+    }
     $('skill-submit').textContent = value ? 'Тренер отвечает…' : label;
   }
 
