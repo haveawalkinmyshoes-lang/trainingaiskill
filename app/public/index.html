@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=exercise-statistics-1">
-  <script type="module" src="/app.js?v=exercise-statistics-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=delegation-1">
+  <script type="module" src="/app.js?v=delegation-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -43,6 +43,7 @@
               <dt>Управление временем</dt><dd data-progress-topic="time"></dd>
               <dt>Целеполагание</dt><dd data-progress-topic="goals"></dd>
               <dt>Улучшение рабочих процессов</dt><dd data-progress-topic="pdca"></dd>
+              <dt>Делегирование</dt><dd data-progress-topic="delegation"></dd>
             </dl>
             <section class="exercise-history-panel" aria-labelledby="exercise-history-title">
               <h2 id="exercise-history-title">История тренировок</h2>
@@ -88,6 +89,12 @@
           <p id="pdca-unlock" class="skill-unlock"></p>
           <div class="topic-footer"><button id="enter-pdca" class="primary-button" type="button" aria-describedby="pdca-unlock" disabled>Улучшить процесс</button></div>
         </article>
+        <article id="delegation-card" class="topic-card" hidden>
+          <h2>Делегирование</h2>
+          <p>Потренируйся передавать рабочую задачу коллеге и договариваться о результате, полномочиях и поддержке.</p>
+          <p id="delegation-unlock" class="skill-unlock"></p>
+          <div class="topic-footer"><button id="enter-delegation" class="primary-button" type="button" aria-describedby="delegation-unlock" disabled>Делегировать задачу</button></div>
+        </article>
       </div>
     </section>
     <section id="skill-view" class="view" hidden>
@@ -117,6 +124,12 @@
               <li><p>Предложи одно изменение и распиши его проверку по четырём шагам.</p></li>
               <li><p>Получи рекомендации тренера и доработай цикл.</p></li>
               <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
+            </ol>
+            <ol id="delegation-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
+              <li><p>Опиши задачу, кому хочешь её передать и какой результат нужен.</p></li>
+              <li><p>Напиши, что скажешь коллеге. Обозначь полномочия, доступную помощь и время сверки.</p></li>
+              <li><p>Тренер сыграет роль коллеги и задаст один вопрос.</p></li>
+              <li><p>Ответь на вопрос и получи рекомендации. После завершения ответь на три вопроса опроса.</p></li>
             </ol>
           </div>
           <details id="pdca-example" class="pdca-example" hidden>
@@ -337,6 +350,43 @@
               <section class="smart-guide-item" data-letter="act">
                 <h3>Act · Действуй</h3>
                 <p class="criterion-definition">Реши, как закрепишь улучшение при успехе и что проверишь в следующем цикле, если цель не достигнута.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p><p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+            </div>
+          </div>
+        </aside>
+        <aside id="delegation-guide" class="session-aside" aria-labelledby="delegation-guide-title" hidden>
+          <div class="aside-card">
+            <h2 id="delegation-guide-title">Шпаргалка по делегированию</h2>
+            <div id="delegation-criteria">
+              <section class="smart-guide-item" data-letter="outcome">
+                <h3>Результат</h3>
+                <p class="criterion-definition">Скажи, что должно быть готово, к какому сроку и как проверить результат.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p><p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+              <section class="smart-guide-item" data-letter="authority">
+                <h3>Полномочия</h3>
+                <p class="criterion-definition">Обозначь, что коллега решает сам и что нужно согласовать.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p><p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+              <section class="smart-guide-item" data-letter="resources">
+                <h3>Ресурсы</h3>
+                <p class="criterion-definition">Уточни, где взять данные и инструменты и к кому обратиться за помощью.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p><p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+              <section class="smart-guide-item" data-letter="checkpoint">
+                <h3>Контрольная точка</h3>
+                <p class="criterion-definition">Договорись, когда сверить прогресс и в каком случае предупредить раньше.</p>
+                <strong class="criterion-status">Ещё не проверено</strong>
+                <p class="criterion-reason"></p><p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
+              </section>
+              <section class="smart-guide-item" data-letter="understanding">
+                <h3>Проверка понимания</h3>
+                <p class="criterion-definition">Предложи коллеге задать вопросы или своими словами назвать первый шаг.</p>
                 <strong class="criterion-status">Ещё не проверено</strong>
                 <p class="criterion-reason"></p><p class="criterion-recommendation" hidden><strong>Рекомендация:</strong> <span></span></p>
               </section>

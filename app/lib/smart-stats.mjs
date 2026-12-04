@@ -77,9 +77,12 @@ export class SmartStats{
   completeSkill(session) {
     const {id,name} = this.identity(session.employee, session.progressOwner);
     const last = session.history?.at(-1);
+    const submission = session.topic==='delegation' && last && session.history[0].question
+      ? session.history.map(turn=>[turn.message,turn.question && 'Коллега: '+turn.question].filter(Boolean).join('\n\n')).join('\n\n')
+      : last?.message;
     const result = last ? JSON.stringify({
       context:session.context,
-      submission:last.message,
+      submission,
       review:[last.reply,last.review].filter(Boolean).join('\n\n')
     }) : null;
     this.db.prepare(`INSERT INTO skill_completions(id, employee_id, topic, name, started_at, finished_at, result)
@@ -90,7 +93,7 @@ export class SmartStats{
     const {id,name} = this.identity(session.employee,session.progressOwner);
     this.db.prepare(`INSERT INTO skill_attempts(id,employee_id,topic,name,started_at,answers)
       VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET answers=excluded.answers`)
-      .run(session.id,id,session.topic,name,session.createdAt,session.history.length);
+      .run(session.id,id,session.topic,name,session.createdAt,session.history.filter(turn=>turn.review).length);
   }
   completedExercises(employee,owner){
     const {id} = this.identity(employee,owner);
@@ -151,7 +154,7 @@ export class SmartStats{
   }
   own(id,employee,owner,scope){
     const query = scope === 'skills'
-      ? "SELECT 'completed' AS status, topic FROM skill_completions WHERE id=? AND employee_id=? AND topic IN ('feedback','goals','pdca')"
+      ? "SELECT 'completed' AS status, topic FROM skill_completions WHERE id=? AND employee_id=? AND topic IN ('feedback','goals','pdca','delegation')"
       : 'SELECT * FROM trainings WHERE id=? AND employee_id=?';
     const record = this.db.prepare(query).get(id,this.identity(employee,owner).id);
     if (!record) throw fail('Тренировка не найдена',404);

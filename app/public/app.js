@@ -14,7 +14,7 @@ const employeeContact = $('employee-contact');
 const resultDialog = $('exercise-result');
 const exerciseTitles = {
   smart:'Постановка задач по SMART', feedback:'Обратная связь', time:'Управление временем',
-  goals:'Целеполагание', pdca:'Улучшение рабочих процессов'
+  goals:'Целеполагание', pdca:'Улучшение рабочих процессов', delegation:'Делегирование'
 };
 let adminContactEmail = '';
 let historyCache = null;
@@ -211,7 +211,7 @@ async function openExerciseResult(id,topic) {
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src.replace('.webp','-favicon.webp');}
 function busy(value){state.busy=value;document.body.classList.toggle('busy',value);$('message-input').disabled=value||!state.session;for(const id of ['insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','breadcrumb-topics'])$(id).disabled=value;skillUI?.syncButtons();composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
-const feedbackHeadings = /^(Открытие|Конкретика|Влияние|Решение|Поддержка|Приоритет для доработки|Цель|Вклад в приоритет|Ключевые результаты|Измеримость|Проверка прогресса|Plan|Do|Check|Act):/;
+const feedbackHeadings = /^(Открытие|Конкретика|Влияние|Решение|Поддержка|Приоритет для доработки|Цель|Вклад в приоритет|Ключевые результаты|Измеримость|Проверка прогресса|Результат|Полномочия|Ресурсы|Контрольная точка|Проверка понимания|Plan|Do|Check|Act):/;
 function feedbackParagraph(block) {
   const paragraph = el('p','feedback-paragraph');
   const heading = block.match(feedbackHeadings)?.[0];
@@ -383,7 +383,7 @@ async function init(){
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     historyCache = await makeHistoryCache(catalog.introTourKey,catalog.historyCacheKey).catch(()=>null);
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js?v=survey-actions-1');
+      const {createSkillPractice} = await import('/skill-practice.js?v=delegation-1');
       skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:rememberCompletion});
     }
     skillUI?.updateProgress(catalog.skillProgress);

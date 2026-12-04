@@ -6,7 +6,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
 import {SmartTrainer,loadSmartInstruction,smartGuide} from './lib/smart-trainer.mjs';
 import {SmartStats} from './lib/smart-stats.mjs';
-import {goalReviewText,loadOkrInstruction,loadPdcaInstruction,SkillPractice} from './lib/skill-practice.mjs';
+import {goalReviewText,loadDelegationInstruction,loadOkrInstruction,loadPdcaInstruction,SkillPractice} from './lib/skill-practice.mjs';
 import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart-media.mjs';
 import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
@@ -90,7 +90,7 @@ export async function createApp(options={}){
   }
   const alertTopics={
     smart:'Постановка задач по SMART', feedback:'Обратная связь',
-    goals:'Целеполагание', pdca:'Улучшение рабочих процессов'
+    goals:'Целеполагание', pdca:'Улучшение рабочих процессов', delegation:'Делегирование'
   };
   let sendingAlerts=false, closing=false;
   async function deliverRatingAlerts(){
@@ -137,13 +137,16 @@ export async function createApp(options={}){
   const {text:pdcaInstruction, source:pdcaInstructionSource} = await loadPdcaInstruction(
     options.pdcaInstructionFile ?? (hosted ? '/etc/secrets/pdca-coach.txt' : undefined)
   );
+  const {text:delegationInstruction, source:delegationInstructionSource} = await loadDelegationInstruction(
+    options.delegationInstructionFile ?? (hosted ? '/etc/secrets/delegation-coach.txt' : undefined)
+  );
   const skillPractice = new SkillPractice(call, session => countPracticeRequest(session, 'text'), stats, {
-    feedbackInstruction, okrInstruction, pdcaInstruction, timeEnabled:Boolean(feedbackInstruction)
+    feedbackInstruction, okrInstruction, pdcaInstruction, delegationInstruction, timeEnabled:Boolean(feedbackInstruction)
   });
   const statsStorage=()=>({...stats.storage(),durableAcrossDeploys:stats.persistent&&!hosted});
   const bridge=createAdminBridge({settings:adminConfig,
     status:()=>({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local',hosting:hosted?'production':'local',
-      topics:feedbackInstruction ? ['Постановка задач по SMART','Обратная связь','Управление временем','Целеполагание'] : ['Постановка задач по SMART'],
+      topics:feedbackInstruction ? [alertTopics.smart,alertTopics.feedback,'Управление временем',alertTopics.goals,alertTopics.pdca,alertTopics.delegation] : [alertTopics.smart],
       ai:{configured:Boolean(connection.key),model:connection.model,style:connection.style,callsInCurrentWindow:aiCalls,windowStartedAt:new Date(usageStart).toISOString(),limitPerDay:Number(process.env.MAX_AI_CALLS_PER_DAY||200),lastFailure:lastAIFailure,lastSuccessAt:lastAISuccessAt},
       access:{required:access.required,allowlistConfigured:access.people.size>0,codeVerification,bitrixConfigured:Boolean(sendCode)},
       dataStorage:statsStorage(),ratingAlertsConfigured:Boolean(sendRatingAlert)}),
@@ -157,7 +160,7 @@ export async function createApp(options={}){
     const send=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
     try{
       if(req.method==='GET'&&req.url==='/healthz')return send({
-        ok:true, revision:process.env.RENDER_GIT_COMMIT||'local', pdcaInstructionSource
+        ok:true, revision:process.env.RENDER_GIT_COMMIT||'local', pdcaInstructionSource, delegationInstructionSource
       });
       const host=req.headers.host||'';
       const publicUrl=hosted&&(process.env.PUBLIC_URL||process.env.RENDER_EXTERNAL_URL);
@@ -231,7 +234,7 @@ export async function createApp(options={}){
         if (req.method === 'GET' && url.pathname === '/api/account/progress') {
           const employee = access.current(owner);
           if (!employee) throw httpError('Войдите, чтобы посмотреть личную статистику.',401);
-          const topics = ['smart','feedback','time','goals','pdca'];
+          const topics = ['smart','feedback','time','goals','pdca','delegation'];
           return send({completed:Object.fromEntries(topics.map(topic => [topic,stats.completedCount(topic,employee,owner)])),adminEmail});
         }
         if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
@@ -353,11 +356,11 @@ export async function createApp(options={}){
       assets['/vendor/SHEETJS-LICENSE.txt'] = ['vendor/SHEETJS-LICENSE.txt','text/plain'];
       assets['/login-background.webp'] = ['login-background.webp','image/webp'];
       assets['/exercise-backgrounds/feedback.webp'] = ['exercise-backgrounds/feedback.webp','image/webp'];
-      for (const topic of ['smart','time','goals','pdca']) {
+      for (const topic of ['smart','time','goals','pdca','delegation']) {
         const image = 'exercise-backgrounds/'+topic+'-dialogue.webp';
         assets['/'+image] = [image,'image/webp'];
       }
-      for (const topic of ['smart','feedback','time','goals','pdca']) {
+      for (const topic of ['smart','feedback','time','goals','pdca','delegation']) {
         const image = 'skill-backgrounds/'+topic+'.webp';
         assets['/'+image] = [image,'image/webp'];
       }

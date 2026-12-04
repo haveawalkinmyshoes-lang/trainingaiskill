@@ -1,14 +1,13 @@
 import {readWorkbookFile} from '/composer-inputs.js';
 
-const afterFeedback = 'Откроется после двух завершённых тренировок по обратной связи.';
+const unlockHint = 'Откроется после двух завершённых тренировок по постановке задач по SMART.';
 const topics = {
   feedback: {
     title: 'Обратная связь',
     situation: 'С кем предстоит разговор, что произошло и чего ты хочешь добиться?',
     firstMessage: 'Предоставь обратную связь. Шпаргалка справа поможет это сделать.',
     submit: 'Дать обратную связь',
-    nextMessage: 'Попробуешь еще раз?',
-    unlockHint: 'Откроется после двух завершённых разговоров по SMART.'
+    nextMessage: 'Попробуешь еще раз?'
   },
   time: {
     title: 'Управление временем',
@@ -16,8 +15,7 @@ const topics = {
     situation: 'Твои задачи на день, неделю и месяц',
     firstMessage: 'Какие инструменты будешь использовать и как?',
     nextMessage: 'Как ты доработаешь план?',
-    reply: 'Проверка плана',
-    unlockHint: afterFeedback
+    reply: 'Проверка плана'
   },
   goals: {
     title: 'Целеполагание',
@@ -25,8 +23,7 @@ const topics = {
     situation: 'Какой результат команды ты хочешь изменить за квартал и зачем?',
     firstMessage: 'Сформулируй одну цель, три ключевых результата и запланируй проверку прогресса.',
     submit: 'Получить рекомендации',
-    nextMessage: 'Как ты доработаешь цель и ключевые результаты?',
-    unlockHint: afterFeedback
+    nextMessage: 'Как ты доработаешь цель и ключевые результаты?'
   },
   pdca: {
     title: 'Улучшение рабочих процессов',
@@ -34,8 +31,15 @@ const topics = {
     situation: 'Какой рабочий процесс ты хочешь улучшить и что в нём регулярно идёт не так?',
     firstMessage: 'Опиши проверку одного изменения по шагам Plan, Do, Check и Act.',
     submit: 'Получить рекомендации',
-    nextMessage: 'Как ты доработаешь свой цикл?',
-    unlockHint: afterFeedback
+    nextMessage: 'Как ты доработаешь свой цикл?'
+  },
+  delegation: {
+    title: 'Делегирование',
+    inlinePrompt: true,
+    situation: 'Какую задачу ты хочешь передать, кому и какой результат нужен?',
+    firstMessage: 'Представь, что коллега перед тобой. Как ты передашь ему задачу?',
+    submit: 'Передать задачу',
+    nextMessage: 'Как ты уточнишь договорённость с коллегой?'
   }
 };
 const storageKey = 'nt-current-skill';
@@ -118,7 +122,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
 
   function updateProgress(value) {
     progress = value;
-    for (const [id, topic] of Object.entries(topics)) {
+    for (const id of Object.keys(topics)) {
       const card = $(id+'-card');
       const item = progress?.[id];
       card.hidden = !item;
@@ -126,7 +130,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
       card.classList.toggle('skill-locked', !item.unlocked);
       const note = $(id+'-unlock');
       note.hidden = item.unlocked;
-      note.textContent = item.unlocked ? '' : `${topic.unlockHint} Завершено ${item.completed} из ${progress.required}.`;
+      note.textContent = item.unlocked ? '' : `${unlockHint} Завершено ${item.completed} из ${progress.required}.`;
     }
     syncButtons();
   }
@@ -216,6 +220,8 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     let label = topics[session?.topic]?.submit || 'Получить разбор';
     if (isPreparing()) {
       label = session.context ? 'Дополнить контекст разговора' : 'Дать контекст разговора';
+    } else if (session?.topic === 'delegation' && session.history.length) {
+      label = session.history.at(-1)?.question ? 'Ответить коллеге' : 'Отправить доработку';
     }
     $('skill-submit').textContent = value ? 'Тренер отвечает…' : label;
   }
@@ -232,9 +238,10 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     }
     if (!session.ready && session.question) coach(session.question);
     if (session.ready && (!topic.inlinePrompt || session.context)) coach(topic.firstMessage);
-    for (const {message, review} of session.history) {
+    for (const {message, question, review} of session.history) {
       user(message);
-      coach(review,'Твой Нейротренер · рекомендации','feedback-review');
+      if (question) coach(question,'Коллега');
+      if (review) coach(review,'Твой Нейротренер · рекомендации','feedback-review');
     }
     history.replaceChildren(...messages);
     renderCriteria(session.history.at(-1)?.criteria, $(session.topic+'-criteria'));
@@ -245,7 +252,9 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     const dialogue = session.topic !== 'time';
     $('skill-view').dataset.topic = session.topic;
     $('skill-layout').classList.toggle('goals-layout',session.topic === 'goals');
-    const canRetry = dialogue && session.history.length > 0 && !session.complete;
+    const hasReview = Boolean(session.history.at(-1)?.review);
+    const colleagueQuestion = session.topic === 'delegation' && session.history.at(-1)?.question;
+    const canRetry = dialogue && hasReview && !session.complete;
     for (const id of Object.keys(topics)) {
       $(id+'-guide').hidden = $(id+'-instructions').hidden = id !== session.topic;
     }
@@ -263,14 +272,14 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     prompt.replaceChildren(...(inlinePrompt ? [messageRow({role:'coach',text:topic.firstMessage},'Твой Нейротренер')] : []));
     $('feedback-retry').hidden = !canRetry;
     $('skill-context-label').classList.toggle('sr-only',dialogue);
-    $('skill-message-label').classList.toggle('sr-only',dialogue && !canRetry);
+    $('skill-message-label').classList.toggle('sr-only',dialogue && !canRetry && !colleagueQuestion);
     $('skill-title').textContent = topic.title;
     $('skill-instruction').hidden = !topic.instruction;
     $('skill-instruction').textContent = topic.instruction || '';
     $('skill-context-label').textContent = topic.situation;
     $('skill-message-label').textContent = isPreparing()
       ? session.question
-      : session.history.length ? topic.nextMessage : topic.firstMessage;
+      : colleagueQuestion ? 'Что ты ответишь коллеге?' : session.history.length ? topic.nextMessage : topic.firstMessage;
     $('skill-context-field').hidden = !dialogue || Boolean(session.context);
     context.required = dialogue && !session.context;
     $('skill-message-field').hidden = isPreparing() && !session.context;
@@ -287,7 +296,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     }
     updateSubmit(isBusy());
     form.hidden = session.complete;
-    $('skill-finish').hidden = session.complete || session.history.length === 0;
+    $('skill-finish').hidden = session.complete || !hasReview;
     $('skill-complete').hidden = !session.complete;
     $('time-finish-actions').hidden = !session.complete || dialogue;
   }

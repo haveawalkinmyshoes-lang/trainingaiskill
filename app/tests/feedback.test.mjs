@@ -5,7 +5,7 @@ import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createApp} from '../server.mjs';
-import {loadPdcaInstruction, SkillPractice} from '../lib/skill-practice.mjs';
+import {loadDelegationInstruction, loadPdcaInstruction, SkillPractice} from '../lib/skill-practice.mjs';
 
 const instruction = 'Локальная инструкция из файла для проверки подстановки.';
 const orderedSteps = ['opening','specifics','impact','solution','support'];
@@ -20,6 +20,10 @@ test('Сервер в режиме Render читает инструкции из
   await writeFile(pdcaPrompt,'\n  \n');
   assert.equal((await loadPdcaInstruction(pdcaPrompt)).source,'built-in');
   await writeFile(pdcaPrompt,pdcaInstruction);
+  const delegationPrompt = path.join(temp,'delegation-coach.txt');
+  const delegationInstruction = 'Ты — тренер по делегированию. Это тестовая инструкция из файла.';
+  assert.equal((await loadDelegationInstruction(delegationPrompt)).source,'built-in');
+  await writeFile(delegationPrompt,delegationInstruction);
   const employee = {fullName:'Тестовый Сотрудник'};
   const otherEmployee = {fullName:'Мария Проверочная'};
   const alerts=[];
@@ -27,8 +31,23 @@ test('Сервер в режиме Render читает инструкции из
     sendRatingAlert:async message=>{ alerts.push(message); },
     hosted:true, accessRequired:true, codeVerification:false,
     employeeAllowlist:[employee,otherEmployee], statsPath:':memory:',
-    connection:{key:'test'}, feedbackInstructionFile:prompt, pdcaInstructionFile:pdcaPrompt,
+    connection:{key:'test'}, feedbackInstructionFile:prompt, pdcaInstructionFile:pdcaPrompt,delegationInstructionFile:delegationPrompt,
     call:async (_connection, system, input, schema, name) => {
+      if (name==='trainer_delegation_question') {
+        assert.equal(system,delegationInstruction);
+        assert.equal(input.stage,'roleplay');
+        assert.deepEqual(schema.required,['onTopic','question']);
+        return {onTopic:true,question:'Могу ли я сам согласовать изменения с клиентом?'};
+      }
+      if (name==='trainer_delegation') {
+        assert.equal(system,delegationInstruction);
+        assert.equal(input.stage,'review');
+        assert.match(input.initialExchange.question,/согласовать изменения/);
+        assert.equal(input.message,'Можешь согласовать мелкие правки.');
+        return {onTopic:true,steps:Object.fromEntries(schema.properties.steps.required.map(key=>[
+          key,{met:key!=='understanding',observation:'Договорённость обозначена.',improvement:key==='understanding'?'Попроси назвать первый шаг.':''}
+        ])),priority:'Уточни первый шаг.'};
+      }
       if (name === 'trainer_pdca') {
         assert(system.startsWith(pdcaInstruction+'\n'));
         assert.equal(input.situation,'Заявки возвращаются на уточнение.');
@@ -78,6 +97,7 @@ test('Сервер в режиме Render читает инструкции из
   });
   const health = await (await fetch(launch+'/healthz')).json();
   assert.equal(health.pdcaInstructionSource,'file');
+  assert.equal(health.delegationInstructionSource,'file');
   assert(!JSON.stringify(health).includes(pdcaInstruction));
   let cookie,csrf;
   async function api(route, input, status=200) {
@@ -140,7 +160,7 @@ test('Сервер в режиме Render читает инструкции из
   assert.equal(stats.claimRatingAlert(Date.now()),undefined);
   const olderCompletion = {id:'feedback-2', topic:'feedback', employee, progressOwner:'unused'};
   stats.completeSkill(olderCompletion);
-  assert.deepEqual((await api('account/progress')).completed,{smart:5,feedback:2,time:0,goals:0,pdca:0});
+  assert.deepEqual((await api('account/progress')).completed,{smart:5,feedback:2,time:0,goals:0,pdca:0,delegation:0});
   await api('smart/statistics',undefined,403);
   const pdca = await api('skills/sessions',{topic:'pdca'},201);
   const {history} = await api('skills/sessions/'+pdca.id+'/turn',{
@@ -151,7 +171,7 @@ test('Сервер в режиме Render читает инструкции из
   assert.doesNotMatch(history[0].review,/\bPDCA\b/i);
   assert.equal(history[0].criteria.act.met,false);
   assert.equal((await api('skills/sessions/'+pdca.id+'/finish',{})).complete,true);
-  assert.deepEqual((await api('account/progress')).completed,{smart:5,feedback:2,time:0,goals:0,pdca:1});
+  assert.deepEqual((await api('account/progress')).completed,{smart:5,feedback:2,time:0,goals:0,pdca:1,delegation:0});
   const [time] = stats.exerciseTime();
   assert.equal(time.name,employee.fullName);
   assert.deepEqual(Object.keys(time.byTopic).sort(),['feedback','pdca']);
@@ -179,40 +199,45 @@ test('Сервер в режиме Render читает инструкции из
   assert.equal(report.items.find(item=>item.id==='old-goals').status,'completed');
   assert.equal(report.items.find(item=>item.id==='old-goals').answers,null);
   assert.equal(report.totals.completed,9);
+  const delegation = await api('skills/sessions',{topic:'delegation'},201);
+  const delegationRoute = 'skills/sessions/'+delegation.id;
+  const handoff={requestId:'handoff',context:'Передаю коллеге подготовку отчёта.',message:'Подготовь отчёт к пятнице, черновик обсудим в среду.'};
+  const asked=await api(delegationRoute+'/turn',handoff);
+  assert.deepEqual((await api(delegationRoute+'/turn',handoff)).history,asked.history);
+  assert.deepEqual(asked.history,[{message:handoff.message,question:'Могу ли я сам согласовать изменения с клиентом?'}]);
+  await api(delegationRoute+'/finish',{},409);
+  const reviewed=await api(delegationRoute+'/turn',{requestId:'reply',message:'Можешь согласовать мелкие правки.'});
+  assert.deepEqual(Object.keys(reviewed.history[1].criteria),['outcome','authority','resources','checkpoint','understanding']);
+  const finished=await api(delegationRoute+'/finish',{});
+  assert.match(finished.historyEntry.result.submission,/Подготовь отчёт[\s\S]*Коллега:[\s\S]*Можешь согласовать/);
+  assert.match(finished.historyEntry.result.review,/Проверка понимания:/);
+  await api('skills/ratings/'+delegation.id,answers);
+  assert.equal((await api('skills/ratings/'+delegation.id)).rating.improvement,answers.improvement);
+  assert.equal((await api('account/progress')).completed.delegation,1);
   await api('auth/logout',{});
   await api('account/progress',undefined,401);
   await api('auth/status');
   await api('auth/login',otherEmployee);
   assert.deepEqual((await api('account/history')).items,[]);
   await api('account/history/'+session.id,undefined,404);
-  assert.deepEqual((await api('account/progress')).completed,{smart:0,feedback:0,time:0,goals:0,pdca:0});
+  assert.deepEqual((await api('account/progress')).completed,{smart:0,feedback:0,time:0,goals:0,pdca:0,delegation:0});
 });
 
-test('Две завершённые тренировки открывают следующие блоки, пилот входит сразу', () => {
+test('Две завершённые тренировки по SMART открывают все блоки, пилот входит сразу', () => {
   const pilot = {fullName:'Тестовый Пилот'};
   const employee = {fullName:'Тестовый Сотрудник'};
-  const completed = {smart:0,feedback:0,time:0};
+  let smart = 0;
+  const topics = ['feedback','time','goals','pdca','delegation'];
   const practice = new SkillPractice(() => {}, () => {}, {
-    completedCount: topic => completed[topic]
+    completedCount: topic => { assert.equal(topic,'smart'); return smart; }
   }, {feedbackInstruction:instruction,timeEnabled:true,isPilot:person => person === pilot});
 
-  assert.equal(practice.start('feedback','pilot',pilot,'pilot',{key:'test'}).topic,'feedback');
-  assert.equal(practice.start('time','pilot',pilot,'pilot',{key:'test'}).topic,'time');
-  assert.equal(practice.start('goals','pilot',pilot,'pilot',{key:'test'}).topic,'goals');
-  assert.equal(practice.start('pdca','pilot',pilot,'pilot',{key:'test'}).topic,'pdca');
-  assert.throws(() => practice.start('feedback','employee',employee,'employee',{key:'test'}),{status:403});
-  assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
-  completed.smart = 1;
-  assert.throws(() => practice.start('feedback','employee',employee,'employee',{key:'test'}),{status:403});
-  completed.smart = 2;
-  assert.equal(practice.start('feedback','employee',employee,'employee',{key:'test'}).topic,'feedback');
-  assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
-  completed.feedback = 1;
-  assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
-  assert.throws(() => practice.start('goals','employee',employee,'employee',{key:'test'}),{status:403});
-  assert.throws(() => practice.start('pdca','employee',employee,'employee',{key:'test'}),{status:403});
-  completed.feedback = 2;
-  assert.equal(practice.start('time','employee',employee,'employee',{key:'test'}).topic,'time');
-  assert.equal(practice.start('goals','employee',employee,'employee',{key:'test'}).topic,'goals');
-  assert.equal(practice.start('pdca','employee',employee,'employee',{key:'test'}).topic,'pdca');
+  for (const topic of topics) assert.equal(practice.start(topic,'pilot',pilot,'pilot',{key:'test'}).topic,topic);
+  for (smart of [0,1]) {
+    for (const topic of topics) assert.throws(()=>practice.start(topic,'employee',employee,'employee',{key:'test'}),{status:403});
+  }
+  smart = 2;
+  for (const topic of [...topics].reverse()) {
+    assert.equal(practice.start(topic,'employee',employee,'employee',{key:'test'}).topic,topic);
+  }
 });

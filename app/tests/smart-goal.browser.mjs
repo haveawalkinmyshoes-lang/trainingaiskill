@@ -41,6 +41,18 @@ const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPat
   voiceCalls++;assert.equal(audio.mime,'audio/webm');assert(audio.bytes.length>4);
   return 'Подготовить отчёт до понедельника.';
 }, call:async(c,instruction,input,schema,name,_fetch,transport)=>{
+  if(name==='trainer_delegation_question') {
+    assert.match(instruction,/Роль/);
+    assert.equal(input.stage,'roleplay');
+    return {onTopic:true,question:'Могу ли я сам согласовать изменения с клиентом?'};
+  }
+  if(name==='trainer_delegation') {
+    assert.equal(input.stage,'review');
+    assert.match(input.initialExchange.question,/согласовать изменения/);
+    return {onTopic:true,steps:Object.fromEntries(schema.properties.steps.required.map(key=>[
+      key,{met:key!=='understanding',observation:'Договорённость обозначена.',improvement:key==='understanding'?'Попроси назвать первый шаг.':''}
+    ])),priority:'Уточни первый шаг.'};
+  }
   if(name==='smart_image_goals'){
     imageCalls++;assert.match(transport.image,/^data:image\/png;base64,/);
     return {goals:['Проверить все заявки до пятницы.','Уточнить сроки по проектам.']};
@@ -126,6 +138,7 @@ try{
   await anotherBrowser.locator('#login-submit').click();
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
   assert(await anotherBrowser.locator('#intro-tour').isHidden());
+  assert(await anotherBrowser.locator('#enter-delegation').isDisabled());
   for (let index=0; index<2; index++) {
     const employee={fullName:'Сидорова Анна'};
     const {id,name}=app.stats.identity(employee,'test');
@@ -133,6 +146,50 @@ try{
       .run('intro-test-'+index,id,name,Date.now());
   }
   await anotherBrowser.reload();
+  const delegationCard=anotherBrowser.locator('#delegation-card');
+  const coverHeading=delegationCard.getByRole('heading',{name:'Делегирование'});
+  await coverHeading.scrollIntoViewIfNeeded();
+  const bounds=await coverHeading.boundingBox();
+  const point={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2};
+  assert.equal(await anotherBrowser.evaluate(({x,y})=>document.elementFromPoint(x,y).closest('button')?.id,point),'enter-delegation');
+  assert.equal(await delegationCard.evaluate(node=>getComputedStyle(node,'::before').opacity),'0.76');
+  assert.match(await delegationCard.evaluate(node=>getComputedStyle(node,'::before').backgroundImage),/\/skill-backgrounds\/delegation\.webp/);
+  const delegationCreated=anotherBrowser.waitForResponse(response=>response.url().endsWith('/api/skills/sessions')&&response.request().method()==='POST');
+  await anotherBrowser.mouse.click(point.x,point.y);
+  const {id:delegationId}=await (await delegationCreated).json();
+  await anotherBrowser.locator('#delegation-guide').waitFor();
+  assert.equal(new URL(anotherBrowser.url()).hash,'#/exercise/delegation');
+  assert.match(await anotherBrowser.locator('main').evaluate(node=>getComputedStyle(node).backgroundImage),/\/exercise-backgrounds\/delegation-dialogue\.webp/);
+  assert.equal(await anotherBrowser.locator('#delegation-guide .smart-guide-item').count(),5);
+  await anotherBrowser.locator('#skill-context').fill('Передаю коллеге подготовку отчёта.');
+  await anotherBrowser.locator('#skill-message').fill('Подготовь отчёт к пятнице, черновик обсудим в среду.');
+  await anotherBrowser.getByRole('button',{name:'Передать задачу',exact:true}).click();
+  await anotherBrowser.getByText('Могу ли я сам согласовать изменения с клиентом?').waitFor();
+  assert(await anotherBrowser.locator('#skill-finish').isHidden());
+  assert.equal(await anotherBrowser.locator('#delegation-criteria .smart-met').count(),0);
+  await anotherBrowser.locator('#skill-message').fill('Можешь самостоятельно согласовать мелкие правки.');
+  await anotherBrowser.getByRole('button',{name:'Ответить коллеге'}).click();
+  await anotherBrowser.locator('#delegation-criteria .smart-open').waitFor();
+  assert.equal(await anotherBrowser.locator('#delegation-criteria .smart-met').count(),4);
+  await anotherBrowser.locator('#skill-finish').click();
+  await anotherBrowser.locator('#rating-section').waitFor();
+  await anotherBrowser.locator('label[for="usefulness-5"]').click();
+  await anotherBrowser.locator('label[for="feedbackQuality-5"]').click();
+  await anotherBrowser.locator('#rating-improvement').fill('Всё устроило.');
+  await anotherBrowser.locator('#save-rating').click();
+  await anotherBrowser.getByText('Спасибо! Оценки и ответ сохранены.',{exact:true}).waitFor();
+  await anotherBrowser.reload();
+  await anotherBrowser.getByRole('button',{name:'Попробовать ещё раз'}).waitFor();
+  assert.equal(await anotherBrowser.locator('#rating-improvement').inputValue(),'Всё устроило.');
+  await anotherBrowser.locator('#employee-top-avatar').click();
+  await anotherBrowser.locator('.exercise-history-item').filter({hasText:'Делегирование'}).waitFor();
+  await anotherBrowser.keyboard.press('Escape');
+  await anotherBrowser.locator('#breadcrumb-topics').click();
+  await anotherBrowser.locator('#topics-view').waitFor();
+  for (const table of ['skill_ratings','skill_completions','skill_attempts']) {
+    const column=table==='skill_ratings'?'session_id':'id';
+    app.stats.db.prepare(`DELETE FROM ${table} WHERE ${column}=?`).run(delegationId);
+  }
   await anotherBrowser.locator('#enter-feedback').click();
   await anotherBrowser.locator('#skill-view').waitFor();
   assert.equal(new URL(anotherBrowser.url()).hash,'#/exercise/feedback');
@@ -157,7 +214,7 @@ try{
   await designPage.locator('#login-full-name').fill('Грачев Антон');
   await designPage.locator('#login-submit').click();
   await designPage.locator('#intro-tour-skip').click();
-  for (const topic of ['smart','feedback','time','goals','pdca']) {
+  for (const topic of ['smart','feedback','time','goals','pdca','delegation']) {
     await designPage.locator('#enter-'+topic).click();
     const exercise=designPage.locator(topic==='smart'?'#chat-view':'#skill-view');
     await exercise.waitFor({state:'visible'});
@@ -439,9 +496,9 @@ try{
   await page.locator('#statistics-code').fill(analyticsCode(secret));await page.locator('#statistics-login button').click();await page.locator('#statistics-content').waitFor({state:'visible'});
   const timing = page.locator('#exercise-time-table tbody');
   assert.match(await timing.locator('th[scope="rowgroup"]').innerText(),/Петров\sИван/);
-  assert.equal(await timing.locator('tr').count(),6);
+  assert.equal(await timing.locator('tr').count(),7);
   assert.deepEqual((await timing.locator('th[scope="row"]').allTextContents()).map(title=>title.replace(/\u00a0/g,' ')),[
-    'Постановка задач','Обратная связь','Управление временем','Целеполагание','Улучшение рабочих процессов','Всего'
+    'Постановка задач','Обратная связь','Управление временем','Целеполагание','Улучшение рабочих процессов','Делегирование','Всего'
   ]);
   assert.match(await timing.locator('td').first().innerText(),/\d+\sс$/);
   const period=page.locator('#statistics-period');

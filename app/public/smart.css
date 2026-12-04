@@ -252,6 +252,10 @@ main:has(> #skill-view[data-topic="pdca"]:not([hidden])) {
   --exercise-page-art: url('/exercise-backgrounds/pdca-dialogue.webp');
 }
 
+main:has(> #skill-view[data-topic="delegation"]:not([hidden])) {
+  --exercise-page-art: url('/exercise-backgrounds/delegation-dialogue.webp');
+}
+
 main:has(> #chat-view:not([hidden])),
 main:has(> #skill-view:not([hidden])) {
   min-height: 100dvh;
@@ -351,6 +355,10 @@ main:has(> #skill-view:not([hidden])) {
 
 #pdca-card {
   --topic-background: url('/skill-backgrounds/pdca.webp');
+}
+
+#delegation-card {
+  --topic-background: url('/skill-backgrounds/delegation.webp');
 }
 
 #topics-view .skill-locked {
@@ -509,11 +517,11 @@ main:has(> #skill-view:not([hidden])) {
   margin-top: 16px;
 }
 
-:is(#feedback-criteria, #goals-criteria, #pdca-criteria) :is(.smart-met, .smart-open) .criterion-definition {
+:is(#feedback-criteria, #goals-criteria, #pdca-criteria, #delegation-criteria) :is(.smart-met, .smart-open) .criterion-definition {
   display: none;
 }
 
-:is(#feedback-criteria, #goals-criteria, #pdca-criteria) :is(.smart-met, .smart-open) .criterion-status {
+:is(#feedback-criteria, #goals-criteria, #pdca-criteria, #delegation-criteria) :is(.smart-met, .smart-open) .criterion-status {
   margin-top: 8px;
 }
 

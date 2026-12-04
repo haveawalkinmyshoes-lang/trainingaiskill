@@ -33,10 +33,10 @@ jobs:
                     '/exercise-backgrounds/feedback.webp': 'app/public/exercise-backgrounds/feedback.webp'}
           for script in ('api.js', 'composer-inputs.js', 'history-cache.js', 'skill-practice.js', 'workbook-reader.js', 'vendor/sheetjs-0.20.3.js'):
               assets['/' + script] = 'app/public/' + script
-          for topic in ('smart', 'time', 'goals', 'pdca'):
+          for topic in ('smart', 'time', 'goals', 'pdca', 'delegation'):
               image = f'/exercise-backgrounds/{topic}-dialogue.webp'
               assets[image] = 'app/public' + image
-          for topic in ('smart', 'feedback', 'time', 'goals', 'pdca'):
+          for topic in ('smart', 'feedback', 'time', 'goals', 'pdca', 'delegation'):
               image = f'/skill-backgrounds/{topic}.webp'
               assets[image] = 'app/public' + image
 
