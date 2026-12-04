@@ -279,7 +279,6 @@ main:has(> #skill-view:not([hidden])) {
 .exercise-instructions {
   margin: calc(-1 * var(--exercise-panel-block-padding)) calc(-1 * var(--exercise-panel-inline-padding)) 16px;
   padding: var(--exercise-panel-block-padding) var(--exercise-panel-inline-padding) 0;
-  background: #fff;
 }
 
 .exercise-instructions .instruction-steps {
@@ -653,6 +652,18 @@ body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin
 body button:hover:not(:disabled):not(:focus-visible):not(.intro-tour-target) {
   outline: none;
   box-shadow: none;
+}
+
+body button:is(#another-goal-after-rating, #time-retry):enabled {
+  color: #000;
+  background-color: #8f7858;
+  border-color: #8f7858;
+}
+
+body button:is(#topics-after-rating, #skill-return):enabled {
+  color: var(--graphite);
+  background-color: #c9d1db;
+  border-color: #c9d1db;
 }
 
 body :is(#nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics, #intro-tour-skip):enabled {

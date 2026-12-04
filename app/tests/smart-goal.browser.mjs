@@ -37,7 +37,7 @@ await writeFile(feedbackInstructionFile,'Помоги подготовиться
 let calls=0;
 let imageCalls=0, voiceCalls=0;
 const secret='browser-test-bridge-secret-long-enough';
-const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPath,feedbackInstructionFile,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'},{fullName:'Сидорова Анна'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
+const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPath,feedbackInstructionFile,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'},{fullName:'Сидорова Анна'},{fullName:'Грачев Антон'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
   voiceCalls++;assert.equal(audio.mime,'audio/webm');assert(audio.bytes.length>4);
   return 'Подготовить отчёт до понедельника.';
 }, call:async(c,instruction,input,schema,name,_fetch,transport)=>{
@@ -151,6 +151,28 @@ try{
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
   await anotherBrowser.close();
   app.stats.db.prepare("DELETE FROM trainings WHERE id IN ('intro-test-0','intro-test-1')").run();
+
+  const designPage=await browser.newPage();
+  await designPage.goto(page.url());
+  await designPage.locator('#login-full-name').fill('Грачев Антон');
+  await designPage.locator('#login-submit').click();
+  await designPage.locator('#intro-tour-skip').click();
+  for (const topic of ['smart','feedback','time','goals','pdca']) {
+    await designPage.locator('#enter-'+topic).click();
+    const exercise=designPage.locator(topic==='smart'?'#chat-view':'#skill-view');
+    await exercise.waitFor({state:'visible'});
+    const [main,guide,instructions]=await exercise.evaluate(node=>[
+      node.querySelector('.chat-column, #skill-work'),
+      node.querySelector('.session-aside:not([hidden]) > .aside-card'),
+      node.querySelector('.exercise-instructions')
+    ].map(panel=>getComputedStyle(panel).backgroundColor));
+    assert.deepEqual([main,guide,instructions],['rgba(255, 255, 255, 0.6)','rgba(255, 255, 255, 0.6)','rgba(0, 0, 0, 0)'],topic);
+    await designPage.locator('#breadcrumb-topics').click();
+    await designPage.locator('#topics-view').waitFor();
+  }
+  await designPage.locator('#sign-out').click();
+  await designPage.locator('#login-view').waitFor();
+  await designPage.close();
   assert.equal(await buttonBackground('#enter-smart'),sampleColor);
   for (const selector of ['#nav-statistics','#sign-out','#breadcrumb-topics']) {
     const style=await page.locator(selector).evaluate(node=>{
@@ -205,6 +227,9 @@ try{
   assert.match(await page.locator('#employee-top-avatar img').getAttribute('src'),/male-/);
   const employeeProfile = page.locator('#employee-profile');
   await employeeProfile.locator('summary').click();
+  assert(await employeeProfile.locator('.employee-progress').evaluate(menu=>
+    menu.lastElementChild.id==='employee-contact' && menu.lastElementChild.previousElementSibling.classList.contains('exercise-history-panel')
+  ));
   const smartCount=employeeProfile.locator('dd[data-progress-topic=smart]').filter({hasText:/^0$/});
   await smartCount.waitFor();
   assert.equal(await smartCount.evaluate(node=>getComputedStyle(node).fontWeight),'400');
@@ -348,6 +373,22 @@ try{
   await page.keyboard.press('Escape');
   await page.setViewportSize({width:1440,height:1050});
   await page.locator('#rating-section').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(calls,4);
+  const localRecords=await page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('nt-history-v1:')).map(([,value])=>value));
+  assert(localRecords.length>0 && localRecords.every(value=>!value.includes('Проверять новые обращения')));
+  const wipedHistory=route=>route.fulfill({json:{items:[]}});
+  const missingResult=route=>route.fulfill({status:404,json:{error:'Тренировка не найдена'}});
+  await page.route('**/api/account/history',wipedHistory);
+  await page.route('**/api/account/history/*',missingResult);
+  await page.reload();
+  await page.locator('#rating-section').waitFor({state:'visible'});
+  await page.locator('#employee-top-name').click();
+  await historyItem.click();
+  await savedResult.getByRole('heading',{name:'Рекомендации тренера'}).waitFor();
+  assert.match(await savedResult.innerText(),/Проверять новые обращения каждый\sчас/);
+  await savedResult.getByRole('button',{name:'Закрыть'}).click();
+  await page.keyboard.press('Escape');
+  await page.unroute('**/api/account/history',wipedHistory);
+  await page.unroute('**/api/account/history/*',missingResult);
   await employeeProfile.locator('summary').click();
   await employeeProfile.locator('dd[data-progress-topic=smart]').filter({hasText:/^1$/}).waitFor();
   await page.keyboard.press('Escape');
@@ -376,6 +417,9 @@ try{
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await saveRating.click();await page.getByText('Спасибо! Оценки и ответ сохранены.',{exact:true}).waitFor();
   assert(await anotherGoal.isVisible() && await returnToSkills.isVisible());
+  assert.deepEqual(await Promise.all(['#save-rating','#another-goal-after-rating','#topics-after-rating'].map(buttonBackground)),[
+    'rgb(90, 122, 147)','rgb(143, 120, 88)','rgb(201, 209, 219)'
+  ]);
   await ratingText.fill('Несохранённая правка');
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await page.reload();await page.locator('label[for="usefulness-5"].selected').waitFor();assert.equal(await page.locator('#feedbackQuality-4').isChecked(),true);assert.equal(await page.locator('#rating-improvement').inputValue(),improvement);

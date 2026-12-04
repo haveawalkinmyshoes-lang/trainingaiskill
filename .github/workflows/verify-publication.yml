@@ -31,7 +31,7 @@ jobs:
           assets = {'/': 'app/public/index.html', '/app.js': 'app/public/app.js', '/smart.css': 'app/public/smart.css', '/typography.js': 'app/public/typography.js',
                     '/login-background.webp': 'app/public/login-background.webp',
                     '/exercise-backgrounds/feedback.webp': 'app/public/exercise-backgrounds/feedback.webp'}
-          for script in ('api.js', 'composer-inputs.js', 'skill-practice.js', 'workbook-reader.js', 'vendor/sheetjs-0.20.3.js'):
+          for script in ('api.js', 'composer-inputs.js', 'history-cache.js', 'skill-practice.js', 'workbook-reader.js', 'vendor/sheetjs-0.20.3.js'):
               assets['/' + script] = 'app/public/' + script
           for topic in ('smart', 'time', 'goals', 'pdca'):
               image = f'/exercise-backgrounds/{topic}-dialogue.webp'

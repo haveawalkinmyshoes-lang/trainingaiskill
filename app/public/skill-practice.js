@@ -289,7 +289,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     form.hidden = session.complete;
     $('skill-finish').hidden = session.complete || session.history.length === 0;
     $('skill-complete').hidden = !session.complete;
-    $('skill-return').hidden = !session.complete || dialogue;
+    $('time-finish-actions').hidden = !session.complete || dialogue;
   }
 
   function renderTimeTools(used) {
@@ -329,23 +329,23 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     else if (session.topic !== 'time') showSkillRating(session.id,false);
   }
 
+  async function start(id) {
+    if (isBusy() || !progress?.[id]?.unlocked) return;
+    const entered = enter('skill',id);
+    setBusy(true);
+    try {
+      const value = await api('skills/sessions', {topic:id});
+      if (window.history.state?.trainerView==='skill') open(value);
+    } catch (failure) {
+      if (entered && window.history.state?.trainerView==='skill') show('topics');
+      toast(failure.message);
+    } finally {
+      setBusy(false);
+      if (session?.topic === id && !$('skill-view').hidden && !session.complete) focusInput();
+    }
+  }
   for (const id of Object.keys(topics)) {
-    $('enter-'+id).onclick = async () => {
-      if (isBusy() || !progress?.[id]?.unlocked) return;
-      const entered = enter('skill',id);
-      setBusy(true);
-      try {
-        const value = await api('skills/sessions', {topic:id});
-        if (window.history.state?.trainerView==='skill') open(value);
-      } catch (failure) {
-        if (entered && window.history.state?.trainerView==='skill') show('topics');
-        toast(failure.message);
-      }
-      finally {
-        setBusy(false);
-        if (session?.topic === id && !$('skill-view').hidden && !session.complete) focusInput();
-      }
-    };
+    $('enter-'+id).onclick = () => start(id);
   }
   copyAnswer.onclick = () => {
     const previous = session?.history.at(-1)?.message;
@@ -404,7 +404,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     error.hidden = true;
     try {
       session = await api(`skills/sessions/${session.id}/finish`, {});
-      void onComplete();
+      await onComplete(session.historyEntry);
       updateProgress(session.progress);
       render();
       if (session.topic !== 'time') showSkillRating(session.id,true);
@@ -418,10 +418,12 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     resetAttachment();
     show('topics');
   };
+  $('time-retry').onclick = () => start('time');
 
   return {
     updateProgress,
     syncButtons,
+    restart:()=>start(session?.topic),
     title: () => topics[session?.topic]?.title || '',
     clear() {
       session = pending = undefined;

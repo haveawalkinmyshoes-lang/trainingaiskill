@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
 import {SmartTrainer,loadSmartInstruction,smartGuide} from './lib/smart-trainer.mjs';
 import {SmartStats} from './lib/smart-stats.mjs';
@@ -47,6 +47,7 @@ async function envFile(){
 export async function createApp(options={}){
   const hosted=options.hosted??process.env.NODE_ENV==='production';
   const adminConfig=options.bridgeSettings??await bridgeSettings();
+  const historySecret=process.env.TRAINER_HISTORY_KEY || adminConfig.token || process.env.MCP_AUTH_TOKEN;
   const records=options.employeeAllowlist??await loadEmployeeAllowlist();
   const access=new EmployeeAccess(await withStoredRoles(records,adminConfig.token),{required:options.accessRequired??hosted});
   const authMode=options.authMode??process.env.AUTH_MODE??'allowlist';
@@ -207,15 +208,18 @@ export async function createApp(options={}){
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
+        const historyEntry = (id,employee) => {
+          const item = stats.exerciseResult(id,employee,owner);
+          if (item.topic==='goals' && item.result?.review) item.result.review = goalReviewText(item.result.review);
+          return {id,...item};
+        };
         const historyMatch = url.pathname.match(/^\/api\/account\/history(?:\/([a-z0-9-]+))?$/i);
         if (req.method === 'GET' && historyMatch) {
           const employee = access.current(owner);
           if (!employee) throw httpError('Войдите, чтобы посмотреть историю тренировок.',401);
           const sessionId = historyMatch[1];
           if (!sessionId) return send({items:stats.completedExercises(employee,owner)});
-          const item = stats.exerciseResult(sessionId,employee,owner);
-          if (item.topic==='goals' && item.result?.review) item.result.review = goalReviewText(item.result.review);
-          return send(item);
+          return send(historyEntry(sessionId,employee));
         }
         if (req.method === 'POST' && url.pathname === '/api/account/intro-tour') {
           const employee = access.current(owner);
@@ -232,11 +236,13 @@ export async function createApp(options={}){
         }
         if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
           const employee = access.current(owner);
+          const employeeId = employee ? stats.identity(employee,owner).id : null;
           return send({
             concept: 'smart-goal', guide: smartGuide, csrf: owners.get(owner),
             connection: safeConnection(connection), hosting: {managed: hosted},
             hasSmartTraining: stats.hasTraining(employee, owner),
-            ...(employee ? {introTourKey:createHash('sha256').update(stats.identity(employee,owner).id).digest('hex')} : {}),
+            ...(employeeId ? {introTourKey:createHash('sha256').update(employeeId).digest('hex')} : {}),
+            ...(employeeId && historySecret ? {historyCacheKey:createHmac('sha256',historySecret).update('neurotrainer:history-cache:v1:'+employeeId).digest('base64url')} : {}),
             ...(feedbackInstruction ? {skillProgress:skillPractice.progress(access.current(owner), owner)} : {}),
             statistics: {storage: statsStorage(), adminAuthorized: journal.authorized(owner), adminConfigured: Boolean(journal.adminCode) || journal.local}
           });
@@ -253,7 +259,10 @@ export async function createApp(options={}){
             if (req.method === 'GET' && !skillMatch[2]) return send(skillPractice.view(session));
             if (req.method === 'POST' && skillMatch[2]) {
               const input = await body(req);
-              if (skillMatch[2] === 'finish') return send(skillPractice.finish(session));
+              if (skillMatch[2] === 'finish') {
+                const finished=skillPractice.finish(session);
+                return send(employee ? {...finished,historyEntry:historyEntry(session.id,employee)} : finished);
+              }
               if (skillMatch[2] === 'prepare') return send(await skillPractice.prepare(session, input));
               return send(await skillPractice.turn(session, input));
             }
@@ -303,7 +312,16 @@ export async function createApp(options={}){
               session.busy = false;
             }
           }
-          if(req.method==='POST'&&smartMatch[2]){const input=await body(req);const result=smartMatch[2]==='finish'?smartTrainer.finish(session):await smartTrainer.turn(session,input.message,input.requestId);stats.capture(session);return send(feedbackInstruction&&smartMatch[2]==='finish'?{...result,skillProgress:skillPractice.progress(session.employee,owner)}:result);}
+          if(req.method==='POST'&&smartMatch[2]){
+            const input=await body(req);
+            const finishing=smartMatch[2]==='finish';
+            const result=finishing ? smartTrainer.finish(session) : await smartTrainer.turn(session,input.message,input.requestId);
+            stats.capture(session);
+            if (!finishing) return send(result);
+            if (feedbackInstruction) result.skillProgress=skillPractice.progress(session.employee,owner);
+            if (session.employee) result.historyEntry=historyEntry(session.id,session.employee);
+            return send(result);
+          }
         }
         if(req.method==='POST'&&url.pathname==='/api/settings'){
           if(hosted)throw httpError('Настройки ИИ задает администратор в Render',403);
@@ -327,7 +345,7 @@ export async function createApp(options={}){
       }
       const assets={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css'],'/favicon.svg':['favicon.svg','image/svg+xml']};
       assets['/workspace.css']=['workspace.css','text/css'];assets['/avatars.js']=['avatars.js','text/javascript'];assets['/api.js']=['api.js','text/javascript'];assets['/smart.css']=['smart.css','text/css'];assets['/typography.js']=['typography.js','text/javascript'];
-      for (const script of ['composer-inputs.js','skill-practice.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
+      for (const script of ['composer-inputs.js','history-cache.js','skill-practice.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
       assets['/vendor/SHEETJS-LICENSE.txt'] = ['vendor/SHEETJS-LICENSE.txt','text/plain'];
       assets['/login-background.webp'] = ['login-background.webp','image/webp'];
       assets['/exercise-backgrounds/feedback.webp'] = ['exercise-backgrounds/feedback.webp','image/webp'];

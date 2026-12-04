@@ -2,6 +2,7 @@ import {createApi} from '/api.js';
 import {startTypography} from '/typography.js';
 import {accountPortrait,alternatePortrait,avatarGender,portraitFiles} from '/avatars.js';
 import {createComposerInputs} from '/composer-inputs.js';
+import {makeHistoryCache} from '/history-cache.js';
 const $=id=>document.getElementById(id);
 const initialGoalPlaceholder = $('message-input').placeholder;
 let skillUI;
@@ -16,6 +17,7 @@ const exerciseTitles = {
   goals:'Целеполагание', pdca:'Улучшение рабочих процессов'
 };
 let adminContactEmail = '';
+let historyCache = null;
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
 const trainerRoutes = {topics:'#/skills',chat:'#/smart',skill:'#/exercise',statistics:'#/admin'};
@@ -66,6 +68,7 @@ function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;i
 function renderEmployeeProfile(employee) {
   employeeProfile.open = false;
   employeeProfile.hidden = !employee;
+  historyCache = null;
   $('exercise-history-items').replaceChildren();
   if (resultDialog.open) resultDialog.close();
   $('topbar-brand').hidden = Boolean(employee);
@@ -140,9 +143,14 @@ async function loadExerciseHistory() {
   status.hidden = false;
   status.textContent = 'Загружаем историю…';
   try {
-    const data = await api('account/history');
+    const cache = historyCache;
+    const [remote,cached] = await Promise.allSettled([api('account/history'),cache?.list()]);
     if (!isCurrent()) return;
-    for (const {id,topic} of data.items) {
+    const entries = new Map((cached.value ?? []).map(item=>[item.id,item]));
+    for (const item of remote.value?.items ?? []) entries.set(item.id,item);
+    if (remote.status==='rejected' && !entries.size) throw remote.reason;
+    const sorted = [...entries.values()].sort((a,b)=>(b.finishedAt ?? 0)-(a.finishedAt ?? 0));
+    for (const {id,topic} of sorted) {
       if (!Object.hasOwn(exerciseTitles,topic)) continue;
       const item = el('li');
       const button = el('button','exercise-history-item');
@@ -160,6 +168,11 @@ async function loadExerciseHistory() {
 }
 employeeProfile.addEventListener('toggle',loadExerciseHistory);
 
+async function rememberCompletion(entry) {
+  if (entry?.result) await historyCache?.save(entry);
+  void loadExerciseHistory();
+}
+
 let resultRequest = 0;
 async function openExerciseResult(id,topic) {
   const request = ++resultRequest;
@@ -170,8 +183,17 @@ async function openExerciseResult(id,topic) {
   content.replaceChildren();
   resultDialog.showModal();
   try {
-    const {finishedAt,result} = await api('account/history/'+encodeURIComponent(id));
+    const cache = historyCache;
+    let entry;
+    try {
+      entry = await api('account/history/'+encodeURIComponent(id));
+    } catch (error) {
+      entry = await cache?.get(id);
+      if (!entry || cache!==historyCache) throw error;
+    }
     if (!resultDialog.open || request !== resultRequest) return;
+    const {finishedAt,result} = entry;
+    if (result) void cache?.save(entry);
     const completed = finishedAt ? 'Завершено '+new Intl.DateTimeFormat('ru',{dateStyle:'long',timeZone:'Europe/Moscow'}).format(finishedAt) : '';
     status.textContent = result ? completed : [completed,'Сохранилась отметка о завершении тренировки. Текст ответа и разбор недоступны.'].filter(Boolean).join('. ');
     if (result) {
@@ -359,9 +381,10 @@ async function init(){
     $('signed-in-name').hidden = $('sign-out').hidden = !access.employee;
     renderEmployeeProfile(access.employee);
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
+    historyCache = await makeHistoryCache(catalog.introTourKey,catalog.historyCacheKey).catch(()=>null);
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js?v=browser-back-2');
-      skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:loadExerciseHistory});
+      const {createSkillPractice} = await import('/skill-practice.js?v=survey-actions-1');
+      skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:rememberCompletion});
     }
     skillUI?.updateProgress(catalog.skillProgress);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
@@ -433,7 +456,7 @@ $('insert-last-answer').onclick = () => {
   input.setSelectionRange(input.value.length, input.value.length);
 };
 $('new-training').onclick=newTraining;
-$('another-goal-after-rating').onclick=openSmart;
+$('another-goal-after-rating').onclick=()=>activeRating?.scope==='smart' ? openSmart() : skillUI?.restart();
 $('topics-after-rating').onclick = newTraining;
 $('enter-smart').onclick=openSmart;
 $('breadcrumb-topics').onclick=()=>showView('topics');
@@ -443,7 +466,7 @@ $('finish-conversation').onclick = async () => {
   try {
     const finished = await api(`smart/sessions/${state.session.id}/finish`, {});
     acceptSession(finished);
-    void loadExerciseHistory();
+    await rememberCompletion(finished.historyEntry);
     if (finished.skillProgress) skillUI?.updateProgress(finished.skillProgress);
     composerInputs.reset();
     renderChat();
@@ -551,7 +574,9 @@ const ratingImprovement = $('rating-improvement');
 const ratingStatus = $('rating-status');
 let activeRating;
 function showRatingNavigation(available) {
-  $('another-goal-after-rating').hidden = !available || activeRating?.scope !== 'smart';
+  const retry = $('another-goal-after-rating');
+  retry.textContent = activeRating?.scope === 'smart' ? 'Попробовать другую цель' : 'Попробовать ещё раз';
+  retry.hidden = !available;
   $('topics-after-rating').hidden = !available;
 }
 function disableRatingFields(disabled) {
