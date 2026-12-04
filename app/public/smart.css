@@ -315,14 +315,124 @@ main:has(> #skill-view:not([hidden])) {
 }
 
 #topics-view .topic-card {
-  background-color: rgb(255 255 255 / 76%);
+  isolation: isolate;
+  background-color: transparent;
+}
+
+#topics-view .topic-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .76;
+  background: linear-gradient(90deg, #fff, #fffffff0 38%, #ffffffa6 65%, #ffffff14),
+    var(--topic-background, none) right center / cover no-repeat #fff;
+}
+
+#topics-view .topic-card.smart {
+  --topic-background: url('/skill-backgrounds/smart.webp');
+}
+
+#feedback-card {
+  --topic-background: url('/skill-backgrounds/feedback.webp');
+}
+
+#time-card {
+  --topic-background: url('/skill-backgrounds/time.webp');
+}
+
+#goals-card {
+  --topic-background: url('/skill-backgrounds/goals.webp');
+}
+
+#pdca-card {
+  --topic-background: url('/skill-backgrounds/pdca.webp');
 }
 
 #topics-view .skill-locked {
-  background-color: rgb(233 237 239 / 76%);
   color: #485a62;
   border-color: var(--line);
   box-shadow: none;
+}
+
+#topics-view .skill-locked::before {
+  background-image: linear-gradient(90deg, #e9edef, #e9edef86 70%, #e9edef38), var(--topic-background, none);
+}
+
+:root {
+  --button-bg: #5a7a93;
+  --button-hover: #4e6d85;
+}
+
+body #sidebar-toggle,
+body.sidebar-collapsed #sidebar-toggle {
+  width: 52px;
+  padding: 0;
+  transform: translateX(-20px);
+}
+
+.employee-profile {
+  position: relative;
+}
+
+.employee-profile > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.employee-profile .employee-top-name {
+  text-align: right;
+}
+
+.employee-profile > summary::-webkit-details-marker {
+  display: none;
+}
+
+.employee-profile .account-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+  background: #e5edef;
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.employee-progress {
+  position: absolute;
+  z-index: 70;
+  inset-block-start: calc(100% + 10px);
+  inset-inline-end: 0;
+  width: min(320px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--graphite);
+  box-shadow: 0 12px 32px #1b415420;
+}
+
+.employee-progress h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.employee-progress dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.employee-progress dd {
+  margin: 0;
+  font-weight: 700;
 }
 
 #topics-view .skill-unlock {
@@ -528,4 +638,22 @@ main:has(> #skill-view:not([hidden])) {
 #skill-work:has(#skill-compose-prompt:not([hidden])) > #skill-history {
   min-height: 0;
   padding-bottom: 0;
+}
+
+body button:not(:disabled),
+body #sidebar-toggle:not(:disabled),
+body.sidebar-collapsed #sidebar-toggle:not(:disabled),
+body .composer-tools button:not(:disabled),
+#login-view [data-login-step="name"][aria-current] > span {
+  color: #fff;
+  background-color: var(--button-bg);
+  border-color: var(--button-bg);
+}
+
+body button:hover:not(:disabled),
+body #sidebar-toggle:hover:not(:disabled),
+body.sidebar-collapsed #sidebar-toggle:hover:not(:disabled),
+body .composer-tools button:hover:not(:disabled) {
+  background-color: var(--button-hover);
+  border-color: var(--button-hover);
 }

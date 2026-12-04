@@ -67,7 +67,13 @@ try{
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/login-mobile.png',fullPage:true,animations:'disabled'});await page.setViewportSize({width:1440,height:1050});
   assert.match(await page.locator('#login-view').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Достаточно фамилии и имени. Порядок любой./);
   assert.match(await page.locator('#login-view').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Если ФИО есть в одобренном списке,\s*Твой Нейротренер станет доступен./);
+  const buttonBackground=selector=>page.locator(selector).evaluate(node=>getComputedStyle(node).backgroundColor);
+  const sampleColor='rgb(90, 122, 147)';
+  assert.equal(await buttonBackground('#login-submit'),sampleColor);
+  assert.equal(await buttonBackground('#login-view [data-login-step="name"] > span'),sampleColor);
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
+  assert.equal(await buttonBackground('#enter-smart'),sampleColor);
+  assert.equal(await buttonBackground('#sidebar-toggle'),sampleColor);
   const sidebarToggle = page.locator('#sidebar-toggle');
   assert.equal(await sidebarToggle.getAttribute('aria-expanded'),'false');
   assert(await page.locator('body').evaluate(body=>body.classList.contains('sidebar-collapsed')));
@@ -94,7 +100,13 @@ try{
   assert.equal((await page.request.get(new URL(favicon,page.url()).href)).status(),200);
   assert.equal(await page.getByRole('button',{name:'Начать',exact:true}).count(),0);
   assert.equal(await page.locator('#breadcrumb-current').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Постановка задач по SMART');assert(await page.locator('#breadcrumb-current').isVisible());
-  assert.equal(await page.locator('#employee-top-name').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Твой Нейротренер');
+  assert.equal(await page.locator('#employee-top-name').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Петров Иван Сергеевич');
+  assert.match(await page.locator('#employee-top-avatar img').getAttribute('src'),/male-/);
+  const employeeProfile = page.locator('#employee-profile');
+  await employeeProfile.locator('summary').click();
+  await employeeProfile.locator('dd[data-progress-topic=smart]').filter({hasText:/^0$/}).waitFor();
+  await page.keyboard.press('Escape');
+  assert(await employeeProfile.locator('#employee-progress-title').isHidden());
   assert.equal(await page.locator('[data-topic],#scenario-list,#nav-leaderboard,#show-result').count(),0);
   const steps = page.locator('#chat-view ol.instruction-steps');
   assert.equal(await steps.locator('li').count(),3);
@@ -113,6 +125,7 @@ try{
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-empty-desktop.png',fullPage:true,animations:'disabled'});
   assert.deepEqual(await page.locator('.composer-tools button:enabled').evaluateAll(buttons=>buttons.map(button=>button.id)),['attach-goal','dictate-goal']);
   assert(await page.locator('#send-message').isEnabled());
+  assert.equal(await buttonBackground('#send-message'),sampleColor);
   await page.setViewportSize({width:320,height:844});
   assert.equal(await page.locator('#message-form').evaluate(form=>form.scrollWidth>form.clientWidth),false);
   await page.setViewportSize({width:1440,height:1050});
@@ -188,6 +201,14 @@ try{
   await auditTypography(page,'chat');
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/criteria-desktop.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  assert(await page.locator('#employee-top-name').isVisible());
+  await employeeProfile.locator('summary').click();
+  await employeeProfile.locator('dd[data-progress-topic=smart]').filter({hasText:/^0$/}).waitFor();
+  assert(await employeeProfile.locator('.employee-progress').evaluate(node=>{
+    const box=node.getBoundingClientRect();
+    return box.left>=0 && box.right<=innerWidth;
+  }));
+  await page.keyboard.press('Escape');
   const insertBox = await insertAnswer.boundingBox(), finishBox = await finishConversation.boundingBox();
   assert(insertBox && finishBox && insertBox.x + insertBox.width <= finishBox.x && Math.abs(insertBox.y - finishBox.y) < 1);
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/criteria-mobile.png',fullPage:true,animations:'disabled'});await page.setViewportSize({width:1440,height:1050});
@@ -199,6 +220,9 @@ try{
   await send('Проверять новые обращения каждый час',4);
   assert.equal(await page.locator('#chat-complete').count(),0);assert(await page.locator('#rating-section').isHidden());assert.equal(app.stats.report().totals.completed,0);await page.locator('#finish-conversation').click();
   await page.locator('#rating-section').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(calls,4);
+  await employeeProfile.locator('summary').click();
+  await employeeProfile.locator('dd[data-progress-topic=smart]').filter({hasText:/^1$/}).waitFor();
+  await page.keyboard.press('Escape');
   assert(await insertAnswer.isHidden());
   await auditTypography(page,'survey');
   assert.equal(await page.locator('#chat-complete,#completion-text,#another-goal').count(),0);assert.equal(await page.locator('label[for="rating-improvement"] strong').count(),1);assert.equal(await page.locator('#rating-form legend').filter({hasText:'Оцените'}).count(),0);
@@ -236,6 +260,9 @@ try{
     link.getBoundingClientRect().right <= link.closest('.sidebar').getBoundingClientRect().right));
   await statisticsLink.click();await page.locator('#statistics-code').fill('wrong');await page.locator('#statistics-login button').click();await page.waitForFunction(()=>document.querySelector('#statistics-status').textContent.replace(/\u00a0/g,' ').includes('не подошел'));
   await page.locator('#statistics-code').fill(analyticsCode(secret));await page.locator('#statistics-login button').click();await page.locator('#statistics-content').waitFor({state:'visible'});
+  const timing = page.locator('#exercise-time-rows tr');
+  assert.match(await timing.locator('th').innerText(),/Петров\sИван/);
+  assert.match(await timing.locator('td').first().innerText(),/\d+\sс$/);
   assert.match(await page.locator('#statistics-rows').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Петров Иван/);assert.equal(app.stats.report().totals.ratings,1);assert.equal(app.stats.report().totals.completed,1);
   assert.equal(await page.locator('.employee-suggestion-text').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),improvement);assert.equal(await page.locator('.employee-suggestion-text').locator('уточнения').count(),0);
   await auditTypography(page,'statistics');

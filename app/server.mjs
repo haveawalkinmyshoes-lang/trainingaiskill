@@ -11,7 +11,7 @@ import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart
 import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
 import {LoginCodes} from './lib/login-code.mjs';
-import {createBitrixLoginSender} from './lib/bitrix-mcp.mjs';
+import {BitrixMcp,createBitrixLoginSender} from './lib/bitrix-mcp.mjs';
 import {codeException,exemptBitrixId} from './lib/code-exceptions.mjs';
 import {bridgeSettings,createAdminBridge} from './lib/admin-bridge.mjs';
 import {PracticeJournal} from './lib/practice-journal.mjs';
@@ -76,6 +76,41 @@ export async function createApp(options={}){
   if(process.env.SMART_STATS_ADMIN_CODE){if(process.env.SMART_STATS_ADMIN_CODE.length<12)throw new Error('SMART_STATS_ADMIN_CODE должен содержать минимум 12 символов');journal.adminCode=process.env.SMART_STATS_ADMIN_CODE;}
   const statsFile=options.statsPath??process.env.SMART_STATS_DB_FILE;
   const stats=new SmartStats(statsFile||path.join(here,'..','.data','smart-stats.sqlite'));
+  const alertRecipient=process.env.LOW_RATING_BITRIX_EMAIL?.trim();
+  let sendRatingAlert=options.sendRatingAlert;
+  if (!sendRatingAlert && alertRecipient && process.env.BITRIX_MCP_URL?.trim() && process.env.MCP_AUTH_TOKEN?.trim()) {
+    try {
+      const bitrix=new BitrixMcp({url:process.env.BITRIX_MCP_URL,token:process.env.MCP_AUTH_TOKEN});
+      sendRatingAlert=text=>bitrix.sendDirectMessage(alertRecipient,text);
+    } catch {
+      console.error('Уведомления об оценках: проверьте BITRIX_MCP_URL.');
+    }
+  }
+  const alertTopics={
+    smart:'Постановка задач по SMART', feedback:'Обратная связь',
+    goals:'Целеполагание', pdca:'Улучшение рабочих процессов'
+  };
+  let sendingAlerts=false, closing=false;
+  async function deliverRatingAlerts(){
+    if (!sendRatingAlert || sendingAlerts || closing) return;
+    sendingAlerts=true;
+    try {
+      while (!closing) {
+        const alert=stats.claimRatingAlert(Date.now());
+        if (!alert) break;
+        try {
+          await sendRatingAlert(`Твой Нейротренер. Низкая оценка за упражнение «${alertTopics[alert.topic]}».\nПольза: ${alert.usefulness}/5. Качество обратной связи: ${alert.feedbackQuality}/5.`);
+          if (!closing) stats.markRatingAlertSent(alert,Date.now());
+        } catch {
+          console.error('Уведомления об оценках: доставка в Битрикс24 не подтверждена. Повторим позже.');
+        }
+      }
+    } catch {
+      console.error('Уведомления об оценках: очередь временно недоступна.');
+    } finally {
+      sendingAlerts=false;
+    }
+  }
   const practiceRequestsByEmployee = new Map();
   let practiceRequestHour;
   function countPracticeRequest(session, type) {
@@ -109,7 +144,7 @@ export async function createApp(options={}){
       topics:feedbackInstruction ? ['Постановка задач по SMART','Обратная связь','Управление временем','Целеполагание'] : ['Постановка задач по SMART'],
       ai:{configured:Boolean(connection.key),model:connection.model,style:connection.style,callsInCurrentWindow:aiCalls,windowStartedAt:new Date(usageStart).toISOString(),limitPerDay:Number(process.env.MAX_AI_CALLS_PER_DAY||200),lastFailure:lastAIFailure,lastSuccessAt:lastAISuccessAt},
       access:{required:access.required,allowlistConfigured:access.people.size>0,codeVerification,bitrixConfigured:Boolean(sendCode)},
-      dataStorage:statsStorage()}),
+      dataStorage:statsStorage(),ratingAlertsConfigured:Boolean(sendRatingAlert)}),
     checkAI:async(args={})=>{const tested={...connection,...(args.model?{model:args.model}:{})};const result=await call(tested,'Верни JSON {"ok":true}. Это проверка соединения.',{},schemas.connection,'trainer_bridge_connection');if(result.ok!==true)throw httpError('ИИ не подтвердил соединение',502);return {ok:true,model:tested.model};},
     ...(options.bridgeFetch?{fetchImpl:options.bridgeFetch}:{})});
   const server=http.createServer(async(req,res)=>{
@@ -171,6 +206,12 @@ export async function createApp(options={}){
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
+        if (req.method === 'GET' && url.pathname === '/api/account/progress') {
+          const employee = access.current(owner);
+          if (!employee) throw httpError('Войдите, чтобы посмотреть личную статистику.',401);
+          const topics = ['smart','feedback','time','goals','pdca'];
+          return send({completed:Object.fromEntries(topics.map(topic => [topic,stats.completedCount(topic,employee,owner)]))});
+        }
         if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
           return send({
             concept: 'smart-goal', guide: smartGuide, csrf: owners.get(owner),
@@ -204,13 +245,17 @@ export async function createApp(options={}){
           if(url.pathname.endsWith('.csv')){res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="smart-statistics.csv"'});res.end(stats.csv(url.searchParams.get('period')||'all'));return;}
           const report=stats.report(url.searchParams.get('period')||'all');report.storage=statsStorage();
           if(url.pathname.endsWith('.xlsx')){res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="smart-statistics.xlsx"'});res.end(statisticsXlsx(report));return;}
-          return send(report);
+          return send({...report, exerciseTime:stats.exerciseTime(report.period)});
         }
         const ratingMatch=url.pathname.match(/^\/api\/(smart|skills)\/ratings\/([a-f0-9-]+)$/);
         if(ratingMatch){
           const [,scope,id] = ratingMatch;
           if(req.method==='GET')return send({rating:stats.rating(id,access.current(owner),owner,scope)});
-          if(req.method==='POST')return send(stats.rate(id,access.current(owner),owner,await body(req),scope));
+          if(req.method==='POST'){
+            send(stats.rate(id,access.current(owner),owner,await body(req),scope));
+            void deliverRatingAlerts();
+            return;
+          }
         }
         if(req.method==='POST'&&url.pathname==='/api/smart/sessions'){
           await body(req);const result=smartTrainer.start(owner,connection);smartTrainer.get(result.id,owner).employee=access.current(owner);
@@ -270,6 +315,10 @@ export async function createApp(options={}){
         const image = 'exercise-backgrounds/'+topic+'-dialogue.webp';
         assets['/'+image] = [image,'image/webp'];
       }
+      for (const topic of ['smart','feedback','time','goals','pdca']) {
+        const image = 'skill-backgrounds/'+topic+'.webp';
+        assets['/'+image] = [image,'image/webp'];
+      }
       // Only the eight packaged portraits are public; no arbitrary file paths.
       for(const gender of ['female','male'])for(let i=1;i<=4;i++){
         const portrait=gender+'-0'+i;
@@ -281,7 +330,13 @@ export async function createApp(options={}){
       res.writeHead(200,{'Content-Type':asset[1]+'; charset=utf-8'});res.end(req.method==='HEAD'?undefined:content);
     }catch(error){bridge.recordError(error,req);if(!res.headersSent)send({error:error.message||'Не удалось обработать запрос'},error.status||400);else res.end();}
   });
-  server.once('close',()=>stats.close());
+  const alertTimer=sendRatingAlert ? setInterval(deliverRatingAlerts,60_000).unref() : null;
+  if (sendRatingAlert) server.once('listening',deliverRatingAlerts);
+  server.once('close',()=>{
+    closing=true;
+    clearInterval(alertTimer);
+    stats.close();
+  });
   return {server,smartTrainer,access,journal,stats};
 }
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){

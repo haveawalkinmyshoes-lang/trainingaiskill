@@ -21,9 +21,12 @@ test('Сервер в режиме Render читает инструкции из
   assert.equal((await loadPdcaInstruction(pdcaPrompt)).source,'built-in');
   await writeFile(pdcaPrompt,pdcaInstruction);
   const employee = {fullName:'Тестовый Сотрудник'};
+  const otherEmployee = {fullName:'Мария Проверочная'};
+  const alerts=[];
   const {server,stats} = await createApp({
+    sendRatingAlert:async message=>{ alerts.push(message); },
     hosted:true, accessRequired:true, codeVerification:false,
-    employeeAllowlist:[employee], statsPath:':memory:',
+    employeeAllowlist:[employee,otherEmployee], statsPath:':memory:',
     connection:{key:'test'}, feedbackInstructionFile:prompt, pdcaInstructionFile:pdcaPrompt,
     call:async (_connection, system, input, schema, name) => {
       if (name === 'trainer_pdca') {
@@ -84,6 +87,7 @@ test('Сервер в режиме Render читает инструкции из
   }
 
   await api('bootstrap',undefined,401);
+  await api('account/progress',undefined,401);
   await api('auth/status');
   await api('auth/login',employee);
   assert.deepEqual((await api('bootstrap')).skillProgress.feedback,{completed:5,unlocked:true});
@@ -108,12 +112,23 @@ test('Сервер в режиме Render читает инструкции из
   assert.equal((await api(survey)).rating,null);
   await api(survey,{...answers,improvement:''},400);
   assert.equal((await api(survey,answers)).ok,true);
+  assert.equal(alerts.length,0);
   const {rating} = await api(survey);
   const {savedAt,...actual} = rating;
   assert(savedAt);
   assert.deepEqual(actual,answers);
+  await api(survey,{...answers,feedbackQuality:3});
+  await api(survey,{...answers,usefulness:1,feedbackQuality:2});
+  assert.deepEqual(alerts,['Твой Нейротренер. Низкая оценка за упражнение «Обратная связь».\nПольза: 5/5. Качество обратной связи: 3/5.']);
   await api('smart/ratings/'+session.id,undefined,404);
-  stats.completeSkill({id:'feedback-2', topic:'feedback', employee, progressOwner:'unused'});
+  await stats.rate('smart-0',employee,'unused',{...answers,usefulness:3});
+  const smartAlert=stats.claimRatingAlert(Date.now());
+  assert.deepEqual({...smartAlert},{scope:'smart',id:'smart-0',topic:'smart',usefulness:3,feedbackQuality:4});
+  assert.equal(stats.claimRatingAlert(Date.now()),undefined);
+  const olderCompletion = {id:'feedback-2', topic:'feedback', employee, progressOwner:'unused'};
+  stats.completeSkill(olderCompletion);
+  assert.deepEqual((await api('account/progress')).completed,{smart:5,feedback:2,time:0,goals:0,pdca:0});
+  await api('smart/statistics',undefined,403);
   const pdca = await api('skills/sessions',{topic:'pdca'},201);
   const {history} = await api('skills/sessions/'+pdca.id+'/turn',{
     requestId:'pdca-plan', context:'Заявки возвращаются на уточнение.',
@@ -121,6 +136,20 @@ test('Сервер в режиме Render читает инструкции из
   });
   assert.deepEqual(history[0].review.match(/^(Plan|Do|Check|Act):/gm),['Plan:','Do:','Check:','Act:']);
   assert.equal(history[0].criteria.act.met,false);
+  assert.equal((await api('skills/sessions/'+pdca.id+'/finish',{})).complete,true);
+  assert.deepEqual((await api('account/progress')).completed,{smart:5,feedback:2,time:0,goals:0,pdca:1});
+  const [time] = stats.exerciseTime();
+  assert.equal(time.name,employee.fullName);
+  assert.deepEqual(Object.keys(time.byTopic).sort(),['feedback','pdca']);
+  const measured=stats.db.prepare('SELECT started_at, finished_at FROM skill_completions WHERE id=?').get(pdca.id);
+  assert.equal(time.byTopic.pdca,measured.finished_at-measured.started_at);
+  stats.completeSkill({...olderCompletion,id:pdca.id,createdAt:0});
+  assert.equal(stats.exerciseTime()[0].byTopic.pdca,time.byTopic.pdca);
+  await api('auth/logout',{});
+  await api('account/progress',undefined,401);
+  await api('auth/status');
+  await api('auth/login',otherEmployee);
+  assert.deepEqual((await api('account/progress')).completed,{smart:0,feedback:0,time:0,goals:0,pdca:0});
 });
 
 test('Две завершённые тренировки открывают следующие блоки, пилот входит сразу', () => {

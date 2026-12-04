@@ -213,7 +213,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   }
 
   function updateSubmit(value) {
-    let label = topics[session?.topic]?.submit || 'Получить разбор →';
+    let label = topics[session?.topic]?.submit || 'Получить разбор';
     if (isPreparing()) {
       label = session.context ? 'Дополнить контекст разговора' : 'Дать контекст разговора';
     }

@@ -1,6 +1,6 @@
 import {createApi} from '/api.js';
 import {startTypography} from '/typography.js';
-import {accountPortrait,alternatePortrait,portraitFiles} from '/avatars.js';
+import {accountPortrait,alternatePortrait,avatarGender,portraitFiles} from '/avatars.js';
 import {createComposerInputs} from '/composer-inputs.js';
 const $=id=>document.getElementById(id);
 const initialGoalPlaceholder = $('message-input').placeholder;
@@ -8,10 +8,10 @@ let skillUI;
 const state={csrf:'',session:null,busy:false,employee:null,connection:null,pending:null,hosted:false};
 const workspaceUI=null;
 const narrowSidebar=matchMedia('(max-width:960px)');
+const employeeProfile = $('employee-profile');
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
-function uiIcon(){const span=el('span','',' →');span.setAttribute('aria-hidden','true');return span;}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-function showView(name){refreshBrandAvatar();document.querySelector('main').dataset.view=name;for(const id of ['topics','chat','statistics','skill'])$(id+'-view').hidden=name!==id;$('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');syncSidebarToggle();window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
+function showView(name){refreshBrandAvatar();employeeProfile.open=false;document.querySelector('main').dataset.view=name;for(const id of ['topics','chat','statistics','skill'])$(id+'-view').hidden=name!==id;$('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');syncSidebarToggle();window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;skillUI?.clear();sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;showView('topics');}toast(message);
@@ -20,8 +20,55 @@ const composerInputs = createComposerInputs({api, activeSession:() =>
   !state.busy && !state.session?.complete && !$('chat-view').hidden && !$('message-form').hidden ? state.session?.id : null
 });
 function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;img.height=48;return img;}
+function renderEmployeeProfile(employee) {
+  employeeProfile.open = false;
+  employeeProfile.hidden = !employee;
+  $('topbar-brand').hidden = Boolean(employee);
+  $('employee-progress-counts').hidden = $('employee-progress-status').hidden = true;
+  const fullName = employee?.fullName?.trim() || '';
+  const name = fullName ? fullName.split(/\s+/).slice(0,2) : [];
+  $('signed-in-name').textContent = name.join(' ');
+  $('employee-top-name').textContent = fullName;
+  employeeProfile.querySelector('summary').setAttribute('aria-label',fullName ? 'Личный кабинет. '+fullName : 'Личный кабинет');
+  const avatar = $('employee-top-avatar');
+  const gender = avatarGender(employee?.fullName,employee?.gender);
+  if (gender) avatar.replaceChildren(portrait(accountPortrait(employee.fullName,gender)));
+  else avatar.textContent = name.map(word => word[0]).join('').toLocaleUpperCase('ru');
+}
+
+let progressRequest = 0;
+employeeProfile.addEventListener('toggle',async()=>{
+  if (!employeeProfile.open || !state.employee) return;
+  const employee = state.employee;
+  const request = ++progressRequest;
+  const counts = $('employee-progress-counts');
+  const status = $('employee-progress-status');
+  counts.hidden = true;
+  status.hidden = false;
+  status.textContent = 'Загружаем статистику…';
+  try {
+    const {completed} = await api('account/progress');
+    if (state.employee !== employee || request !== progressRequest || !employeeProfile.open) return;
+    for (const counter of counts.querySelectorAll('dd[data-progress-topic]')) {
+      counter.textContent = completed[counter.dataset.progressTopic];
+    }
+    counts.hidden = false;
+    status.hidden = true;
+  } catch (error) {
+    if (state.employee === employee && request === progressRequest && employeeProfile.open) status.textContent = error.message;
+  }
+});
+document.addEventListener('click',event=>{
+  if (employeeProfile.open && !employeeProfile.contains(event.target)) employeeProfile.open = false;
+});
+document.addEventListener('keydown',event=>{
+  if (event.key === 'Escape' && employeeProfile.open) {
+    employeeProfile.open = false;
+    employeeProfile.querySelector('summary').focus();
+  }
+});
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src.replace('.webp','-favicon.webp');}
-function busy(value){state.busy=value;document.body.classList.toggle('busy',value);$('message-input').disabled=value||!state.session;for(const id of ['insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','breadcrumb-topics'])$(id).disabled=value;skillUI?.syncButtons();composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
+function busy(value){state.busy=value;document.body.classList.toggle('busy',value);$('message-input').disabled=value||!state.session;for(const id of ['insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','breadcrumb-topics'])$(id).disabled=value;skillUI?.syncButtons();composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
 const feedbackHeadings = /^(Открытие|Конкретика|Влияние|Решение|Поддержка|Приоритет для доработки|Цель|Вклад в приоритет|Ключевые результаты|Измеримость|Проверка прогресса|Plan|Do|Check|Act):/;
 function feedbackParagraph(block) {
@@ -100,8 +147,7 @@ async function init(){
     if(access.required&&!access.employee){showLogin(access.configured?'':'Список сотрудников ещё не загружен. Обратись к организатору.');$('login-submit').disabled=!access.configured;return;}
     $('login-view').hidden=true;document.body.classList.remove('auth-locked');
     $('signed-in-name').hidden = $('sign-out').hidden = !access.employee;
-    const name=access.employee?.fullName?.split(/\s+/).slice(0,2).join(' ')||'';$('signed-in-name').textContent=name;$('employee-top-name').textContent='Твой Нейротренер';
-    $('employee-top-avatar').replaceChildren(portrait(accountPortrait(access.employee?.fullName||'Участник')));
+    renderEmployeeProfile(access.employee);
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     if (catalog.skillProgress && !skillUI) {
       const {createSkillPractice} = await import('/skill-practice.js');
@@ -189,7 +235,6 @@ function syncSidebarToggle() {
   toggle.setAttribute('aria-expanded',String(expanded));
   toggle.setAttribute('aria-label',label);
   toggle.title = label;
-  toggle.textContent = expanded ? '‹' : '›';
 }
 $('sidebar-toggle').onclick=()=>{
   document.body.classList.toggle(narrowSidebar.matches ? 'sidebar-mobile-open' : 'sidebar-collapsed');
@@ -206,6 +251,7 @@ $('test-connection').onclick=async()=>{const button=$('test-connection');button.
 
 function showLogin(message=''){
   workspaceUI?.lock();
+  renderEmployeeProfile(null);
   refreshBrandAvatar();
   const choices=[...portraitFiles];for(let i=choices.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[choices[i],choices[j]]=[choices[j],choices[i]];}
   $('login-avatars').replaceChildren(...choices.slice(0,3).map((src,i)=>{const img=portrait(src);img.style.setProperty('--avatar-delay',i*100+'ms');return img;}));
@@ -220,12 +266,12 @@ function configureLogin(access){
   for(const step of ['delivery','code'])document.querySelector('[data-login-step="'+step+'"]').hidden=!codes;
   document.querySelector('[data-login-step="access"]').hidden=codes;
   if(!codes){waitingForCode=false;clearInterval(resendTimer);$('login-code-fields').hidden=true;$('login-code').required=false;$('login-full-name').readOnly=false;}
-  $('login-submit').replaceChildren(document.createTextNode(codes?'Продолжить':'Войти'),uiIcon('arrow'));
+  $('login-submit').textContent=codes?'Продолжить':'Войти';
 }
 function codeScreen(active){
   waitingForCode=active;$('login-code-fields').hidden=!active;$('login-full-name').readOnly=active;
-  $('login-code').required=active;$('login-code').value='';$('login-submit').textContent=active?'Войти в тренажер →':'Продолжить →';
-  $('login-submit').replaceChildren(document.createTextNode(active?'Войти в тренажер':'Продолжить'),uiIcon('arrow'));renderCodeDigits(false);$('otp-entry').classList.remove('invalid','verifying','accepted');
+  $('login-code').required=active;$('login-code').value='';$('login-submit').textContent=active?'Войти в тренажер':'Продолжить';
+  renderCodeDigits(false);$('otp-entry').classList.remove('invalid','verifying','accepted');
   document.querySelectorAll('[data-login-step]').forEach(node=>{if(node.dataset.loginStep===(active?'code':'name'))node.setAttribute('aria-current','step');else node.removeAttribute('aria-current');});if(active)$('login-code').focus();else{clearInterval(resendTimer);$('login-full-name').focus();}
 }
 function resendCountdown(seconds=60){
@@ -351,6 +397,25 @@ ratingForm.onsubmit = async event => {
   }
 };
 const metric=value=>value===null||value===undefined?'-':new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(value);
+function formatDuration(milliseconds) {
+  if (milliseconds == null) return '—';
+  const seconds = Math.round(milliseconds/1000);
+  const hours = Math.floor(seconds/3600);
+  const minutes = Math.floor(seconds%3600/60);
+  return [hours && hours+' ч', minutes && minutes+' мин', seconds%60+' с'].filter(Boolean).join(' ');
+}
+function renderExerciseTime(people) {
+  const rows = people.map(person => {
+    const row = el('tr');
+    const name = el('th','',person.name);
+    name.scope = 'row';
+    const durations = ['smart','feedback','time','goals','pdca'].map(topic=>person.byTopic[topic]);
+    row.append(name,...[...durations,person.total].map(duration=>el('td','',formatDuration(duration))));
+    return row;
+  });
+  $('exercise-time-rows').replaceChildren(...rows);
+  $('exercise-time-empty').hidden = rows.length > 0;
+}
 async function openStatistics(){if(state.busy)return;showView('statistics');$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
   if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}
   if(state.statistics.adminAuthorized)await loadStatistics();else $('statistics-status').textContent='Введи код администратора Нейротренера.';
@@ -359,6 +424,7 @@ async function loadStatistics(){
   $('statistics-status').textContent='Загружаем статистику…';
   try{const data=await api('smart/statistics?period='+$('statistics-period').value);$('statistics-login').hidden=true;$('statistics-content').hidden=false;
     $('statistics-status').textContent='';
+    renderExerciseTime(data.exerciseTime);
     const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings],['Средняя польза / 5',data.totals.usefulness],['Среднее качество ОС / 5',data.totals.feedbackQuality]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
     $('statistics-rows').replaceChildren();for(const item of data.employees){const row=el('tr');for(const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt)])row.append(el('td','',String(value)));$('statistics-rows').append(row);}$('statistics-empty').hidden=Boolean(data.employees.length);
     const suggestions=data.items.filter(item=>item.improvement?.trim());$('statistics-suggestions').replaceChildren();for(const item of suggestions){const card=el('article','employee-suggestion');card.append(el('h3','',item.name),el('p','small-note',new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(item.ratedAt)),el('p','employee-suggestion-text',item.improvement));$('statistics-suggestions').append(card);}$('statistics-no-suggestions').hidden=suggestions.length>0;

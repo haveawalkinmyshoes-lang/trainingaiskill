@@ -3,6 +3,10 @@ import {mkdirSync} from 'node:fs';
 import path from 'node:path';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const average=values=>values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length*100)/100:null;
+function periodStart(period) {
+  if (!['7','30','90','all'].includes(period)) throw fail('Неизвестный период');
+  return period === 'all' ? 0 : Date.now()-Number(period)*86400000;
+}
 export class SmartStats{
   constructor(filename){
     this.persistent=filename!==':memory:';
@@ -21,7 +25,8 @@ export class SmartStats{
       saved_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS skill_completions (
-      id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, topic TEXT NOT NULL
+      id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, topic TEXT NOT NULL,
+      name TEXT, started_at INTEGER, finished_at INTEGER
     );
     CREATE TABLE IF NOT EXISTS skill_ratings (
       session_id TEXT PRIMARY KEY REFERENCES skill_completions(id),
@@ -30,9 +35,19 @@ export class SmartStats{
       improvement TEXT NOT NULL DEFAULT '',
       saved_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS rating_alerts (
+      scope TEXT NOT NULL, session_id TEXT NOT NULL, topic TEXT NOT NULL,
+      usefulness INTEGER NOT NULL, feedback_quality INTEGER NOT NULL,
+      next_attempt_at INTEGER NOT NULL, sent_at INTEGER,
+      PRIMARY KEY (scope, session_id)
+    );
     CREATE INDEX IF NOT EXISTS skill_completions_by_employee ON skill_completions(employee_id, topic);
     CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);`);
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
+    const completionColumns = new Set(this.db.prepare('PRAGMA table_info(skill_completions)').all().map(column=>column.name));
+    for (const [column,type] of [['name','TEXT'],['started_at','INTEGER'],['finished_at','INTEGER']]) {
+      if (!completionColumns.has(column)) this.db.exec(`ALTER TABLE skill_completions ADD COLUMN ${column} ${type}`);
+    }
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
   identity(employee,owner){const fullName=(employee?.fullName||'Локальный участник').normalize('NFKC').trim().replace(/\s+/g,' ');return {id:employee?.fullName?fullName.toLowerCase().replaceAll('ё','е'):'local:'+owner,name:fullName.split(' ').slice(0,2).join(' ')};}
@@ -46,8 +61,34 @@ export class SmartStats{
     return this.db.prepare('SELECT COUNT(*) AS count FROM skill_completions WHERE employee_id = ? AND topic = ?').get(id, topic).count;
   }
   completeSkill(session) {
-    const {id} = this.identity(session.employee, session.progressOwner);
-    this.db.prepare('INSERT INTO skill_completions VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING').run(session.id, id, session.topic);
+    const {id,name} = this.identity(session.employee, session.progressOwner);
+    this.db.prepare(`INSERT INTO skill_completions(id, employee_id, topic, name, started_at, finished_at)
+      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+      .run(session.id,id,session.topic,session.employee?.fullName || name,session.createdAt ?? null,Date.now());
+  }
+  exerciseTime(period='all'){
+    const after = periodStart(period);
+    const rows = this.db.prepare(`WITH timed AS (
+      SELECT employee_id, name, 'smart' AS topic, finished_at-started_at AS duration
+      FROM trainings WHERE status='completed' AND started_at>=? AND finished_at>=started_at
+      UNION ALL
+      SELECT employee_id, name, topic, finished_at-started_at
+      FROM skill_completions WHERE started_at>=? AND finished_at>=started_at
+    )
+    SELECT employee_id, COALESCE(MAX(name),employee_id) AS name, topic, SUM(duration) AS duration
+    FROM timed GROUP BY employee_id, topic`).all(after,after);
+    const people = new Map();
+    for (const {employee_id:id,name,topic,duration} of rows) {
+      let person = people.get(id);
+      if (!person) {
+        person = {name, byTopic:{}, total:0};
+        people.set(id,person);
+      }
+      if (name.length > person.name.length) person.name = name;
+      person.byTopic[topic] = duration;
+      person.total += duration;
+    }
+    return [...people.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   }
   capture(s){
     const person=this.identity(s.employee,s.owner),completed=s.finishedByUser===true;
@@ -58,7 +99,7 @@ export class SmartStats{
   }
   own(id,employee,owner,scope){
     const query = scope === 'skills'
-      ? "SELECT 'completed' AS status FROM skill_completions WHERE id=? AND employee_id=? AND topic IN ('feedback','goals','pdca')"
+      ? "SELECT 'completed' AS status, topic FROM skill_completions WHERE id=? AND employee_id=? AND topic IN ('feedback','goals','pdca')"
       : 'SELECT * FROM trainings WHERE id=? AND employee_id=?';
     const record = this.db.prepare(query).get(id,this.identity(employee,owner).id);
     if (!record) throw fail('Тренировка не найдена',404);
@@ -69,7 +110,7 @@ export class SmartStats{
     const table = scope === 'skills' ? 'skill_ratings' : 'ratings';
     return this.db.prepare(`SELECT usefulness,feedback_quality AS feedbackQuality,improvement,saved_at AS savedAt FROM ${table} WHERE session_id=?`).get(id)||null;
   }
-  rate(id,employee,owner,input,scope){
+  rate(id,employee,owner,input,scope='smart'){
     const record=this.own(id,employee,owner,scope);
     if(record.status!=='completed')throw fail('Оцени тренажёр после завершения тренировки',409);
     if(['usefulness','feedbackQuality'].some(k=>!Number.isInteger(input?.[k])||input[k]<1||input[k]>5))throw fail('Выбери оценку от 1 до 5 для каждого вопроса');
@@ -78,13 +119,35 @@ export class SmartStats{
       throw fail('Напиши ответ на третий вопрос. До 3000 символов.');
     }
     const table = scope === 'skills' ? 'skill_ratings' : 'ratings';
-    this.db.prepare(`INSERT INTO ${table}(session_id,usefulness,feedback_quality,improvement,saved_at) VALUES(?,?,?,?,?)
-      ON CONFLICT(session_id) DO UPDATE SET usefulness=excluded.usefulness,feedback_quality=excluded.feedback_quality,improvement=excluded.improvement,saved_at=excluded.saved_at`).run(id,input.usefulness,input.feedbackQuality,improvement.trim(),Date.now());
+    const savedAt=Date.now();
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare(`INSERT INTO ${table}(session_id,usefulness,feedback_quality,improvement,saved_at) VALUES(?,?,?,?,?)
+        ON CONFLICT(session_id) DO UPDATE SET usefulness=excluded.usefulness,feedback_quality=excluded.feedback_quality,improvement=excluded.improvement,saved_at=excluded.saved_at`).run(id,input.usefulness,input.feedbackQuality,improvement.trim(),savedAt);
+      if (Math.min(input.usefulness,input.feedbackQuality)<=3) {
+        this.db.prepare(`INSERT INTO rating_alerts(scope,session_id,topic,usefulness,feedback_quality,next_attempt_at)
+          VALUES(?,?,?,?,?,?) ON CONFLICT(scope,session_id) DO NOTHING`)
+          .run(scope,id,record.topic||'smart',input.usefulness,input.feedbackQuality,savedAt);
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
     return {ok:true,rating:this.rating(id,employee,owner,scope)};
   }
+  claimRatingAlert(now){
+    return this.db.prepare(`UPDATE rating_alerts SET next_attempt_at=?
+      WHERE rowid=(SELECT rowid FROM rating_alerts
+        WHERE sent_at IS NULL AND next_attempt_at<=? ORDER BY next_attempt_at LIMIT 1)
+      RETURNING scope, session_id AS id, topic, usefulness, feedback_quality AS feedbackQuality`)
+      .get(now+15*60_000,now);
+  }
+  markRatingAlertSent({scope,id},now){
+    this.db.prepare('UPDATE rating_alerts SET sent_at=? WHERE scope=? AND session_id=?').run(now,scope,id);
+  }
   report(period='all'){
-    if(!['7','30','90','all'].includes(period))throw fail('Неизвестный период');
-    const after=period==='all'?0:Date.now()-Number(period)*86400000;
+    const after=periodStart(period);
     const items=this.db.prepare(`SELECT t.id,t.name,t.employee_id AS employeeId,t.started_at AS startedAt,t.answers,t.status,t.accepted,t.finished_at AS finishedAt,
       r.usefulness,r.feedback_quality AS feedbackQuality,r.improvement,r.saved_at AS ratedAt FROM trainings t LEFT JOIN ratings r ON r.session_id=t.id WHERE t.started_at>=? ORDER BY t.started_at DESC,t.id`).all(after);
     const groups=new Map();
