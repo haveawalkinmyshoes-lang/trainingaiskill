@@ -19,7 +19,7 @@ const topics = {
 };
 const storageKey = 'nt-current-skill';
 
-export function createSkillPractice({api, $, el, show, loading, isBusy, toast, messageRow, renderCriteria}) {
+export function createSkillPractice({api, $, el, show, loading, isBusy, toast, messageRow, renderCriteria, showFeedbackRating}) {
   let session;
   let progress;
   let pending;
@@ -87,6 +87,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     $('skill-layout').classList.toggle('chat-layout', showFeedbackGuide);
     $('feedback-guide').hidden = !showFeedbackGuide;
     $('feedback-instructions').hidden = !showFeedbackGuide;
+    $('feedback-rating').hidden = !showFeedbackGuide || !session.complete;
     const work = $('skill-work');
     work.classList.toggle('chat-column', showFeedbackGuide);
     work.classList.toggle('aside-card', !showFeedbackGuide);
@@ -113,7 +114,8 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     updateSubmit(isBusy());
     form.hidden = session.complete;
     $('skill-finish').hidden = session.complete || session.history.length === 0;
-    $('skill-return').hidden = $('skill-complete').hidden = !session.complete;
+    $('skill-complete').hidden = !session.complete;
+    $('skill-return').hidden = !session.complete || showFeedbackGuide;
   }
 
   function renderPlan(history,topic) {
@@ -137,6 +139,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     render();
     show('skill');
     if (!session.complete) focusInput();
+    else if (session.topic === 'feedback') showFeedbackRating(session.id,false);
   }
 
   for (const id of Object.keys(topics)) {
@@ -185,7 +188,8 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       session = await api(`skills/sessions/${session.id}/finish`, {});
       updateProgress(session.progress);
       render();
-      $('skill-return').focus();
+      if (session.topic === 'feedback') showFeedbackRating(session.id,true);
+      else $('skill-return').focus();
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;

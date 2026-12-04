@@ -102,7 +102,10 @@ function renderChat(){
     ? 'Вставь свой последний ответ и дополни формулировку'
     : initialGoalPlaceholder;
   renderCriteria(session.criteria);
-  $('rating-section').hidden=!session.complete;if(session.complete)loadRating(session.id);
+  const survey = $('rating-section');
+  $('smart-rating-anchor').after(survey);
+  survey.hidden = !session.complete;
+  if (session.complete) loadRating(session.id);
 }
 function renderGuide(guide) {
   for (const id of ['setup-guide','chat-guide']) {
@@ -147,7 +150,7 @@ async function init(){
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     if (catalog.skillProgress && !skillUI) {
       const {createSkillPractice} = await import('/skill-practice.js');
-      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria});
+      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showFeedbackRating});
     }
     skillUI?.updateProgress(catalog.skillProgress);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
@@ -277,22 +280,32 @@ function paintStars(){for(const id of ['usefulness-stars','feedback-quality-star
 const ratingForm = $('rating-form');
 const ratingImprovement = $('rating-improvement');
 const ratingStatus = $('rating-status');
+let activeRating;
 function showRatingNavigation(available) {
-  $('another-goal-after-rating').hidden = !available;
+  $('another-goal-after-rating').hidden = !available || activeRating?.scope !== 'smart';
   $('topics-after-rating').hidden = !available;
 }
 function disableRatingFields(disabled) {
   for (const field of ratingForm.querySelectorAll('input, textarea, #save-rating')) field.disabled = disabled;
 }
-async function loadRating(id) {
+function showFeedbackRating(id, focus) {
+  const survey = $('rating-section');
+  $('feedback-rating').append(survey);
+  survey.hidden = false;
+  loadRating(id,'skills');
+  if (focus) $('rating-title').focus();
+}
+async function loadRating(id,scope='smart') {
+  const target = {id,scope};
+  activeRating = target;
   ratingForm.reset();
   paintStars();
   showRatingNavigation(false);
   disableRatingFields(true);
   ratingStatus.textContent = 'Загружаем ответы…';
   try {
-    const {rating} = await api('smart/ratings/'+id);
-    if (state.session?.id !== id) return;
+    const {rating} = await api(scope+'/ratings/'+id);
+    if (activeRating !== target) return;
     ratingStatus.textContent = '';
     if (!rating) return;
     for (const name of ['usefulness','feedbackQuality']) ratingForm.elements[name].value = String(rating[name]);
@@ -302,9 +315,9 @@ async function loadRating(id) {
     showRatingNavigation(complete);
     ratingStatus.textContent = complete ? 'Анкета сохранена.' : 'Добавь текстовый ответ и нажми «Сохранить ответы».';
   } catch (error) {
-    if (state.session?.id === id) ratingStatus.textContent = error.message;
+    if (activeRating === target) ratingStatus.textContent = error.message;
   } finally {
-    if (state.session?.id === id) disableRatingFields(false);
+    if (activeRating === target) disableRatingFields(false);
   }
 }
 ratingForm.oninput = () => {
@@ -313,8 +326,9 @@ ratingForm.oninput = () => {
 };
 ratingForm.onsubmit = async event => {
   event.preventDefault();
-  if (!state.session?.complete || $('save-rating').disabled) return;
-  const {id} = state.session;
+  const target = activeRating;
+  if (!target || $('rating-section').hidden || $('save-rating').disabled) return;
+  const {id,scope} = target;
   const improvement = ratingImprovement.value.trim();
   if (!improvement) {
     ratingStatus.textContent = 'Напиши ответ на третий вопрос.';
@@ -330,14 +344,14 @@ ratingForm.onsubmit = async event => {
   disableRatingFields(true);
   ratingStatus.textContent = 'Сохраняем…';
   try {
-    await api('smart/ratings/'+id, answers);
-    if (state.session?.id !== id) return;
+    await api(scope+'/ratings/'+id, answers);
+    if (activeRating !== target) return;
     showRatingNavigation(true);
     ratingStatus.textContent = 'Спасибо! Оценки и ответ сохранены.';
   } catch (error) {
-    if (state.session?.id === id) ratingStatus.textContent = error.message;
+    if (activeRating === target) ratingStatus.textContent = error.message;
   } finally {
-    if (state.session?.id === id) disableRatingFields(false);
+    if (activeRating === target) disableRatingFields(false);
   }
 };
 const metric=value=>value===null||value===undefined?'-':new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(value);

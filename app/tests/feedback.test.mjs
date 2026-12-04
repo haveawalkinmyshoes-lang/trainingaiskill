@@ -82,7 +82,18 @@ test('Сервер в режиме Render читает файл, подтвер�
     '1. Открытие','2. Конкретика','3. Влияние','4. Решение','5. Поддержка'
   ]);
   assert.match(review,/Приоритет для доработки/);
+  const survey = 'skills/ratings/'+session.id;
+  const answers = {usefulness:5,feedbackQuality:4,improvement:'Больше примеров.'};
+  await api(survey,answers,404);
   assert.equal((await api(route+'/finish',{})).complete,true);
+  assert.equal((await api(survey)).rating,null);
+  await api(survey,{...answers,improvement:''},400);
+  assert.equal((await api(survey,answers)).ok,true);
+  const {rating} = await api(survey);
+  const {savedAt,...actual} = rating;
+  assert(savedAt);
+  assert.deepEqual(actual,answers);
+  await api('smart/ratings/'+session.id,undefined,404);
 });
 
 test('Профиль пилота открывает оба блока сразу, остальные проходят их по порядку', () => {

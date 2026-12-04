@@ -198,10 +198,11 @@ export async function createApp(options={}){
           if(url.pathname.endsWith('.xlsx')){res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="smart-statistics.xlsx"'});res.end(statisticsXlsx(report));return;}
           return send(report);
         }
-        const ratingMatch=url.pathname.match(/^\/api\/smart\/ratings\/([a-f0-9-]+)$/);
+        const ratingMatch=url.pathname.match(/^\/api\/(smart|skills)\/ratings\/([a-f0-9-]+)$/);
         if(ratingMatch){
-          if(req.method==='GET')return send({rating:stats.rating(ratingMatch[1],access.current(owner),owner)});
-          if(req.method==='POST')return send(stats.rate(ratingMatch[1],access.current(owner),owner,await body(req)));
+          const [,scope,id] = ratingMatch;
+          if(req.method==='GET')return send({rating:stats.rating(id,access.current(owner),owner,scope)});
+          if(req.method==='POST')return send(stats.rate(id,access.current(owner),owner,await body(req),scope));
         }
         if(req.method==='POST'&&url.pathname==='/api/smart/sessions'){
           await body(req);const result=smartTrainer.start(owner,connection);smartTrainer.get(result.id,owner).employee=access.current(owner);

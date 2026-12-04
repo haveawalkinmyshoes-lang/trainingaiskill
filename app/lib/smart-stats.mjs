@@ -23,6 +23,13 @@ export class SmartStats{
     CREATE TABLE IF NOT EXISTS skill_completions (
       id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, topic TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS skill_ratings (
+      session_id TEXT PRIMARY KEY REFERENCES skill_completions(id),
+      usefulness INTEGER NOT NULL CHECK(usefulness BETWEEN 1 AND 5),
+      feedback_quality INTEGER NOT NULL CHECK(feedback_quality BETWEEN 1 AND 5),
+      improvement TEXT NOT NULL DEFAULT '',
+      saved_at INTEGER NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS skill_completions_by_employee ON skill_completions(employee_id, topic);
     CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);`);
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
@@ -49,19 +56,31 @@ export class SmartStats{
       ON CONFLICT(id) DO UPDATE SET answers=excluded.answers,status=excluded.status,accepted=excluded.accepted,finished_at=COALESCE(trainings.finished_at,excluded.finished_at)`)
       .run(s.id,person.id,person.name,s.createdAt,s.answers,status,s.accepted?1:0,s.complete?Date.now():null);
   }
-  own(id,employee,owner){const record=this.db.prepare('SELECT * FROM trainings WHERE id=? AND employee_id=?').get(id,this.identity(employee,owner).id);if(!record)throw fail('Тренировка не найдена',404);return record;}
-  rating(id,employee,owner){this.own(id,employee,owner);return this.db.prepare('SELECT usefulness,feedback_quality AS feedbackQuality,improvement,saved_at AS savedAt FROM ratings WHERE session_id=?').get(id)||null;}
-  rate(id,employee,owner,input){
-    const record=this.own(id,employee,owner);
+  own(id,employee,owner,scope){
+    const query = scope === 'skills'
+      ? "SELECT 'completed' AS status FROM skill_completions WHERE id=? AND employee_id=? AND topic='feedback'"
+      : 'SELECT * FROM trainings WHERE id=? AND employee_id=?';
+    const record = this.db.prepare(query).get(id,this.identity(employee,owner).id);
+    if (!record) throw fail('Тренировка не найдена',404);
+    return record;
+  }
+  rating(id,employee,owner,scope){
+    this.own(id,employee,owner,scope);
+    const table = scope === 'skills' ? 'skill_ratings' : 'ratings';
+    return this.db.prepare(`SELECT usefulness,feedback_quality AS feedbackQuality,improvement,saved_at AS savedAt FROM ${table} WHERE session_id=?`).get(id)||null;
+  }
+  rate(id,employee,owner,input,scope){
+    const record=this.own(id,employee,owner,scope);
     if(record.status!=='completed')throw fail('Оцени тренажёр после завершения тренировки',409);
     if(['usefulness','feedbackQuality'].some(k=>!Number.isInteger(input?.[k])||input[k]<1||input[k]>5))throw fail('Выбери оценку от 1 до 5 для каждого вопроса');
     const improvement = input.improvement;
     if (typeof improvement !== 'string' || !improvement.trim() || improvement.length > 3000) {
       throw fail('Напиши ответ на третий вопрос. До 3000 символов.');
     }
-    this.db.prepare(`INSERT INTO ratings(session_id,usefulness,feedback_quality,improvement,saved_at) VALUES(?,?,?,?,?)
+    const table = scope === 'skills' ? 'skill_ratings' : 'ratings';
+    this.db.prepare(`INSERT INTO ${table}(session_id,usefulness,feedback_quality,improvement,saved_at) VALUES(?,?,?,?,?)
       ON CONFLICT(session_id) DO UPDATE SET usefulness=excluded.usefulness,feedback_quality=excluded.feedback_quality,improvement=excluded.improvement,saved_at=excluded.saved_at`).run(id,input.usefulness,input.feedbackQuality,improvement.trim(),Date.now());
-    return {ok:true,rating:this.rating(id,employee,owner)};
+    return {ok:true,rating:this.rating(id,employee,owner,scope)};
   }
   report(period='all'){
     if(!['7','30','90','all'].includes(period))throw fail('Неизвестный период');
