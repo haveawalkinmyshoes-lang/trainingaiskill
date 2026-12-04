@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=login-opacity-1">
-  <script type="module" src="/app.js?v=browser-back-goals-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=profile-history-1">
+  <script type="module" src="/app.js?v=profile-history-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -48,15 +48,12 @@
               <hr>
               <button id="copy-admin-email" type="button" class="text-button">Написать администратору</button>
             </div>
+            <section class="exercise-history-panel" aria-labelledby="exercise-history-title">
+              <h2 id="exercise-history-title">История тренировок</h2>
+              <p id="exercise-history-status" class="small-note" role="status" hidden></p>
+              <ul id="exercise-history-items"></ul>
+            </section>
           </section>
-        </details>
-        <details id="exercise-history" class="exercise-history" hidden>
-          <summary aria-label="История тренировок" title="История тренировок"><span aria-hidden="true">◷</span></summary>
-          <aside class="exercise-history-panel" aria-labelledby="exercise-history-title">
-            <h2 id="exercise-history-title">История тренировок</h2>
-            <p id="exercise-history-status" class="small-note" role="status" hidden></p>
-            <ul id="exercise-history-items"></ul>
-          </aside>
         </details>
       </div>
     </header>

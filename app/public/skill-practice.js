@@ -81,7 +81,7 @@ function readPlan(sheets) {
   return Object.fromEntries(Object.entries(tasks).map(([period, rows]) => [period, rows.join('\n')]));
 }
 
-export function createSkillPractice({api, $, el, show, loading, isBusy, toast, messageRow, renderCriteria, showSkillRating, onComplete}) {
+export function createSkillPractice({api, $, el, show, enter, loading, isBusy, toast, messageRow, renderCriteria, showSkillRating, onComplete}) {
   let session;
   let progress;
   let pending;
@@ -332,9 +332,15 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   for (const id of Object.keys(topics)) {
     $('enter-'+id).onclick = async () => {
       if (isBusy() || !progress?.[id]?.unlocked) return;
+      const entered = enter('skill',id);
       setBusy(true);
-      try { open(await api('skills/sessions', {topic:id})); }
-      catch (failure) { toast(failure.message); }
+      try {
+        const value = await api('skills/sessions', {topic:id});
+        if (window.history.state?.trainerView==='skill') open(value);
+      } catch (failure) {
+        if (entered && window.history.state?.trainerView==='skill') show('topics');
+        toast(failure.message);
+      }
       finally {
         setBusy(false);
         if (session?.topic === id && !$('skill-view').hidden && !session.complete) focusInput();

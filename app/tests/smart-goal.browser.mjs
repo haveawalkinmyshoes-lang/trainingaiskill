@@ -135,11 +135,13 @@ try{
   await anotherBrowser.reload();
   await anotherBrowser.locator('#enter-feedback').click();
   await anotherBrowser.locator('#skill-view').waitFor();
+  assert.equal(new URL(anotherBrowser.url()).hash,'#/exercise/feedback');
   assert.equal(await anotherBrowser.getByRole('button',{name:'Все темы'}).count(),0);
   const feedbackDraft=anotherBrowser.locator('#skill-context');
   await feedbackDraft.fill('Черновик для проверки перехода назад.');
   await anotherBrowser.goBack();
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
+  assert.equal(new URL(anotherBrowser.url()).hash,'#/skills');
   await anotherBrowser.goForward();
   await anotherBrowser.locator('#skill-view').waitFor();
   assert.equal(await feedbackDraft.inputValue(),'Черновик для проверки перехода назад.');
@@ -187,6 +189,7 @@ try{
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/topics-desktop.png',fullPage:true,animations:'disabled'});
   const topicAvatar=await page.locator('#brand-avatar img').getAttribute('src');assert.equal(await page.locator('.brand-symbol,.brand-mark').count(),0);
   await page.locator('#enter-smart').click();await page.locator('#chat-view').waitFor({state:'visible'});assert.notEqual(await page.locator('#brand-avatar img').getAttribute('src'),topicAvatar);
+  assert.equal(new URL(page.url()).hash,'#/smart');
   await page.goBack();
   await page.locator('#topics-view').waitFor({state:'visible'});
   await page.goForward();
@@ -323,8 +326,8 @@ try{
   assert(await page.locator('#finish-conversation').isVisible());
   await send('Проверять новые обращения каждый час',4);
   assert.equal(await page.locator('#chat-complete').count(),0);assert(await page.locator('#rating-section').isHidden());assert.equal(app.stats.report().totals.completed,0);await page.locator('#finish-conversation').click();
-  const historyMenu=page.locator('#exercise-history > summary');
-  await historyMenu.click();
+  assert.equal(await page.locator('#exercise-history > summary').count(),0);
+  await page.locator('#employee-top-name').click();
   const historyItem=page.locator('.exercise-history-item').filter({hasText:'Постановка задач по SMART'});
   await historyItem.waitFor();
   assert.match(await historyItem.innerText(),/ПРОЙДЕНО[\s\S]*Посмотреть результат/);
@@ -339,6 +342,9 @@ try{
   assert(await savedResult.getByRole('heading',{name:'Рекомендации тренера'}).isVisible());
   await savedResult.getByRole('button',{name:'Закрыть'}).click();
   await savedResult.waitFor({state:'hidden'});
+  await page.keyboard.press('Escape');
+  await page.locator('#employee-top-avatar').click();
+  await historyItem.waitFor();
   await page.keyboard.press('Escape');
   await page.setViewportSize({width:1440,height:1050});
   await page.locator('#rating-section').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(calls,4);

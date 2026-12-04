@@ -10,7 +10,6 @@ const workspaceUI=null;
 const narrowSidebar=matchMedia('(max-width:960px)');
 const employeeProfile = $('employee-profile');
 const employeeContact = $('employee-contact');
-const exerciseHistory = $('exercise-history');
 const resultDialog = $('exercise-result');
 const exerciseTitles = {
   smart:'Постановка задач по SMART', feedback:'Обратная связь', time:'Управление временем',
@@ -19,8 +18,17 @@ const exerciseTitles = {
 let adminContactEmail = '';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
+const trainerRoutes = {topics:'#/skills',chat:'#/smart',skill:'#/exercise',statistics:'#/admin'};
 function replaceNavigation(view,depth=0) {
-  history.replaceState({trainerView:view,trainerDepth:depth},'');
+  history.replaceState({trainerView:view,trainerDepth:depth},'',trainerRoutes[view]);
+}
+function enterTrainerView(view,topic) {
+  if (!history.state?.trainerView) replaceNavigation('topics');
+  const {trainerView,trainerDepth} = history.state;
+  if (trainerView===view) return false;
+  const address = topic ? trainerRoutes[view]+'/'+topic : trainerRoutes[view];
+  history.pushState({trainerView:view,trainerDepth:trainerDepth+1},'',address);
+  return true;
 }
 function showView(name,record=true){
   if (record) {
@@ -30,11 +38,10 @@ function showView(name,record=true){
       history.go(-trainerDepth);
       return;
     }
-    if (name!==trainerView) history.pushState({trainerView:name,trainerDepth:trainerDepth+1},'');
+    enterTrainerView(name);
   }
   refreshBrandAvatar();
   employeeProfile.open=false;
-  exerciseHistory.open=false;
   document.querySelector('main').dataset.view=name;
   for (const id of ['topics','chat','statistics','skill']) $(id+'-view').hidden=name!==id;
   $('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');
@@ -59,8 +66,6 @@ function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;i
 function renderEmployeeProfile(employee) {
   employeeProfile.open = false;
   employeeProfile.hidden = !employee;
-  exerciseHistory.open = false;
-  exerciseHistory.hidden = !employee;
   $('exercise-history-items').replaceChildren();
   if (resultDialog.open) resultDialog.close();
   $('topbar-brand').hidden = Boolean(employee);
@@ -114,27 +119,23 @@ $('copy-admin-email').addEventListener('click',async()=>{
   }
 });
 document.addEventListener('click',event=>{
+  if (resultDialog.open) return;
   if (employeeProfile.open && !employeeProfile.contains(event.target)) employeeProfile.open = false;
-  if (exerciseHistory.open && !exerciseHistory.contains(event.target)) exerciseHistory.open = false;
 });
 document.addEventListener('keydown',event=>{
-  if (event.key === 'Escape' && employeeProfile.open) {
+  if (event.key === 'Escape' && employeeProfile.open && !resultDialog.open) {
     employeeProfile.open = false;
     employeeProfile.querySelector('summary').focus();
-  }
-  if (event.key === 'Escape' && exerciseHistory.open && !resultDialog.open) {
-    exerciseHistory.open = false;
-    exerciseHistory.querySelector('summary').focus();
   }
 });
 let historyRequest = 0;
 async function loadExerciseHistory() {
-  if (!exerciseHistory.open || !state.employee) return;
+  if (!employeeProfile.open || !state.employee) return;
   const request = ++historyRequest;
   const employee = state.employee;
   const items = $('exercise-history-items');
   const status = $('exercise-history-status');
-  const isCurrent = () => employee === state.employee && request === historyRequest && exerciseHistory.open;
+  const isCurrent = () => employee === state.employee && request === historyRequest && employeeProfile.open;
   items.replaceChildren();
   status.hidden = false;
   status.textContent = 'Загружаем историю…';
@@ -157,7 +158,7 @@ async function loadExerciseHistory() {
     if (isCurrent()) status.textContent = error.message;
   }
 }
-exerciseHistory.addEventListener('toggle',loadExerciseHistory);
+employeeProfile.addEventListener('toggle',loadExerciseHistory);
 
 let resultRequest = 0;
 async function openExerciseResult(id,topic) {
@@ -359,8 +360,8 @@ async function init(){
     renderEmployeeProfile(access.employee);
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js?v=browser-back-goals-1');
-      skillUI = createSkillPractice({api, $, el, show:showView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:loadExerciseHistory});
+      const {createSkillPractice} = await import('/skill-practice.js?v=browser-back-2');
+      skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:loadExerciseHistory});
     }
     skillUI?.updateProgress(catalog.skillProgress);
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
@@ -368,8 +369,7 @@ async function init(){
     notice.hidden = state.connection.configured;
     notice.textContent = state.connection.configured ? '' : 'Тренер пока не подключён. ' + (state.hosted ? 'Обратись к организатору.' : 'Добавь ключ в настройках ИИ.');
     const entry = history.state;
-    const view = entry?.trainerView
-      || (location.hash==='#/admin' ? 'statistics' : sessionStorage.getItem('nt-current-session') ? 'chat' : sessionStorage.getItem('nt-current-skill') ? 'skill' : 'topics');
+    const view = entry?.trainerView || (location.hash===trainerRoutes.statistics ? 'statistics' : 'topics');
     if (!entry?.trainerView) replaceNavigation('topics');
     showView('topics',false);
     if (!await restoreTrainerView(view,!entry?.trainerView)) {
@@ -388,10 +388,13 @@ async function init(){
 }
 async function openSmart() {
   if (state.busy) return;
+  const entered = enterTrainerView('chat');
   busy(true);
   try {
     if (state.connection?.configured) {
-      acceptSession(await api('smart/sessions', {}));
+      const session = await api('smart/sessions', {});
+      if (history.state?.trainerView!=='chat') return;
+      acceptSession(session);
     } else {
       state.session = null;
       sessionStorage.removeItem('nt-current-session');
@@ -404,6 +407,7 @@ async function openSmart() {
     showView('chat');
     $('chat-view').querySelector('h1').focus({preventScroll:true});
   } catch (error) {
+    if (entered && history.state?.trainerView==='chat') showView('topics');
     toast(error.message);
   } finally {
     busy(false);
