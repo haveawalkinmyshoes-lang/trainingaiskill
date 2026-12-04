@@ -61,12 +61,19 @@ const browser=await chromium.launch({headless:true,channel:'msedge',args:['--use
 try{
   const page=await browser.newPage({viewport:{width:1440,height:1050}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:'+app.server.address().port);await page.locator('#login-view').waitFor({state:'visible'});
+  const loginCardAppearance=()=>page.locator('#login-form').evaluate(node=>{
+    const {backgroundColor,opacity}=getComputedStyle(node);
+    return {backgroundColor,opacity};
+  });
+  assert.deepEqual(await loginCardAppearance(),{backgroundColor:'rgba(255, 255, 255, 0.76)',opacity:'1'});
   const loginPortraits=await page.locator('#login-avatars img').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('src')));assert.equal(loginPortraits.length,3);assert.equal(new Set(loginPortraits).size,3);
   assert.equal(await page.locator('.login-brand .brand-symbol').count(),0);assert.equal(await page.locator('.login-brand-name').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Твой Нейротренер');assert.equal(await page.locator('.login-brand-caption').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Практика рабочих навыков');
   assert(Math.abs(await page.locator('#login-avatars img').first().evaluate(node=>node.getBoundingClientRect().width)-41.4)<0.2);
   await auditTypography(page,'login');
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/login-desktop.png',fullPage:true,animations:'disabled'});
-  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/login-mobile.png',fullPage:true,animations:'disabled'});await page.setViewportSize({width:1440,height:1050});
+  await page.setViewportSize({width:390,height:844});
+  assert.deepEqual(await loginCardAppearance(),{backgroundColor:'rgba(255, 255, 255, 0.76)',opacity:'1'});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/login-mobile.png',fullPage:true,animations:'disabled'});await page.setViewportSize({width:1440,height:1050});
   assert.match(await page.locator('#login-view').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Достаточно фамилии и имени. Порядок любой./);
   assert.match(await page.locator('#login-view').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Если ФИО есть в одобренном списке,\s*Твой Нейротренер станет доступен./);
   const buttonBackground=selector=>page.locator(selector).evaluate(node=>getComputedStyle(node).backgroundColor);
@@ -165,6 +172,7 @@ try{
   const smartCard = page.locator('#topics-view .topic-card.smart');
   assert(await page.locator('#chat-view').isHidden());assert.match(await smartCard.evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Постановка задач по SMART/);assert.equal(await page.locator('#enter-smart').evaluate(node=>node.tagName),'BUTTON');
   assert.equal(await smartCard.evaluate(card=>getComputedStyle(card).borderRadius),'0px');
+  assert.equal(await smartCard.evaluate(card=>getComputedStyle(card,'::before').opacity),'0.76');
   await auditTypography(page,'topics');
   await page.screenshot({path:'outputs/smart-goal-2026-12-02/topics-desktop.png',fullPage:true,animations:'disabled'});
   const topicAvatar=await page.locator('#brand-avatar img').getAttribute('src');assert.equal(await page.locator('.brand-symbol,.brand-mark').count(),0);

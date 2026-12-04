@@ -314,6 +314,10 @@ main:has(> #skill-view:not([hidden])) {
   }
 }
 
+#login-form {
+  background-color: rgb(255 255 255 / var(--card-background-opacity));
+}
+
 #topics-view .topic-card {
   isolation: isolate;
   background-color: transparent;
@@ -325,7 +329,7 @@ main:has(> #skill-view:not([hidden])) {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: .76;
+  opacity: var(--card-background-opacity);
   background: linear-gradient(90deg, #fff, #fffffff0 38%, #ffffffa6 65%, #ffffff14),
     var(--topic-background, none) right center / cover no-repeat #fff;
 }
@@ -362,6 +366,7 @@ main:has(> #skill-view:not([hidden])) {
 
 :root {
   --button-bg: #5a7a93;
+  --card-background-opacity: .76;
 }
 
 .employee-profile > summary {
