@@ -43,7 +43,7 @@
           <h2>Целеполагание</h2>
           <p class="topic-description">Сформулируй рабочую цель на квартал и три ключевых результата по OKR.</p>
           <p id="goals-unlock" class="skill-unlock"></p>
-          <div class="topic-footer"><button id="enter-goals" class="primary-button" type="button" aria-describedby="goals-unlock" disabled>Сформулировать OKR</button></div>
+          <div class="topic-footer"><button id="enter-goals" class="primary-button" type="button" aria-describedby="goals-unlock" disabled>Сформулировать</button></div>
         </article>
       </div>
     </section>
@@ -71,58 +71,60 @@
           </ol>
           <details id="skill-situation" hidden><summary id="skill-situation-title"></summary><p id="skill-situation-text"></p></details>
           <div id="skill-history" aria-live="polite" aria-label="Диалог с тренером"></div>
-          <form id="skill-form">
-            <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><div id="skill-context-editor"><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div></div>
+          <form id="skill-form" class="composer">
+            <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><div id="skill-context-editor" class="composer-editor"><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div></div>
             <div id="time-plan-fields" class="time-plan-fields" aria-label="Твои задачи на день, неделю и месяц" role="group" hidden>
               <div class="time-plan-period">
                 <label for="time-day">День:</label>
-                <textarea id="time-day" maxlength="4000" rows="2"></textarea>
+                <div class="composer-editor"><textarea id="time-day" maxlength="4000" rows="4"></textarea></div>
               </div>
               <div class="time-plan-period">
                 <label for="time-week">Неделя:</label>
-                <textarea id="time-week" maxlength="4000" rows="2"></textarea>
+                <div class="composer-editor"><textarea id="time-week" maxlength="4000" rows="4"></textarea></div>
               </div>
               <div class="time-plan-period">
                 <label for="time-month">Месяц:</label>
-                <textarea id="time-month" maxlength="4000" rows="2"></textarea>
+                <div class="composer-editor"><textarea id="time-month" maxlength="4000" rows="4"></textarea></div>
               </div>
             </div>
             <div id="time-attachment" hidden>
               <input id="time-file" type="file" accept=".xls,.xlsx,.csv,.txt" hidden>
               <label for="time-file-period">Куда добавить задачи из файла</label>
-              <select id="time-file-period">
+              <select id="time-file-period" aria-describedby="time-file-all-hint">
                 <option value="day">День</option>
                 <option value="week">Неделя</option>
                 <option value="month">Месяц</option>
+                <option value="all">Все периоды — день, неделя и месяц</option>
               </select>
-              <button id="attach-time-file" type="button" class="primary-button" aria-describedby="time-file-hint">Прикрепить файл</button>
+              <button id="attach-time-file" type="button" class="send-button" aria-describedby="time-file-hint">Прикрепить файл</button>
               <p id="time-file-hint" class="small-note">Excel, CSV или TXT до 5 МБ.</p>
+              <p id="time-file-all-hint" class="small-note" hidden>Обозначь разделы «День», «Неделя» и «Месяц». В таблице можно так назвать столбцы или листы Excel.</p>
               <p id="time-file-status" class="small-note" role="status" hidden></p>
             </div>
             <div id="feedback-retry" class="chat-actions" hidden>
               <button id="copy-feedback-answer" type="button" class="secondary-button">Скопировать мой прошлый ответ</button>
             </div>
             <div id="goals-compose-prompt" hidden></div>
-            <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><div id="skill-message-editor"><textarea id="skill-message" maxlength="4000" rows="4" required></textarea></div></div>
+            <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><div id="skill-message-editor" class="composer-editor"><textarea id="skill-message" maxlength="4000" rows="4" required></textarea></div></div>
             <fieldset id="goals-checklist" class="goals-checklist" hidden>
-              <legend>Для самопроверки</legend>
+              <legend>Для самопроверки:</legend>
               <label>
-                <input type="checkbox" class="sr-only">
+                <input type="checkbox">
                 <span class="goals-checkmark" aria-hidden="true"></span>
                 Цель амбициозна!
               </label>
               <label>
-                <input type="checkbox" class="sr-only">
+                <input type="checkbox">
                 <span class="goals-checkmark" aria-hidden="true"></span>
                 Понятна!
               </label>
               <label>
-                <input type="checkbox" class="sr-only">
+                <input type="checkbox">
                 <span class="goals-checkmark" aria-hidden="true"></span>
                 Согласована с целями других команд!
               </label>
             </fieldset>
-            <button id="skill-submit" type="submit" class="primary-button">Получить разбор →</button>
+            <button id="skill-submit" type="submit" class="send-button">Получить разбор →</button>
           </form>
           <p id="skill-error" class="small-note" role="alert" hidden></p>
           <p id="skill-complete" role="status" hidden>Тренировка завершена. Результат засчитан.</p>

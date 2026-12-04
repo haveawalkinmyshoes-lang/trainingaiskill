@@ -29,7 +29,7 @@ jobs:
           revision = os.environ['GITHUB_SHA']
           repository = os.environ['GITHUB_REPOSITORY']
           assets = {'/': 'app/public/index.html', '/app.js': 'app/public/app.js', '/smart.css': 'app/public/smart.css', '/typography.js': 'app/public/typography.js'}
-          for script in ('api.js', 'composer-inputs.js', 'workbook-reader.js', 'vendor/sheetjs-0.20.3.js'):
+          for script in ('api.js', 'composer-inputs.js', 'skill-practice.js', 'workbook-reader.js', 'vendor/sheetjs-0.20.3.js'):
               assets['/' + script] = 'app/public/' + script
 
           def get(url):

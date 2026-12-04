@@ -232,12 +232,6 @@ button, input, select, textarea, .rating-star, .otp-cell {
   min-width: 0;
 }
 
-.skill-work textarea {
-  display: block;
-  margin-bottom: 16px;
-  resize: vertical;
-}
-
 .skill-work details p,
 .skill-turn p {
   white-space: pre-wrap;
@@ -278,10 +272,6 @@ button, input, select, textarea, .rating-star, .otp-cell {
   font-weight: normal;
 }
 
-.time-plan-period textarea {
-  margin-bottom: 0;
-}
-
 #attach-time-file {
   margin-top: 12px;
 }
@@ -301,8 +291,13 @@ button, input, select, textarea, .rating-star, .otp-cell {
   margin: 0 0 0 4px;
 }
 
-.skill-work .composer-editor {
+#skill-context-editor,
+#skill-message-editor {
   margin-bottom: 16px;
+}
+
+#skill-form .send-button {
+  margin-left: 0;
 }
 
 @media (min-width: 761px) {
@@ -349,6 +344,15 @@ button, input, select, textarea, .rating-star, .otp-cell {
   gap: 8px;
   min-height: 28px;
   cursor: pointer;
+}
+
+.goals-checklist input {
+  position: absolute;
+  inset: 2px auto auto 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  opacity: 0;
 }
 
 .goals-checkmark {

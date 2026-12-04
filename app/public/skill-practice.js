@@ -29,6 +29,47 @@ const topics = {
   }
 };
 const storageKey = 'nt-current-skill';
+const periods = {day:'ДЕНЬ', week:'НЕДЕЛЯ', month:'МЕСЯЦ'};
+
+function periodHeading(value) {
+  const match = /^(?:#{1,6}\s+)?(?:план\s+на\s+)?(день|недел[яю]|месяц)\s*(?::\s*(.*))?$/iu.exec(value.trim());
+  if (!match) return {};
+  const heading = match[1].toUpperCase().replace(/Ю$/, 'Я');
+  return {period:Object.keys(periods).find(key => periods[key] === heading), task:match[2]};
+}
+
+function readPlan(sheets) {
+  const tasks = {day:[], week:[], month:[]};
+  for (const {name, rows} of sheets) {
+    const columnHeadings = rows.findIndex(row => new Set(row.map(cell => {
+      const {period,task} = periodHeading(cell);
+      return task ? undefined : period;
+    }).filter(Boolean)).size >= 2);
+    if (columnHeadings >= 0) {
+      const columns = rows[columnHeadings].map(cell => periodHeading(cell).period);
+      for (const row of rows.slice(columnHeadings + 1)) {
+        columns.forEach((period, index) => {
+          const task = row[index]?.trim();
+          if (period && task) tasks[period].push(task);
+        });
+      }
+      continue;
+    }
+    let active = periodHeading(name).period;
+    for (const row of rows) {
+      const cells = row.map(cell => cell.trim()).filter(Boolean);
+      if (!cells.length) continue;
+      const {period, task} = periodHeading(cells[0]);
+      if (period) {
+        active = period;
+        cells.splice(0, 1, task || '');
+      }
+      const text = cells.filter(Boolean).join(' · ');
+      if (active && text) tasks[active].push(text);
+    }
+  }
+  return Object.fromEntries(Object.entries(tasks).map(([period, rows]) => [period, rows.join('\n')]));
+}
 
 export function createSkillPractice({api, $, el, show, loading, isBusy, toast, messageRow, renderCriteria, showSkillRating}) {
   let session;
@@ -40,8 +81,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   const message = $('skill-message');
   const error = $('skill-error');
   const copyAnswer = $('copy-feedback-answer');
-  const periods = {"day":"ДЕНЬ","week":"НЕДЕЛЯ","month":"МЕСЯЦ"};
-  const periodInputs = Object.entries(periods).map(([key,label]) => ({label,input:$('time-'+key)}));
+  const periodInputs = Object.entries(periods).map(([key,label]) => ({key,label,input:$('time-'+key)}));
   const periodField = $('time-file-period');
   const fileInput = $('time-file');
   const attachFile = $('attach-time-file');
@@ -55,9 +95,9 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     input.focus();
   }
 
-  function timeContext(replacement, value) {
-    return periodInputs.map(({label,input}) => {
-      const tasks = (input === replacement ? value : input.value).trim();
+  function timeContext(drafts = {}) {
+    return periodInputs.map(({key,label,input}) => {
+      const tasks = (drafts[key] ?? input.value).trim();
       return tasks ? label + ':\n' + tasks : '';
     }).filter(Boolean).join('\n\n');
   }
@@ -102,6 +142,10 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   }
 
   attachFile.onclick = () => fileInput.click();
+  periodField.onchange = () => {
+    $('time-file-all-hint').hidden = periodField.value !== 'all';
+    setFileStatus();
+  };
   fileInput.onchange = async () => {
     const file = fileInput.files[0];
     fileInput.value = '';
@@ -110,26 +154,37 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     if (!['xls','xlsx','csv','txt'].includes(type)) return setFileStatus('Выбери файл Excel, CSV или TXT.');
     if (!file.size || file.size > 5 * 1024 * 1024) return setFileStatus('Выбери непустой файл размером до 5 МБ.');
     const period = periodField.value;
-    const target = $('time-'+period);
+    const allPeriods = period === 'all';
     const job = {session:session.id};
     fileJob = job;
     syncAttachment();
     setFileStatus('Читаем список задач…');
     const isCurrent = current => fileJob === current && session?.id === current.session && !$('skill-view').hidden;
     try {
-      const imported = type === 'xls' || type === 'xlsx'
-        ? (await readWorkbookFile(file,type,job,isCurrent,'tasks')).map(item => item.text).join('\n')
+      const workbook = type === 'xls' || type === 'xlsx';
+      const imported = workbook || (allPeriods && type === 'csv')
+        ? await readWorkbookFile(file,type,job,isCurrent,allPeriods ? 'plan' : 'tasks')
         : await file.text();
       if (!isCurrent(job)) return;
-      const tasks = imported.trim();
-      if (!tasks) return setFileStatus('В файле нет текста. Выбери другой файл или введи задачи вручную.');
-      if (tasks.includes('\uFFFD')) return setFileStatus('Сохрани CSV или TXT в UTF-8 и прикрепи файл ещё раз.');
-      const draft = [target.value.trim(),tasks].filter(Boolean).join('\n\n');
-      if (timeContext(target,draft).length > context.maxLength) return setFileStatus('Сократи список в файле или плане. Вместе они должны занимать до 4000 символов.');
-      target.value = draft;
+      if (typeof imported === 'string' && imported.includes('\uFFFD')) return setFileStatus('Сохрани CSV или TXT в UTF-8 и прикрепи файл ещё раз.');
+      const tasks = allPeriods
+        ? readPlan(typeof imported === 'string' ? [{name:'', rows:imported.split(/\r?\n/).map(line => [line])}] : imported)
+        : {[period]: (workbook ? imported.map(item => item.text).join('\n') : imported).trim()};
+      const missing = Object.keys(tasks).filter(key => !tasks[key]);
+      if (missing.length) {
+        const detail = allPeriods
+          ? 'Не найдены задачи для разделов: '+missing.map(key => periods[key].toLowerCase()).join(', ')+'. Проверь названия и содержание разделов.'
+          : 'В файле нет текста. Выбери другой файл или введи задачи вручную.';
+        return setFileStatus(detail);
+      }
+      const fields = periodInputs.filter(({key}) => tasks[key]);
+      const drafts = Object.fromEntries(fields.map(({key,input}) => [key, [input.value.trim(),tasks[key]].filter(Boolean).join('\n\n')]));
+      if (timeContext(drafts).length > context.maxLength) return setFileStatus('Сократи список в файле или плане. Вместе они должны занимать до 4000 символов.');
+      for (const {key,input} of fields) input.value = drafts[key];
+      const target = fields[0].input;
       target.focus();
-      target.setSelectionRange(draft.length,draft.length);
-      setFileStatus('Список добавлен в раздел «'+periods[period]+'».');
+      target.setSelectionRange(target.value.length,target.value.length);
+      setFileStatus(allPeriods ? 'Задачи добавлены на день, неделю и месяц.' : 'Список добавлен в раздел «'+periods[period]+'».');
     } catch (failure) {
       if (isCurrent(job)) setFileStatus(failure.message || 'Не удалось прочитать файл.');
     } finally {
@@ -195,9 +250,6 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     const work = $('skill-work');
     work.classList.toggle('chat-column', dialogue);
     work.classList.toggle('aside-card', !dialogue);
-    form.classList.toggle('composer', dialogue);
-    $('skill-context-editor').classList.toggle('composer-editor',showGoalsGuide);
-    $('skill-message-editor').classList.toggle('composer-editor',showGoalsGuide);
     const inlinePrompt = showGoalsGuide && !session.context;
     const prompt = $('goals-compose-prompt');
     prompt.hidden = !inlinePrompt;
