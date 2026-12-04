@@ -371,3 +371,8 @@ button, input, select, textarea, .rating-star, .otp-cell {
   outline: 2px solid var(--blue-grey);
   outline-offset: 2px;
 }
+
+#skill-work:has(#goals-compose-prompt:not([hidden])) > #skill-history {
+  min-height: 0;
+  padding-bottom: 0;
+}
