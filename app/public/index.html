@@ -72,7 +72,7 @@
           <details id="skill-situation" hidden><summary id="skill-situation-title"></summary><p id="skill-situation-text"></p></details>
           <div id="skill-history" aria-live="polite" aria-label="Диалог с тренером"></div>
           <form id="skill-form">
-            <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div>
+            <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><div id="skill-context-editor"><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div></div>
             <div id="time-plan-fields" class="time-plan-fields" aria-label="Твои задачи на день, неделю и месяц" role="group" hidden>
               <div class="time-plan-period">
                 <label for="time-day">День:</label>
@@ -102,7 +102,8 @@
             <div id="feedback-retry" class="chat-actions" hidden>
               <button id="copy-feedback-answer" type="button" class="secondary-button">Скопировать мой прошлый ответ</button>
             </div>
-            <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><textarea id="skill-message" maxlength="4000" rows="4" required></textarea></div>
+            <div id="goals-compose-prompt" hidden></div>
+            <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><div id="skill-message-editor"><textarea id="skill-message" maxlength="4000" rows="4" required></textarea></div></div>
             <button id="skill-submit" type="submit" class="primary-button">Получить разбор →</button>
           </form>
           <p id="skill-error" class="small-note" role="alert" hidden></p>

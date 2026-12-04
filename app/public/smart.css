@@ -300,3 +300,7 @@ button, input, select, textarea, .rating-star, .otp-cell {
   display: inline;
   margin: 0 0 0 4px;
 }
+
+.skill-work .composer-editor {
+  margin-bottom: 16px;
+}

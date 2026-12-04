@@ -166,7 +166,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       user(answer);
     }
     if (!session.ready && session.question) coach(session.question);
-    if (session.ready) coach(topic.firstMessage);
+    if (session.ready && (session.topic !== 'goals' || session.context)) coach(topic.firstMessage);
     for (const {message, review} of session.history) {
       user(message);
       coach(review,'Твой Нейротренер · рекомендации','feedback-review');
@@ -194,9 +194,15 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     work.classList.toggle('chat-column', dialogue);
     work.classList.toggle('aside-card', !dialogue);
     form.classList.toggle('composer', dialogue);
+    $('skill-context-editor').classList.toggle('composer-editor',showGoalsGuide);
+    $('skill-message-editor').classList.toggle('composer-editor',showGoalsGuide);
+    const inlinePrompt = showGoalsGuide && !session.context;
+    const prompt = $('goals-compose-prompt');
+    prompt.hidden = !inlinePrompt;
+    prompt.replaceChildren(...(inlinePrompt ? [messageRow({role:'coach',text:topic.firstMessage},'Твой Нейротренер')] : []));
     $('feedback-retry').hidden = !canRetry;
-    $('skill-context-label').classList.toggle('sr-only',showFeedbackGuide);
-    $('skill-message-label').classList.toggle('sr-only',showFeedbackGuide && !canRetry);
+    $('skill-context-label').classList.toggle('sr-only',dialogue);
+    $('skill-message-label').classList.toggle('sr-only',dialogue && !canRetry);
     $('skill-title').textContent = topic.title;
     $('skill-instruction').hidden = !topic.instruction;
     $('skill-instruction').textContent = topic.instruction || '';
