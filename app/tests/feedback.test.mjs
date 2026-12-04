@@ -97,7 +97,7 @@ test('Сервер в режиме Render читает файл, подтвер�
   await api('smart/ratings/'+session.id,undefined,404);
 });
 
-test('Профиль пилота открывает оба блока сразу, остальные проходят их по порядку', () => {
+test('Две завершённые тренировки открывают следующие блоки, пилот входит сразу', () => {
   const pilot = {fullName:'Тестовый Пилот'};
   const employee = {fullName:'Тестовый Сотрудник'};
   const completed = {smart:0,feedback:0,time:0};
@@ -110,12 +110,15 @@ test('Профиль пилота открывает оба блока сраз�
   assert.equal(practice.start('goals','pilot',pilot,'pilot',{key:'test'}).topic,'goals');
   assert.throws(() => practice.start('feedback','employee',employee,'employee',{key:'test'}),{status:403});
   assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
-  completed.smart = 5;
+  completed.smart = 1;
+  assert.throws(() => practice.start('feedback','employee',employee,'employee',{key:'test'}),{status:403});
+  completed.smart = 2;
   assert.equal(practice.start('feedback','employee',employee,'employee',{key:'test'}).topic,'feedback');
   assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
-  completed.feedback = 5;
-  assert.equal(practice.start('time','employee',employee,'employee',{key:'test'}).topic,'time');
+  completed.feedback = 1;
+  assert.throws(() => practice.start('time','employee',employee,'employee',{key:'test'}),{status:403});
   assert.throws(() => practice.start('goals','employee',employee,'employee',{key:'test'}),{status:403});
-  completed.time = 5;
+  completed.feedback = 2;
+  assert.equal(practice.start('time','employee',employee,'employee',{key:'test'}).topic,'time');
   assert.equal(practice.start('goals','employee',employee,'employee',{key:'test'}).topic,'goals');
 });

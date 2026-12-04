@@ -24,7 +24,7 @@ const topics = {
     firstMessage: 'Сформулируй одну цель, три ключевых результата и запланируй проверку прогресса.',
     submit: 'Проверить OKR',
     nextMessage: 'Как ты доработаешь свой OKR?',
-    prerequisite: 'по управлению временем'
+    prerequisite: 'по обратной связи'
   }
 };
 const storageKey = 'nt-current-skill';

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { object } from './ai.mjs';
 import { isPilotEmployee } from './code-exceptions.mjs';
 
-export const unlockAfter = 5;
+export const unlockAfter = 2;
 const timeInstruction = readFileSync(new URL('../time-coach.txt', import.meta.url), 'utf8').trim();
 const okrInstruction = readFileSync(new URL('../okr-coach.txt', import.meta.url), 'utf8').trim();
 const periods = {day:'ДЕНЬ', week:'НЕДЕЛЯ', month:'МЕСЯЦ'};
@@ -91,13 +91,12 @@ export class SkillPractice {
     const smart = this.stats.completedCount('smart', employee, progressOwner);
     const feedback = this.stats.completedCount('feedback', employee, progressOwner);
     const pilot = this.isPilot(employee);
-    const time = this.timeEnabled ? this.stats.completedCount('time', employee, progressOwner) : 0;
     return {
       required: unlockAfter,
       ...(this.feedbackInstruction ? {feedback:{completed:smart, unlocked:pilot || smart >= unlockAfter}} : {}),
       ...(this.timeEnabled ? {
         time:{completed:feedback, unlocked:pilot || feedback >= unlockAfter},
-        goals:{completed:time, unlocked:pilot || time >= unlockAfter}
+        goals:{completed:feedback, unlocked:pilot || feedback >= unlockAfter}
       } : {})
     };
   }
@@ -111,7 +110,7 @@ export class SkillPractice {
   start(topic, owner, employee, progressOwner, connection) {
     const progress = this.progress(employee, progressOwner);
     if (!['feedback','time','goals'].includes(topic) || !progress[topic]) throw fail('Тренировка не найдена', 404);
-    if (!progress[topic].unlocked) throw fail('Сначала заверши пять тренировок по предыдущей теме.', 403);
+    if (!progress[topic].unlocked) throw fail('Сначала заверши две тренировки по предыдущей теме.', 403);
     if (!connection.key) throw fail('Тренер пока не подключён.', 503);
     this.sweep();
     if (this.sessions.size >= 200) throw fail('Сейчас слишком много тренировок. Попробуй позже.', 429);
