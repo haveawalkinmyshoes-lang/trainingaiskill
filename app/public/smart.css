@@ -207,14 +207,30 @@ button, input, select, textarea, .rating-star, .otp-cell {
   line-height: 1.5;
 }
 
-#login-view {
+#login-view,
+main:has(> #topics-view:not([hidden])) {
   background: #f7f6f7 url('/login-background.webp') center / 100% auto no-repeat;
+}
+
+main:has(> #topics-view:not([hidden])) {
+  min-height: 100dvh;
+}
+
+@media (min-width: 1000px) and (max-width: 1600px) {
+  main:has(> #topics-view:not([hidden])) {
+    background-size: calc(100% + 220px) auto;
+  }
 }
 
 @media (max-width: 760px) {
   #login-view {
     background-size: cover;
     background-position: 14% center;
+  }
+
+  main:has(> #topics-view:not([hidden])) {
+    background-size: auto 100svh;
+    background-position: 14% top;
   }
 }
 
