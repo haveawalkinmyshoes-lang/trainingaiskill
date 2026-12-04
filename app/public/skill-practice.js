@@ -1,5 +1,6 @@
 import {readWorkbookFile} from '/composer-inputs.js';
 
+const afterFeedback = 'Откроется после двух завершённых тренировок по обратной связи.';
 const topics = {
   feedback: {
     title: 'Обратная связь',
@@ -7,7 +8,7 @@ const topics = {
     firstMessage: 'Предоставь обратную связь. Шпаргалка справа поможет это сделать.',
     submit: 'Дать обратную связь',
     nextMessage: 'Попробуешь еще раз?',
-    prerequisite: 'по SMART'
+    unlockHint: 'Откроется после двух завершённых разговоров по SMART.'
   },
   time: {
     title: 'Управление временем',
@@ -16,7 +17,7 @@ const topics = {
     firstMessage: 'Какие инструменты будешь использовать и как?',
     nextMessage: 'Как ты доработаешь план?',
     reply: 'Проверка плана',
-    prerequisite: 'по обратной связи'
+    unlockHint: afterFeedback
   },
   goals: {
     title: 'Целеполагание',
@@ -24,7 +25,7 @@ const topics = {
     firstMessage: 'Сформулируй одну цель, три ключевых результата и запланируй проверку прогресса.',
     submit: 'Проверить OKR',
     nextMessage: 'Как ты доработаешь свой OKR?',
-    prerequisite: 'по обратной связи'
+    unlockHint: afterFeedback
   }
 };
 const storageKey = 'nt-current-skill';
@@ -75,7 +76,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       card.classList.toggle('skill-locked', !item.unlocked);
       const note = $(id+'-unlock');
       note.hidden = item.unlocked;
-      note.textContent = item.unlocked ? '' : `Откроется после ${progress.required} тренировок ${topic.prerequisite}. Завершено ${item.completed} из ${progress.required}.`;
+      note.textContent = item.unlocked ? '' : `${topic.unlockHint} Завершено ${item.completed} из ${progress.required}.`;
     }
     syncButtons();
   }
