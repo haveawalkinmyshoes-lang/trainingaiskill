@@ -644,7 +644,7 @@ main:has(> #skill-view:not([hidden])) {
   padding-bottom: 0;
 }
 
-body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics),
+body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics, #skill-back, #intro-tour-skip),
 #login-view [data-login-step="name"][aria-current] > span {
   color: #fff;
   background-color: var(--button-bg);
@@ -656,11 +656,57 @@ body button:hover:not(:disabled):not(:focus-visible) {
   box-shadow: none;
 }
 
-body :is(#nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics):enabled {
+body :is(#nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics, #skill-back, #intro-tour-skip):enabled {
   color: #000;
   background-color: transparent;
   border-color: transparent;
   box-shadow: none;
+}
+
+body .intro-tour-target {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+
+#intro-tour {
+  inset: auto 0 min(4vh, 32px);
+  margin: 0 auto;
+  padding: clamp(16px, 4vw, 24px);
+  max-width: 430px;
+  max-height: calc(100dvh - 32px);
+  border-radius: 0;
+  box-shadow: 0 8px 36px #23313532;
+}
+
+#intro-tour::backdrop {
+  background: #23313518;
+}
+
+#intro-tour h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+#intro-tour h2:focus {
+  outline: none;
+}
+
+#intro-tour-step {
+  margin-bottom: 6px;
+}
+
+#intro-tour-description {
+  margin-bottom: 14px;
+}
+
+#intro-tour-example {
+  padding: 8px 10px;
+  background: #eaf0f1;
+  font-size: 13px;
+}
+
+#intro-tour .dialog-actions {
+  margin-top: 0;
 }
 
 body #sidebar-toggle:enabled,

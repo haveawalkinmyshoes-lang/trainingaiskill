@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { safeConnection, structuredCall, schemas, safeAIFailure } from './lib/ai.mjs';
 import {SmartTrainer,loadSmartInstruction,smartGuide} from './lib/smart-trainer.mjs';
 import {SmartStats} from './lib/smart-stats.mjs';
@@ -207,6 +207,13 @@ export async function createApp(options={}){
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
+        if (req.method === 'POST' && url.pathname === '/api/account/intro-tour') {
+          const employee = access.current(owner);
+          if (!employee) throw httpError('Войдите, чтобы пройти экскурсию.',401);
+          const input = await body(req);
+          const firstVisit = stats.recordIntroTourVisit(employee,owner);
+          return send({show:firstVisit && input?.seenInBrowser !== true});
+        }
         if (req.method === 'GET' && url.pathname === '/api/account/progress') {
           const employee = access.current(owner);
           if (!employee) throw httpError('Войдите, чтобы посмотреть личную статистику.',401);
@@ -214,10 +221,12 @@ export async function createApp(options={}){
           return send({completed:Object.fromEntries(topics.map(topic => [topic,stats.completedCount(topic,employee,owner)])),adminEmail});
         }
         if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
+          const employee = access.current(owner);
           return send({
             concept: 'smart-goal', guide: smartGuide, csrf: owners.get(owner),
             connection: safeConnection(connection), hosting: {managed: hosted},
-            hasSmartTraining: stats.hasTraining(access.current(owner), owner),
+            hasSmartTraining: stats.hasTraining(employee, owner),
+            ...(employee ? {introTourKey:createHash('sha256').update(stats.identity(employee,owner).id).digest('hex')} : {}),
             ...(feedbackInstruction ? {skillProgress:skillPractice.progress(access.current(owner), owner)} : {}),
             statistics: {storage: statsStorage(), adminAuthorized: journal.authorized(owner), adminConfigured: Boolean(journal.adminCode) || journal.local}
           });

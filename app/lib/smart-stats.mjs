@@ -41,6 +41,9 @@ export class SmartStats{
       next_attempt_at INTEGER NOT NULL, sent_at INTEGER,
       PRIMARY KEY (scope, session_id)
     );
+    CREATE TABLE IF NOT EXISTS intro_tour_visits (
+      employee_id TEXT PRIMARY KEY
+    );
     CREATE INDEX IF NOT EXISTS skill_completions_by_employee ON skill_completions(employee_id, topic);
     CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);`);
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
@@ -51,6 +54,10 @@ export class SmartStats{
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
   identity(employee,owner){const fullName=(employee?.fullName||'Локальный участник').normalize('NFKC').trim().replace(/\s+/g,' ');return {id:employee?.fullName?fullName.toLowerCase().replaceAll('ё','е'):'local:'+owner,name:fullName.split(' ').slice(0,2).join(' ')};}
+  recordIntroTourVisit(employee,owner){
+    const {id} = this.identity(employee,owner);
+    return this.db.prepare('INSERT INTO intro_tour_visits(employee_id) VALUES (?) ON CONFLICT DO NOTHING').run(id).changes === 1;
+  }
   hasTraining(employee, owner) {
     const {id} = this.identity(employee, owner);
     return Boolean(this.db.prepare('SELECT 1 FROM trainings WHERE employee_id = ? LIMIT 1').get(id));

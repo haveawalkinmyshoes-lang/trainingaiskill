@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=nav-arrow-2">
-  <script type="module" src="/app.js?v=nav-arrow-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=intro-tour-1">
+  <script type="module" src="/app.js?v=intro-tour-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -413,6 +413,16 @@
       <section class="section-block statistics-suggestions-section"><h2>Предложения сотрудников</h2><p class="small-note">Свободные ответы за выбранный период. Полный текст также доступен в Excel на листе «Попытки и оценки».</p><div id="statistics-suggestions"></div><p id="statistics-no-suggestions">Пока нет предложений.</p></section></div>
     </section>
   </main>
+  <dialog id="intro-tour" aria-labelledby="intro-tour-title" aria-describedby="intro-tour-description">
+    <p id="intro-tour-step" class="small-note"></p>
+    <h2 id="intro-tour-title" tabindex="-1"></h2>
+    <p id="intro-tour-description"></p>
+    <p id="intro-tour-example" hidden><strong>Выбор навыка</strong><span> / Постановка задач по SMART</span></p>
+    <div class="dialog-actions">
+      <button id="intro-tour-skip" type="button" class="text-button">Пропустить</button>
+      <button id="intro-tour-next" type="button" class="primary-button">Далее</button>
+    </div>
+  </dialog>
   <dialog id="settings-dialog"><form id="settings-form"><div class="dialog-heading"><div><span class="eyebrow">ПОДКЛЮЧЕНИЕ МОДЕЛИ</span><h2>Настройки ИИ</h2></div><button id="settings-close" type="button" class="close-button" aria-label="Закрыть настройки">×</button></div><p>Ключ отправляется локальному серверу и хранится только в его памяти. В HTML и историю браузера он не записывается.</p><label for="api-style">Протокол</label><select id="api-style"><option value="responses">OpenAI Responses</option><option value="chat">Совместимый Chat Completions API</option></select><label for="api-base">Адрес API</label><input id="api-base" type="url" required placeholder="https://api.openai.com/v1"><label for="api-model">Модель</label><input id="api-model" required placeholder="gpt-6.1-sol" maxlength="120"><label for="api-key">API-ключ</label><input id="api-key" type="password" autocomplete="off" placeholder="Вставьте ключ здесь, не в чат" maxlength="2000"><p id="key-status" class="field-hint"></p><p class="small-note">Ключ используется только для выбранного адреса API. Проверка соединения делает один короткий запрос. Новые настройки применяются к новой тренировке.</p><div id="connection-result" role="status" class="settings-status"></div><div class="dialog-actions"><button id="test-connection" type="button" class="secondary-button">Проверить соединение</button><button id="save-settings" class="primary-button">Сохранить</button></div></form></dialog>
   <div id="toast" role="alert" hidden></div>
 </body>

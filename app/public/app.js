@@ -157,8 +157,61 @@ function renderCriteria(criteria, guide = $('chat-guide')) {
     recommendation.querySelector('span').textContent = advice || '';
   }
 }
+const introTour = $('intro-tour');
+const introSteps = [
+  {target:'#employee-profile > summary', title:'Где моя статистика?', description:'Нажми на своё имя справа вверху, чтобы увидеть, сколько тренировок ты завершил по каждому навыку.'},
+  {target:'.topic-card.smart', title:'Как начать тренировку?', description:'Нажми на карточку «Постановка задач по SMART» или на кнопку «Поставить задачу».'},
+  {target:'#breadcrumb-topics', title:'Как выбрать другое упражнение?', description:'Внутри упражнения нажми «Выбор навыка» вверху страницы, чтобы вернуться к списку.'}
+];
+let introStep = 0;
+let introTarget;
+
+function showIntroStep() {
+  introTarget?.classList.remove('intro-tour-target');
+  const {target,title,description} = introSteps[introStep];
+  const last = introStep === introSteps.length - 1;
+  introTarget = document.querySelector(target);
+  introTarget.classList.add('intro-tour-target');
+  introTarget.scrollIntoView({block:'nearest'});
+  $('intro-tour-step').textContent = `Шаг ${introStep + 1} из ${introSteps.length}`;
+  $('intro-tour-title').textContent = title;
+  $('intro-tour-description').textContent = description;
+  $('intro-tour-example').hidden = !last;
+  $('intro-tour-next').textContent = last ? 'Понятно' : 'Далее';
+  if (!introTour.open) introTour.showModal();
+  $('intro-tour-title').focus({preventScroll:true});
+}
+
+$('intro-tour-next').onclick = () => {
+  if (introStep === introSteps.length - 1) introTour.close();
+  else {
+    introStep++;
+    showIntroStep();
+  }
+};
+$('intro-tour-skip').onclick = () => introTour.close();
+introTour.addEventListener('close',()=>{
+  introTarget?.classList.remove('intro-tour-target');
+  introTarget = null;
+  $('enter-smart').focus({preventScroll:true});
+});
+
+async function claimIntroTour(key) {
+  const storageKey = 'nt-intro-tour:'+key;
+  let seenInBrowser = false;
+  try { seenInBrowser = localStorage.getItem(storageKey) === '1'; } catch {}
+  try {
+    const {show} = await api('account/intro-tour',{seenInBrowser});
+    try { localStorage.setItem(storageKey,'1'); } catch {}
+    return show;
+  } catch {
+    return false;
+  }
+}
+
 async function init(){
   document.body.classList.add('auth-checking');
+  let showTour = false;
   try{
     const access=await api('auth/status');state.csrf=access.csrf;state.employee=access.employee;configureLogin(access);
     if(access.required&&!access.employee){showLogin(access.configured?'':'Список сотрудников ещё не загружен. Обратись к организатору.');$('login-submit').disabled=!access.configured;return;}
@@ -179,8 +232,15 @@ async function init(){
     const saved=sessionStorage.getItem('nt-current-session');if(saved){try{acceptSession(await api('smart/sessions/'+saved));renderChat();showView('chat');}catch(error){sessionStorage.removeItem('nt-current-session');toast(error.message);}}
     else await skillUI?.restore();
     if(location.hash==='#/admin')await openStatistics();
+    else if (catalog.introTourKey && !state.session && !$('topics-view').hidden) {
+      showTour = await claimIntroTour(catalog.introTourKey);
+    }
   }catch(error){showLogin(error.message);}
   finally{$('access-loading').hidden=true;document.body.classList.remove('auth-checking');}
+  if (showTour && !$('topics-view').hidden && $('login-view').hidden) {
+    introStep = 0;
+    showIntroStep();
+  }
 }
 async function openSmart() {
   if (state.busy) return;

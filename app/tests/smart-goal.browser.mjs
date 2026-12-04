@@ -30,12 +30,14 @@ const reportCompleteCriteria={
 const reportRequests=[];
 const promptDirectory=await mkdtemp(join(tmpdir(),'smart-browser-'));
 const smartPromptPath=join(promptDirectory,'smart-coach.txt');
+const feedbackInstructionFile=join(promptDirectory,'feedback.txt');
 const fixtureMethodology='Оцени формулировку по S, M, A, R, T. Учитывай доступность выгрузки и назначение отчёта.';
 await writeFile(smartPromptPath,fixtureMethodology,'utf8');
+await writeFile(feedbackInstructionFile,'Помоги подготовиться к рабочему разговору.','utf8');
 let calls=0;
 let imageCalls=0, voiceCalls=0;
 const secret='browser-test-bridge-secret-long-enough';
-const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPath,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
+const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPath,feedbackInstructionFile,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'},{fullName:'Сидорова Анна'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
   voiceCalls++;assert.equal(audio.mime,'audio/webm');assert(audio.bytes.length>4);
   return 'Подготовить отчёт до понедельника.';
 }, call:async(c,instruction,input,schema,name,_fetch,transport)=>{
@@ -75,6 +77,60 @@ try{
   assert.equal(await buttonBackground('#login-submit'),sampleColor);
   assert.equal(await page.locator('#login-submit').evaluate(node=>getComputedStyle(node).outlineStyle),'none');
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
+  const tour=page.getByRole('dialog',{name:'Где моя статистика?'});
+  await tour.waitFor();
+  const tourDialog=page.locator('#intro-tour');
+  const skipTour=tourDialog.getByRole('button',{name:'Пропустить'});
+  const nextTour=tourDialog.getByRole('button',{name:'Далее'});
+  assert(await skipTour.isVisible());
+  assert(await page.locator('#employee-profile summary.intro-tour-target').isVisible());
+  await nextTour.click();
+  assert(await skipTour.isVisible());
+  assert(await page.locator('.topic-card.smart.intro-tour-target').isVisible());
+  await nextTour.click();
+  assert(await skipTour.isVisible());
+  assert(await tourDialog.locator('#intro-tour-example').isVisible());
+  assert(await page.locator('#breadcrumb-topics.intro-tour-target').isVisible());
+  await tourDialog.getByRole('button',{name:'Понятно'}).click();
+  await tourDialog.waitFor({state:'hidden'});
+  assert.equal(app.smartTrainer.sessions.size,0);
+  await page.reload();
+  await page.locator('#topics-view').waitFor({state:'visible'});
+  assert(await tourDialog.isHidden());
+
+  const mobile=await browser.newPage({viewport:{width:390,height:720},isMobile:true,hasTouch:true});
+  await mobile.goto(page.url());
+  await mobile.locator('#login-full-name').fill('Сидорова Анна');
+  await mobile.locator('#login-submit').click();
+  const mobileTour=mobile.locator('#intro-tour');
+  await mobileTour.waitFor();
+  assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await mobileTour.getByRole('button',{name:'Далее'}).click();
+  await mobileTour.getByRole('button',{name:'Пропустить'}).click();
+  await mobileTour.waitFor({state:'hidden'});
+  await mobile.close();
+
+  const anotherBrowser=await browser.newPage();
+  await anotherBrowser.goto(page.url());
+  await anotherBrowser.locator('#login-full-name').fill('Сидорова Анна');
+  await anotherBrowser.locator('#login-submit').click();
+  await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
+  assert(await anotherBrowser.locator('#intro-tour').isHidden());
+  for (let index=0; index<2; index++) {
+    const employee={fullName:'Сидорова Анна'};
+    const {id,name}=app.stats.identity(employee,'test');
+    app.stats.db.prepare("INSERT INTO trainings(id,employee_id,name,started_at,status) VALUES(?,?,?,?,'completed')")
+      .run('intro-test-'+index,id,name,Date.now());
+  }
+  await anotherBrowser.reload();
+  await anotherBrowser.locator('#enter-feedback').click();
+  const back=anotherBrowser.getByRole('button',{name:'Все темы'});
+  await back.hover();
+  assert.equal(await back.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)');
+  await back.click();
+  await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
+  await anotherBrowser.close();
+  app.stats.db.prepare("DELETE FROM trainings WHERE id IN ('intro-test-0','intro-test-1')").run();
   assert.equal(await buttonBackground('#enter-smart'),sampleColor);
   for (const selector of ['#nav-statistics','#sign-out','#breadcrumb-topics']) {
     const style=await page.locator(selector).evaluate(node=>{
