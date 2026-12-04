@@ -3,8 +3,8 @@ const topics = {
     title: 'Обратная связь',
     situation: 'С кем предстоит разговор, что произошло и чего ты хочешь добиться?',
     firstMessage: 'Предоставь обратную связь. Шпаргалка справа поможет это сделать.',
-    firstSubmit: 'Дать обратную связь',
-    nextMessage: 'Как ты доработаешь свою реплику?',
+    submit: 'Дать обратную связь',
+    nextMessage: 'Попробуй ещё раз дать обратную связь.',
     prerequisite: 'по SMART'
   },
   time: {
@@ -27,6 +27,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   const context = $('skill-context');
   const message = $('skill-message');
   const error = $('skill-error');
+  const copyAnswer = $('copy-feedback-answer');
   const isPreparing = () => session?.topic === 'feedback' && !session.ready;
   const focusInput = () => ($('skill-context-field').hidden ? message : context).focus();
 
@@ -51,13 +52,13 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
 
   function setBusy(value) {
     loading(value);
-    for (const control of [context, message, $('skill-submit'), $('skill-back'), $('skill-finish')]) control.disabled = value;
+    for (const control of [context, message, copyAnswer, $('skill-submit'), $('skill-back'), $('skill-finish')]) control.disabled = value;
     updateSubmit(value);
   }
 
   function updateSubmit(value) {
-    const firstSubmit = session && !session.history.length && topics[session.topic].firstSubmit;
-    const label = isPreparing() ? 'Продолжить →' : firstSubmit || 'Получить разбор →';
+    const submit = topics[session?.topic]?.submit;
+    const label = isPreparing() ? 'Продолжить →' : submit || 'Получить разбор →';
     $('skill-submit').textContent = value ? 'Тренер отвечает…' : label;
   }
 
@@ -84,6 +85,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
   function render() {
     const topic = topics[session.topic];
     const showFeedbackGuide = session.topic === 'feedback';
+    const canRetry = showFeedbackGuide && session.history.length > 0 && !session.complete;
     $('skill-layout').classList.toggle('chat-layout', showFeedbackGuide);
     $('feedback-guide').hidden = !showFeedbackGuide;
     $('feedback-instructions').hidden = !showFeedbackGuide;
@@ -92,7 +94,9 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     work.classList.toggle('chat-column', showFeedbackGuide);
     work.classList.toggle('aside-card', !showFeedbackGuide);
     form.classList.toggle('composer', showFeedbackGuide);
-    for (const label of [$('skill-context-label'), $('skill-message-label')]) label.classList.toggle('sr-only', showFeedbackGuide);
+    $('feedback-retry').hidden = !canRetry;
+    $('skill-context-label').classList.toggle('sr-only',showFeedbackGuide);
+    $('skill-message-label').classList.toggle('sr-only',showFeedbackGuide && !canRetry);
     $('skill-title').textContent = topic.title;
     $('skill-instruction').hidden = showFeedbackGuide;
     $('skill-instruction').textContent = topic.instruction || '';
@@ -154,6 +158,19 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
       }
     };
   }
+  copyAnswer.onclick = () => {
+    const previous = session?.history.at(-1)?.message;
+    if (!previous || session.complete || isBusy()) return;
+    if (message.value && message.value !== previous) {
+      toast('Очисти поле, чтобы вставить прошлый ответ.');
+      message.focus();
+      return;
+    }
+    message.value = previous;
+    message.focus();
+    message.setSelectionRange(previous.length,previous.length);
+  };
+
   form.onsubmit = async event => {
     event.preventDefault();
     if (isBusy() || !session || session.complete) return;
