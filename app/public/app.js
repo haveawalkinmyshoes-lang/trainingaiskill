@@ -73,7 +73,15 @@ function portrait(src){const img=el('img');img.src=src;img.alt='';img.width=48;i
 function refreshBrandAvatar(){const previous=$('brand-avatar').firstElementChild?.getAttribute('src'),choices=portraitFiles.filter(src=>src!==previous),src=choices[Math.floor(Math.random()*choices.length)];$('brand-avatar').replaceChildren(portrait(src));$('app-favicon').href=src.replace('.webp','-favicon.webp');}
 function busy(value){state.busy=value;document.body.classList.toggle('busy',value);updateStartButton();for(const id of ['message-input','insert-last-answer','new-training','another-goal-after-rating','topics-after-rating','enter-smart','back-topics','breadcrumb-topics'])$(id).disabled=value;skillUI?.syncButtons();composerInputs.sync();$('send-message').textContent=value?'Тренер отвечает…':'Отправить →';}
 function acceptSession(session){state.session=session;sessionStorage.setItem('nt-current-session',session.id);}
-function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
+const feedbackHeadings = /^(Открытие|Конкретика|Влияние|Решение|Поддержка|Приоритет для доработки):/;
+function feedbackParagraph(block) {
+  const paragraph = el('p','feedback-paragraph');
+  const heading = block.match(feedbackHeadings)?.[0];
+  if (heading) paragraph.append(el('strong','',heading),document.createTextNode(block.slice(heading.length)));
+  else paragraph.textContent = block;
+  return paragraph;
+}
+function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}if(message.kind==='feedback-review'){node.append(...message.text.split(/\n{2,}/).map(feedbackParagraph));return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function chatPortraits() {
   const user = accountPortrait(state.employee?.fullName || 'Участник');
   return {user, coach:alternatePortrait('Тренер',null,[user])};

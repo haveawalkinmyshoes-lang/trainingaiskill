@@ -63,7 +63,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
 
   function renderDialogue(history, topic) {
     const messages = [];
-    const coach = (text, label = 'Твой Нейротренер') => messages.push(messageRow({role:'coach',text},label));
+    const coach = (text, label = 'Твой Нейротренер', kind) => messages.push(messageRow({role:'coach',text,kind},label));
     const user = text => messages.push(messageRow({role:'user',text}));
     coach(topic.situation);
     if (session.context) user(session.context);
@@ -75,7 +75,7 @@ export function createSkillPractice({api, $, el, show, loading, isBusy, toast, m
     if (session.ready) coach(topic.firstMessage);
     for (const {message, review} of session.history) {
       user(message);
-      coach(review,'Твой Нейротренер · рекомендации');
+      coach(review,'Твой Нейротренер · рекомендации','feedback-review');
     }
     history.replaceChildren(...messages);
     renderCriteria(session.history.at(-1)?.criteria, $('feedback-criteria'));

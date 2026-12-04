@@ -78,8 +78,9 @@ test('Сервер в режиме Render читает файл, подтвер�
   await api(route+'/turn',reply,409);
   assert.equal((await api(route+'/prepare',{requestId:'confirmation',message:'Да.'})).ready,true);
   const {review} = (await api(route+'/turn',reply)).history[0];
-  assert.deepEqual(review.match(/^\d+\. [^\n.]+/gm),[
-    '1. Открытие','2. Конкретика','3. Влияние','4. Решение','5. Поддержка'
+  assert(review.startsWith('Хорошая работа, вот мои рекомендации:\n\n'));
+  assert.deepEqual(review.match(/^(Открытие|Конкретика|Влияние|Решение|Поддержка): (?=[а-яё])/gm),[
+    'Открытие: ','Конкретика: ','Влияние: ','Решение: ','Поддержка: '
   ]);
   assert.match(review,/Приоритет для доработки/);
   const survey = 'skills/ratings/'+session.id;
