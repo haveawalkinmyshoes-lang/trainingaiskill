@@ -77,6 +77,7 @@ export async function createApp(options={}){
   const statsFile=options.statsPath??process.env.SMART_STATS_DB_FILE;
   const stats=new SmartStats(statsFile||path.join(here,'..','.data','smart-stats.sqlite'));
   const alertRecipient=process.env.LOW_RATING_BITRIX_EMAIL?.trim();
+  const adminEmail=(options.adminContactEmail??process.env.ADMIN_CONTACT_EMAIL)?.trim()||alertRecipient||null;
   let sendRatingAlert=options.sendRatingAlert;
   if (!sendRatingAlert && alertRecipient && process.env.BITRIX_MCP_URL?.trim() && process.env.MCP_AUTH_TOKEN?.trim()) {
     try {
@@ -210,7 +211,7 @@ export async function createApp(options={}){
           const employee = access.current(owner);
           if (!employee) throw httpError('Войдите, чтобы посмотреть личную статистику.',401);
           const topics = ['smart','feedback','time','goals','pdca'];
-          return send({completed:Object.fromEntries(topics.map(topic => [topic,stats.completedCount(topic,employee,owner)]))});
+          return send({completed:Object.fromEntries(topics.map(topic => [topic,stats.completedCount(topic,employee,owner)])),adminEmail});
         }
         if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
           return send({

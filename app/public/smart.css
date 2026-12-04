@@ -431,7 +431,19 @@ body.sidebar-collapsed #sidebar-toggle {
 
 .employee-progress dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: 400;
+}
+
+#employee-contact {
+  margin-top: 16px;
+  text-align: center;
+}
+
+#employee-contact hr {
+  width: 65%;
+  margin: 0 auto 10px;
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 
 #topics-view .skill-unlock {
@@ -639,7 +651,7 @@ body.sidebar-collapsed #sidebar-toggle {
   padding-bottom: 0;
 }
 
-body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out),
+body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin-email),
 #login-view [data-login-step="name"][aria-current] > span {
   color: #fff;
   background-color: var(--button-bg);
@@ -651,7 +663,7 @@ body button:hover:not(:disabled):not(:focus-visible) {
   box-shadow: none;
 }
 
-body :is(#sidebar-toggle, #nav-statistics, #sign-out):enabled,
+body :is(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin-email):enabled,
 body.sidebar-collapsed #sidebar-toggle:enabled,
 body #sidebar-toggle:hover:enabled {
   color: #000;

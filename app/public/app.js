@@ -9,6 +9,8 @@ const state={csrf:'',session:null,busy:false,employee:null,connection:null,pendi
 const workspaceUI=null;
 const narrowSidebar=matchMedia('(max-width:960px)');
 const employeeProfile = $('employee-profile');
+const employeeContact = $('employee-contact');
+let adminContactEmail = '';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
 function showView(name){refreshBrandAvatar();employeeProfile.open=false;document.querySelector('main').dataset.view=name;for(const id of ['topics','chat','statistics','skill'])$(id+'-view').hidden=name!==id;$('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');$('new-training').classList.toggle('active',name!=='statistics');const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';$('breadcrumb-current').textContent=label;$('breadcrumb-current').hidden=!label;document.body.classList.remove('sidebar-mobile-open');syncSidebarToggle();window.scrollTo({top:0});if(name==='chat')composerInputs.sync();else composerInputs.reset();}
@@ -25,6 +27,8 @@ function renderEmployeeProfile(employee) {
   employeeProfile.hidden = !employee;
   $('topbar-brand').hidden = Boolean(employee);
   $('employee-progress-counts').hidden = $('employee-progress-status').hidden = true;
+  employeeContact.hidden = true;
+  adminContactEmail = '';
   const fullName = employee?.fullName?.trim() || '';
   const name = fullName ? fullName.split(/\s+/).slice(0,2) : [];
   $('signed-in-name').textContent = name.join(' ');
@@ -44,18 +48,31 @@ employeeProfile.addEventListener('toggle',async()=>{
   const counts = $('employee-progress-counts');
   const status = $('employee-progress-status');
   counts.hidden = true;
+  employeeContact.hidden = true;
   status.hidden = false;
   status.textContent = 'Загружаем статистику…';
   try {
-    const {completed} = await api('account/progress');
+    const {completed,adminEmail} = await api('account/progress');
     if (state.employee !== employee || request !== progressRequest || !employeeProfile.open) return;
     for (const counter of counts.querySelectorAll('dd[data-progress-topic]')) {
       counter.textContent = completed[counter.dataset.progressTopic];
     }
     counts.hidden = false;
+    adminContactEmail = adminEmail || '';
+    employeeContact.hidden = !adminContactEmail;
     status.hidden = true;
   } catch (error) {
     if (state.employee === employee && request === progressRequest && employeeProfile.open) status.textContent = error.message;
+  }
+});
+$('copy-admin-email').addEventListener('click',async()=>{
+  const email = adminContactEmail;
+  if (!email) return;
+  try {
+    await navigator.clipboard.writeText(email);
+    toast('E-mail администратора скопирован.');
+  } catch {
+    toast('Не удалось скопировать. E-mail администратора: '+email);
   }
 });
 document.addEventListener('click',event=>{

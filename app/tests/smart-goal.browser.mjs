@@ -35,7 +35,7 @@ await writeFile(smartPromptPath,fixtureMethodology,'utf8');
 let calls=0;
 let imageCalls=0, voiceCalls=0;
 const secret='browser-test-bridge-secret-long-enough';
-const app=await createApp({smartPromptPath,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
+const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPath,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
   voiceCalls++;assert.equal(audio.mime,'audio/webm');assert(audio.bytes.length>4);
   return 'Подготовить отчёт до понедельника.';
 }, call:async(c,instruction,input,schema,name,_fetch,transport)=>{
@@ -115,7 +115,13 @@ try{
   assert.match(await page.locator('#employee-top-avatar img').getAttribute('src'),/male-/);
   const employeeProfile = page.locator('#employee-profile');
   await employeeProfile.locator('summary').click();
-  await employeeProfile.locator('dd[data-progress-topic=smart]').filter({hasText:/^0$/}).waitFor();
+  const smartCount=employeeProfile.locator('dd[data-progress-topic=smart]').filter({hasText:/^0$/});
+  await smartCount.waitFor();
+  assert.equal(await smartCount.evaluate(node=>getComputedStyle(node).fontWeight),'400');
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await employeeProfile.getByRole('button',{name:'Написать администратору'}).click();
+  await page.locator('#toast').filter({hasText:'E-mail администратора скопирован.'}).waitFor();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'admin@example.test');
   await page.keyboard.press('Escape');
   assert(await employeeProfile.locator('#employee-progress-title').isHidden());
   assert.equal(await page.locator('[data-topic],#scenario-list,#nav-leaderboard,#show-result').count(),0);
