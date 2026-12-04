@@ -270,10 +270,6 @@ export async function createApp(options={}){
         const image = 'exercise-backgrounds/'+topic+'-dialogue.webp';
         assets['/'+image] = [image,'image/webp'];
       }
-      for (const topic of ['smart','feedback','time','goals','pdca']) {
-        const image = 'skill-backgrounds/'+topic+'.webp';
-        assets['/'+image] = [image,'image/webp'];
-      }
       // Only the eight packaged portraits are public; no arbitrary file paths.
       for(const gender of ['female','male'])for(let i=1;i<=4;i++){
         const portrait=gender+'-0'+i;

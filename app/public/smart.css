@@ -208,29 +208,27 @@ button, input, select, textarea, .rating-star, .otp-cell {
 }
 
 #login-view,
-main:has(> #topics-view:not([hidden])) {
+main[data-view="topics"] {
   background: #f7f6f7 url('/login-background.webp') center / 100% auto no-repeat;
 }
 
-main:has(> #topics-view:not([hidden])) {
+main[data-view="topics"] {
   min-height: 100dvh;
 }
 
 @media (min-width: 1000px) and (max-width: 1600px) {
-  main:has(> #topics-view:not([hidden])) {
+  main[data-view="topics"] {
     background-size: calc(100% + 220px) auto;
   }
 }
 
 @media (max-width: 760px) {
   #login-view {
-    background-size: cover;
-    background-position: 14% center;
+    background-position: center top;
   }
 
-  main:has(> #topics-view:not([hidden])) {
-    background-size: auto 100svh;
-    background-position: 14% top;
+  main[data-view="topics"] {
+    background-position: center 45px;
   }
 }
 
@@ -316,8 +314,12 @@ main:has(> #skill-view:not([hidden])) {
   }
 }
 
+#topics-view .topic-card {
+  background-color: rgb(255 255 255 / 76%);
+}
+
 #topics-view .skill-locked {
-  background: #e9edef;
+  background-color: rgb(233 237 239 / 76%);
   color: #485a62;
   border-color: var(--line);
   box-shadow: none;
@@ -359,32 +361,11 @@ main:has(> #skill-view:not([hidden])) {
   white-space: nowrap;
 }
 
-#topics-view .topic-card {
-  background-image:
-    linear-gradient(90deg, #fff 0%, #fffffff0 38%, #ffffffa6 65%, #ffffff14 100%),
-    var(--topic-background, none);
-  background-position: center, right center;
-  background-size: cover;
-}
-
-#topics-view .topic-card.smart {
-  --topic-background: url('/skill-backgrounds/smart.webp');
-}
-
-#feedback-card {
-  --topic-background: url('/skill-backgrounds/feedback.webp');
-}
-
-#time-card {
-  --topic-background: url('/skill-backgrounds/time.webp');
-}
-
-#goals-card {
-  --topic-background: url('/skill-backgrounds/goals.webp');
-}
-
-#pdca-card {
-  --topic-background: url('/skill-backgrounds/pdca.webp');
+#topics-view .topic-footer button:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
 }
 
 #skill-back {

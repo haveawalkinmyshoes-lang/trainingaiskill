@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=topics-2">
+  <script type="module" src="/app.js?v=topics-2"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -24,7 +24,7 @@
       <button id="settings-open" class="connection-button"><span class="connection-dot"></span><span>Настройки ИИ<small id="connection-caption">Подключение</small></span></button>
     </div>
   </aside>
-  <main>
+  <main data-view="topics">
     <header class="topbar"><nav id="page-breadcrumb" aria-label="Навигация по разделам"><button id="breadcrumb-topics" class="breadcrumb-button" type="button">Выбор навыка</button><span aria-hidden="true">/</span><span id="breadcrumb-current" hidden></span></nav><div class="topbar-right"><span id="employee-top-name" class="employee-top-name">Вы</span><div id="employee-top-avatar" class="account-avatar" aria-hidden="true"></div></div></header>
     <section id="topics-view" class="view"><div class="intro"><div><div class="eyebrow">РАБОЧИЕ НАВЫКИ</div><h1>Выбери тему для проработки</h1><p>Выбери какой навык ты хочешь прокачать сегодня.</p></div></div>
       <div class="topic-grid">
