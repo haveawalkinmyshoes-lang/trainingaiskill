@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=intro-spotlight-1">
-  <script type="module" src="/app.js?v=intro-spotlight-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=shared-composer-1">
+  <script type="module" src="/app.js?v=shared-composer-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -135,19 +135,19 @@
           <details id="skill-situation" hidden><summary id="skill-situation-title"></summary><p id="skill-situation-text"></p></details>
           <div id="skill-history" aria-live="polite" aria-label="Диалог с тренером"></div>
           <form id="skill-form" class="composer">
-            <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><div id="skill-context-editor" class="composer-editor"><textarea id="skill-context" maxlength="4000" rows="4" required></textarea></div></div>
+            <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><div id="skill-context-editor" class="composer-editor"><textarea id="skill-context" maxlength="4000" rows="4" placeholder="Опиши рабочую ситуацию." required></textarea></div></div>
             <div id="time-plan-fields" class="time-plan-fields" aria-label="Твои задачи на день, неделю и месяц" role="group" hidden>
               <div class="time-plan-period">
                 <label for="time-day">День:</label>
-                <div class="composer-editor"><textarea id="time-day" maxlength="4000" rows="4"></textarea></div>
+                <div class="composer-editor"><textarea id="time-day" maxlength="4000" rows="4" placeholder="Перечисли задачи на день."></textarea></div>
               </div>
               <div class="time-plan-period">
                 <label for="time-week">Неделя:</label>
-                <div class="composer-editor"><textarea id="time-week" maxlength="4000" rows="4"></textarea></div>
+                <div class="composer-editor"><textarea id="time-week" maxlength="4000" rows="4" placeholder="Перечисли задачи на неделю."></textarea></div>
               </div>
               <div class="time-plan-period">
                 <label for="time-month">Месяц:</label>
-                <div class="composer-editor"><textarea id="time-month" maxlength="4000" rows="4"></textarea></div>
+                <div class="composer-editor"><textarea id="time-month" maxlength="4000" rows="4" placeholder="Перечисли задачи на месяц."></textarea></div>
               </div>
             </div>
             <div id="time-attachment" hidden>
@@ -168,7 +168,7 @@
               <button id="copy-feedback-answer" type="button" class="secondary-button">Скопировать мой прошлый ответ</button>
             </div>
             <div id="skill-compose-prompt" hidden></div>
-            <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><div id="skill-message-editor" class="composer-editor"><textarea id="skill-message" maxlength="4000" rows="4" required></textarea></div></div>
+            <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><div id="skill-message-editor" class="composer-editor"><textarea id="skill-message" maxlength="4000" rows="4" placeholder="Напиши свой ответ." required></textarea></div></div>
             <fieldset id="goals-checklist" class="goals-checklist" hidden>
               <legend>Для самопроверки:</legend>
               <label>

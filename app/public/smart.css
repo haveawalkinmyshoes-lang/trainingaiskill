@@ -141,6 +141,10 @@ button, input, select, textarea, .rating-star, .otp-cell {
   background: #cfdee3;
 }
 
+.composer-tools .composer-tool:disabled {
+  opacity: .55;
+}
+
 .composer-tools .composer-tool.recording {
   color: #892d37;
   background: #f9e8e8;
@@ -180,17 +184,23 @@ button, input, select, textarea, .rating-star, .otp-cell {
   stroke-linejoin: round;
 }
 
-.composer .composer-editor textarea {
+.composer-editor textarea {
   display: block;
   width: 100%;
   min-height: 132px;
   margin: 0;
   padding: 12px 14px;
   resize: vertical;
+  border: 0;
+  font-size: 16px;
 }
 
-.composer .composer-editor textarea:focus-visible {
+.composer-editor textarea:focus-visible {
   outline-offset: -2px;
+}
+
+#rating-form .composer-editor {
+  margin-top: 10px;
 }
 
 .composer-bottom {
@@ -638,7 +648,7 @@ body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin
   border-color: var(--button-bg);
 }
 
-body button:hover:not(:disabled):not(:focus-visible):not(.intro-tour-target) {
+body button:hover:not(:disabled):not(:focus-visible) {
   outline: none;
   box-shadow: none;
 }
@@ -648,11 +658,6 @@ body :is(#nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics, #int
   background-color: transparent;
   border-color: transparent;
   box-shadow: none;
-}
-
-body .intro-tour-target {
-  outline: 3px solid var(--button-bg);
-  outline-offset: 4px;
 }
 
 #intro-tour {
@@ -673,18 +678,10 @@ body .intro-tour-target {
 
 #intro-tour-veil {
   position: fixed;
-  inset: 0;
+  inset: var(--intro-top) calc(100% - var(--intro-right)) calc(100% - var(--intro-bottom)) var(--intro-left);
   z-index: 120;
   pointer-events: none;
-  background: rgb(255 255 255 / 56%);
-  clip-path: polygon(evenodd,
-    0 0, 100% 0, 100% 100%, 0 100%, 0 0,
-    var(--intro-left) var(--intro-top),
-    var(--intro-right) var(--intro-top),
-    var(--intro-right) var(--intro-bottom),
-    var(--intro-left) var(--intro-bottom),
-    var(--intro-left) var(--intro-top)
-  );
+  box-shadow: 0 3px 8px rgb(0 0 0 / 20%), 0 0 0 150vmax rgb(0 0 0 / 32%);
 }
 
 #intro-tour h2 {

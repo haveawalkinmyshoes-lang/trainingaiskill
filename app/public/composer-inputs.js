@@ -6,6 +6,26 @@ const imageTypes = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'ima
 export function createComposerInputs({api, activeSession}) {
   const $ = id => document.getElementById(id);
   const input = $('message-input');
+  const toolbar = input.closest('.composer-editor').querySelector('.composer-tools');
+  for (const field of document.querySelectorAll('#skill-form textarea, #rating-form textarea')) {
+    let editor = field.closest('.composer-editor');
+    if (!editor) {
+      editor = document.createElement('div');
+      editor.className = 'composer-editor';
+      field.before(editor);
+      editor.append(field);
+    }
+    const tools = toolbar.cloneNode(true);
+    const attachment = tools.querySelector('#attach-goal');
+    attachment.dataset.composerAttach = '';
+    attachment.setAttribute('aria-label','Прикрепить файл');
+    attachment.title = 'Прикрепить файл';
+    for (const button of tools.querySelectorAll('button[id]')) {
+      button.removeAttribute('id');
+      button.disabled = true;
+    }
+    editor.prepend(tools);
+  }
   const fileInput = $('goal-file');
   const attach = $('attach-goal');
   const dictate = $('dictate-goal');

@@ -94,7 +94,13 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
   const message = $('skill-message');
   const error = $('skill-error');
   const copyAnswer = $('copy-feedback-answer');
-  const periodInputs = Object.entries(periods).map(([key,label]) => ({key,label,input:$('time-'+key)}));
+  const periodInputs = Object.entries(periods).map(([key,label]) => {
+    const input = $('time-'+key);
+    const attachment = input.closest('.composer-editor').querySelector('[data-composer-attach]');
+    attachment.setAttribute('aria-label','Прикрепить файл в раздел «'+label+'»');
+    attachment.title = attachment.getAttribute('aria-label');
+    return {key,label,input,attachment};
+  });
   const periodField = $('time-file-period');
   const fileInput = $('time-file');
   const attachFile = $('attach-time-file');
@@ -135,6 +141,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
 
   function syncAttachment() {
     attachFile.disabled = isBusy() || Boolean(fileJob);
+    for (const {attachment} of periodInputs) attachment.disabled = attachFile.disabled;
     periodField.disabled = attachFile.disabled;
     submit.disabled = attachFile.disabled;
   }
@@ -153,6 +160,13 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     $('time-file-all-hint').hidden = periodField.value !== 'all';
     setFileStatus();
   };
+  for (const {key,attachment} of periodInputs) {
+    attachment.onclick = () => {
+      periodField.value = key;
+      periodField.onchange();
+      attachFile.click();
+    };
+  }
   fileInput.onchange = async () => {
     const file = fileInput.files[0];
     fileInput.value = '';

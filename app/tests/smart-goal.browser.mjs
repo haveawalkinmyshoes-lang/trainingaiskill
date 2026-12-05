@@ -12,27 +12,40 @@ import {auditTypography} from './typography-layout.mjs';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1201-1055-0_26.1201.1055.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
 async function assertTourSpotlight(page,centered=true) {
-  const {outside,targetVisible,centeredVertically,clip}=await page.evaluate(()=>{
+  const {outside,targetVisible,centeredVertically}=await page.evaluate(()=>{
     const veil=document.getElementById('intro-tour-veil');
+    const opening=veil.getBoundingClientRect();
     const target=document.querySelector('.intro-tour-target').getBoundingClientRect();
     const dialog=document.getElementById('intro-tour').getBoundingClientRect();
     const style=getComputedStyle(veil);
-    const edge=name=>parseFloat(style.getPropertyValue('--intro-'+name));
     return {
-      outside:style.backgroundColor==='rgba(255, 255, 255, 0.56)' && !veil.hidden,
-      targetVisible:edge('left')<=target.left && edge('top')<=target.top &&
-        edge('right')>=target.right && edge('bottom')>=target.bottom &&
+      outside:style.boxShadow.includes('rgba(0, 0, 0, 0.32)') &&
+        style.backgroundColor==='rgba(0, 0, 0, 0)' && !veil.hidden,
+      targetVisible:opening.left<=target.left && opening.top<=target.top &&
+        opening.right>=target.right && opening.bottom>=target.bottom &&
         (dialog.right<=target.left || dialog.left>=target.right ||
           dialog.bottom<=target.top || dialog.top>=target.bottom),
-      centeredVertically:Math.abs((dialog.top+dialog.bottom-innerHeight)/2)<1,
-      clip:style.clipPath
+      centeredVertically:Math.abs((dialog.top+dialog.bottom-innerHeight)/2)<1
     };
   });
   assert(outside);
   assert(targetVisible);
   assert.equal(centeredVertically,centered);
-  assert.match(clip,/^polygon\(evenodd,/);
 }
+const composerAppearance=field=>{
+  const editor=field.closest('.composer-editor');
+  const tools=editor.querySelector('.composer-tools');
+  const frameStyle=getComputedStyle(editor);
+  const inputStyle=getComputedStyle(field);
+  return {
+    frame:frameStyle.borderWidth+' '+frameStyle.borderStyle,
+    toolbar:getComputedStyle(tools).backgroundColor,
+    icons:tools.querySelectorAll('svg').length,
+    inputBorder:inputStyle.borderWidth,
+    height:inputStyle.minHeight,
+    fontSize:inputStyle.fontSize
+  };
+};
 const reportDraft='До пятницы подготовить отчёт по обучению';
 const reportRevision='До 16:00 4 декабря передать руководителю отчёт по ноябрьскому вводному обучению для решения о повторном назначении. Выгрузка из LMS уже есть. В отчёте указать назначения, завершения и список незавершённых с просрочкой; итоговые данные сверить с выгрузкой.';
 const reportCriteria={
@@ -130,7 +143,7 @@ try{
   assert(await skipTour.isVisible());
   const tourButton=page.locator('#enter-smart.intro-tour-target');
   assert(await tourButton.isVisible());
-  assert.equal(await tourButton.evaluate(node=>getComputedStyle(node).outlineColor),sampleColor);
+  assert.equal(await tourButton.evaluate(node=>getComputedStyle(node).outlineStyle),'none');
   await assertTourSpotlight(page,false);
   await nextTour.click();
   assert(await skipTour.isVisible());
@@ -198,6 +211,7 @@ try{
   assert.equal(await anotherBrowser.locator('#delegation-criteria .smart-met').count(),4);
   await anotherBrowser.locator('#skill-finish').click();
   await anotherBrowser.locator('#rating-section').waitFor();
+  assert.equal(await anotherBrowser.locator('#rating-improvement').evaluate(composerAppearance).then(style=>style.icons),10);
   await anotherBrowser.locator('label[for="usefulness-5"]').click();
   await anotherBrowser.locator('label[for="feedbackQuality-5"]').click();
   await anotherBrowser.locator('#rating-improvement').fill('Всё устроило.');
@@ -238,6 +252,7 @@ try{
   await designPage.locator('#login-full-name').fill('Грачев Антон');
   await designPage.locator('#login-submit').click();
   await designPage.locator('#intro-tour-skip').click();
+  const smartComposer=await designPage.locator('#message-input').evaluate(composerAppearance);
   for (const topic of ['smart','feedback','time','goals','pdca','delegation']) {
     await designPage.locator('#enter-'+topic).click();
     const exercise=designPage.locator(topic==='smart'?'#chat-view':'#skill-view');
@@ -248,6 +263,24 @@ try{
       node.querySelector('.exercise-instructions')
     ].map(panel=>getComputedStyle(panel).backgroundColor));
     assert.deepEqual([main,guide,instructions],['rgba(255, 255, 255, 0.6)','rgba(255, 255, 255, 0.6)','rgba(0, 0, 0, 0)'],topic);
+    const fields=exercise.locator('textarea:visible');
+    assert.equal(await fields.count(),{smart:1,feedback:1,time:4,goals:2,pdca:2,delegation:2}[topic],topic);
+    for (const field of await fields.all()) assert.deepEqual(await field.evaluate(composerAppearance),smartComposer,topic);
+    await designPage.setViewportSize({width:390,height:844});
+    for (const field of await fields.all()) assert(await field.evaluate(node=>{
+      const tools=node.closest('.composer-editor').querySelector('.composer-tools');
+      const frame=tools.getBoundingClientRect();
+      return frame.left>=0 && frame.right<=innerWidth && tools.scrollWidth===tools.clientWidth;
+    }),topic);
+    if (topic==='time') {
+      const chooser=designPage.waitForEvent('filechooser');
+      await exercise.getByRole('button',{name:'Прикрепить файл в раздел «Неделя»'}).click();
+      await (await chooser).setFiles({name:'plan.txt',mimeType:'text/plain',buffer:Buffer.from('Согласовать план с командой')});
+      await designPage.getByText('Список добавлен в раздел «Неделя».').waitFor();
+      assert.equal(await designPage.locator('#time-week').inputValue(),'Согласовать план с командой');
+      assert.equal(await designPage.locator('#time-day').inputValue(),'');
+    }
+    await designPage.setViewportSize({width:1280,height:720});
     await designPage.locator('#breadcrumb-topics').click();
     await designPage.locator('#topics-view').waitFor();
   }
