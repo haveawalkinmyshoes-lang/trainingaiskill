@@ -247,6 +247,30 @@ button, input, select, textarea, .rating-star, .otp-cell {
   min-width: 700px;
 }
 
+.smart-guide-item.practice-partial,
+.time-tool-state.smart-open.practice-partial {
+  background: #faf2df;
+  border-color: #e4d3a6;
+  color: #705522;
+}
+
+.practice-partial .criterion-status,
+.smart-guide-item.practice-partial .criterion-status { color: #705522; }
+.practice-checkpoint-list { list-style: none; margin: 0; padding: 0; }
+.practice-checkpoint-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.practice-case { padding: 14px; margin-bottom: 16px; background: #eaf0f1; }
+.practice-case h2 { margin: 0 0 8px; }
+.practice-case p { margin: 0; }
+.chat-layout.practice-unassisted { grid-template-columns: minmax(0, 1fr); }
+
 .site-visits > summary {
   padding: 12px 0;
   cursor: pointer;
@@ -652,6 +676,11 @@ main:has(> #skill-view:not([hidden])) {
 .time-tool-state.smart-open {
   background: #f9e8e8;
   color: #80504c;
+}
+
+.time-tool-state.smart-met {
+  background: #e8f3eb;
+  color: #3e6650;
 }
 
 .time-tool-state .criterion-status {

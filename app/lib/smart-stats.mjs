@@ -56,6 +56,16 @@ export class SmartStats{
     CREATE TABLE IF NOT EXISTS site_visit_exports (
       id TEXT PRIMARY KEY, workbook BLOB
     );
+    CREATE TABLE IF NOT EXISTS practice_checks (
+      id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, topic TEXT NOT NULL,
+      transfer INTEGER NOT NULL, points INTEGER NOT NULL, maximum INTEGER NOT NULL, finished_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS practice_checks_by_employee ON practice_checks(employee_id, topic, transfer, finished_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS one_transfer_check_per_topic ON practice_checks(employee_id, topic) WHERE transfer=1;
+    CREATE TABLE IF NOT EXISTS performance_samples (
+      kind TEXT NOT NULL, milliseconds INTEGER NOT NULL, recorded_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS performance_samples_by_date ON performance_samples(recorded_at);
     CREATE INDEX IF NOT EXISTS skill_completions_by_employee ON skill_completions(employee_id, topic);
     CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);`);
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
@@ -83,6 +93,8 @@ export class SmartStats{
       UNION ALL SELECT 1 FROM intro_tour_visits
       UNION ALL SELECT 1 FROM site_visits
       UNION ALL SELECT 1 FROM site_visit_exports
+      UNION ALL SELECT 1 FROM practice_checks
+      UNION ALL SELECT 1 FROM performance_samples
       LIMIT 1`).get();
   }
   identity(employee,owner){const fullName=(employee?.fullName||'Локальный участник').normalize('NFKC').trim().replace(/\s+/g,' ');return {id:employee?.fullName?fullName.toLowerCase().replaceAll('ё','е'):'local:'+owner,name:fullName.split(' ').slice(0,2).join(' ')};}
@@ -109,6 +121,22 @@ export class SmartStats{
   siteVisitSummary(period) {
     return this.db.prepare(`SELECT COUNT(*) AS measuredVisits, AVG(active_ms) AS averageDuration
       FROM site_visits WHERE started_at>=? AND last_seen_at>started_at`).get(periodStart(period));
+  }
+  recordPerformance(kind,milliseconds) {
+    this.db.prepare('INSERT INTO performance_samples(kind,milliseconds,recorded_at) VALUES (?,?,?)')
+      .run(kind,milliseconds,Date.now());
+  }
+  performanceSummary(period) {
+    const groups=new Map();
+    const rows=this.db.prepare('SELECT kind,milliseconds FROM performance_samples WHERE recorded_at>=? ORDER BY milliseconds')
+      .all(periodStart(period));
+    for (const {kind,milliseconds} of rows) {
+      if (!groups.has(kind)) groups.set(kind,[]);
+      groups.get(kind).push(milliseconds);
+    }
+    return Object.fromEntries([...groups].map(([kind,times])=>[kind,{
+      count:times.length,median:times[Math.ceil(times.length*.5)-1],p95:times[Math.ceil(times.length*.95)-1]
+    }]));
   }
   exportAndResetSiteVisits(requestId, buildWorkbook) {
     this.db.exec('BEGIN IMMEDIATE');
@@ -143,6 +171,31 @@ export class SmartStats{
     const {id} = this.identity(employee, owner);
     if (topic === 'smart') return this.db.prepare("SELECT COUNT(*) AS count FROM trainings WHERE employee_id = ? AND status = 'completed'").get(id).count;
     return this.db.prepare('SELECT COUNT(*) AS count FROM skill_completions WHERE employee_id = ? AND topic = ?').get(id, topic).count;
+  }
+  practiceCheckpoints(employee,owner,now=Date.now()) {
+    const {id} = this.identity(employee,owner);
+    const first = this.db.prepare(`SELECT 'smart' AS topic, MIN(COALESCE(finished_at,started_at)) AS firstAt
+      FROM trainings WHERE employee_id=? AND status='completed' HAVING firstAt IS NOT NULL
+      UNION ALL SELECT topic, MIN(COALESCE(finished_at,started_at)) FROM skill_completions WHERE employee_id=?
+      GROUP BY topic HAVING MIN(COALESCE(finished_at,started_at)) IS NOT NULL`).all(id,id);
+    const transfers = new Set(this.db.prepare('SELECT DISTINCT topic FROM practice_checks WHERE employee_id=? AND transfer=1').all(id).map(row=>row.topic));
+    return Object.fromEntries(first.map(({topic,firstAt})=>{
+      const availableAt=firstAt+3*86400000;
+      return [topic,{availableAt,ready:availableAt<=now,completed:transfers.has(topic)}];
+    }));
+  }
+  recordPracticeCheck(session,topic) {
+    if (!session.firstScore) return null;
+    const {id} = this.identity(session.employee,session.progressOwner || session.owner);
+    const {points,maximum}=session.firstScore;
+    const transfer=Boolean(session.practiceCase);
+    this.db.prepare(`INSERT INTO practice_checks(id,employee_id,topic,transfer,points,maximum,finished_at)
+      VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(session.id,id,topic,Number(transfer),points,maximum,Date.now());
+    if (!transfer) return null;
+    const baseline=this.db.prepare(`SELECT points,maximum FROM practice_checks
+      WHERE employee_id=? AND topic=? AND transfer=0 ORDER BY finished_at,id LIMIT 1`).get(id,topic);
+    const current=this.db.prepare('SELECT points,maximum FROM practice_checks WHERE id=?').get(session.id);
+    return current ? {baseline:baseline || null,current} : null;
   }
   completeSkill(session) {
     const {id,name} = this.identity(session.employee, session.progressOwner);
@@ -277,8 +330,9 @@ export class SmartStats{
   markRatingAlertSent({scope,id},now){
     this.db.prepare('UPDATE rating_alerts SET sent_at=? WHERE scope=? AND session_id=?').run(now,scope,id);
   }
-  report(period='all'){
+  report(period='all',{includeComments=true}={}){
     const after=periodStart(period);
+    const comment=includeComments?'r.improvement':'NULL';
     const items=this.db.prepare(`WITH other_attempts AS (
       SELECT id, employee_id, topic, name, started_at, answers FROM skill_attempts
       UNION ALL
@@ -287,12 +341,12 @@ export class SmartStats{
       FROM skill_completions c WHERE NOT EXISTS (SELECT 1 FROM skill_attempts a WHERE a.id=c.id)
     )
     SELECT t.id,t.name,t.employee_id AS employeeId,'smart' AS topic,t.started_at AS startedAt,t.answers,t.status,t.accepted,t.finished_at AS finishedAt,
-      r.usefulness,r.feedback_quality AS feedbackQuality,r.recommendation,r.improvement,r.saved_at AS ratedAt
+      r.usefulness,r.feedback_quality AS feedbackQuality,r.recommendation,${comment} AS improvement,r.saved_at AS ratedAt
     FROM trainings t LEFT JOIN ratings r ON r.session_id=t.id WHERE t.started_at>=?
     UNION ALL
     SELECT a.id,a.name,a.employee_id,a.topic,a.started_at,a.answers,
       CASE WHEN c.id IS NOT NULL THEN 'completed' WHEN a.answers>0 THEN 'in_progress' ELSE 'opened' END,
-      NULL,c.finished_at,r.usefulness,r.feedback_quality,r.recommendation,r.improvement,r.saved_at
+      NULL,c.finished_at,r.usefulness,r.feedback_quality,r.recommendation,${comment},r.saved_at
     FROM other_attempts a LEFT JOIN skill_completions c ON c.id=a.id LEFT JOIN skill_ratings r ON r.session_id=a.id
     WHERE a.started_at>=? ORDER BY startedAt DESC,id`).all(after,after);
     const groups=new Map();

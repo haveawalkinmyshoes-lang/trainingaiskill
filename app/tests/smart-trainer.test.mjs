@@ -142,12 +142,13 @@ test('SMART sends the UTF-8 file as system instructions and falls back when miss
         assert(!input[0].content.includes('СОБСТВЕННЫХ реальных рабочих целей'));
         assert.match(input[0].content,/Формат обмена с приложением/);
       }else{
-        assert.equal(input[0].content,smartInstruction);
+        assert(input[0].content.startsWith(smartInstruction+'\n\n'));
       }
       assert.deepEqual(JSON.parse(input[1].content),{answerNumber:1,history:[{role:'user',text:learnerText}]});
       assert.equal(format.name,'trainer_smart');
       assert.equal(format.strict,true);
       assert.deepEqual(format.schema.properties.criteria.required,['S','M','A','R','T']);
+      assert.deepEqual(format.schema.properties.criteria.properties.S.properties.level.enum,['missing','partial','complete']);
     });
   }
   assert.deepEqual(logs.mock.calls.map(call=>call.arguments),[

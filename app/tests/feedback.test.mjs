@@ -40,7 +40,8 @@ test('Сервер в режиме Render читает инструкции из
         return {onTopic:true,question:'Могу ли я сам согласовать изменения с клиентом?'};
       }
       if (name==='trainer_delegation') {
-        assert.equal(system,delegationInstruction);
+        assert(system.startsWith(delegationInstruction+'\n\n'));
+        assert.match(system,/partial/);
         assert.equal(input.stage,'review');
         assert.match(input.initialExchange.question,/согласовать изменения/);
         assert.equal(input.message,'Можешь согласовать мелкие правки.');

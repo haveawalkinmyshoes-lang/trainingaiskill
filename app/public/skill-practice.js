@@ -84,7 +84,7 @@ function readPlan(sheets) {
   return Object.fromEntries(Object.entries(tasks).map(([period, rows]) => [period, rows.join('\n')]));
 }
 
-export function createSkillPractice({api, $, el, show, enter, loading, isBusy, toast, messageRow, renderCriteria, showSkillRating, onComplete}) {
+export function createSkillPractice({api, $, el, show, enter, loading, isBusy, toast, messageRow, renderCriteria, showSkillRating, onComplete,drafts,trainerRequest}) {
   let session;
   let progress;
   let pending;
@@ -100,6 +100,12 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
   const attachFile = $('attach-time-file');
   const fileStatus = $('time-file-status');
   const submit = $('skill-submit');
+  const draftFields=[context,message,...periodInputs.map(({input})=>input)];
+  const draftScope=()=>session && (!session.history.length && (!session.context||session.practiceCase) ?
+    'skill:'+session.topic+':first:'+Boolean(session.practiceCase) :
+    'skill:'+session.id+':'+session.history.length+':'+session.preparationStage+':'+session.clarifications.length);
+  const saveDraft=()=>drafts.save(draftScope(),draftFields);
+  form.addEventListener('input',event=>{if(draftFields.includes(event.target))saveDraft();});
   const media = createAdditionalMedia({
     api,fields:[context,message,...periodInputs.map(({input})=>input)],
     activeSession:()=>!isBusy() && !fileJob && !session?.complete ? session?.id : null,
@@ -191,9 +197,10 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
         return setFileStatus(detail);
       }
       const fields = periodInputs.filter(({key}) => tasks[key]);
-      const drafts = Object.fromEntries(fields.map(({key,input}) => [key, [input.value.trim(),tasks[key]].filter(Boolean).join('\n\n')]));
-      if (timeContext(drafts).length > context.maxLength) return setFileStatus('Сократи список в файле или плане. Вместе они должны занимать до 4000 символов.');
-      for (const {key,input} of fields) input.value = drafts[key];
+      const importedDrafts = Object.fromEntries(fields.map(({key,input}) => [key, [input.value.trim(),tasks[key]].filter(Boolean).join('\n\n')]));
+      if (timeContext(importedDrafts).length > context.maxLength) return setFileStatus('Сократи список в файле или плане. Вместе они должны занимать до 4000 символов.');
+      for (const {key,input} of fields) input.value = importedDrafts[key];
+      saveDraft();
       const target = fields[0].input;
       target.focus();
       target.setSelectionRange(target.value.length,target.value.length);
@@ -229,14 +236,16 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     const messages = [];
     const coach = (text, label = 'Твой Нейротренер', kind) => messages.push(messageRow({role:'coach',text,kind},label));
     const user = text => messages.push(messageRow({role:'user',text}));
-    coach(topic.situation);
-    if (session.context) user(session.context);
+    if (!session.practiceCase) {
+      coach(topic.situation);
+      if (session.context) user(session.context);
+    }
     for (const {question, answer} of session.clarifications || []) {
       coach(question);
       user(answer);
     }
     if (!session.ready && session.question) coach(session.question);
-    if (session.ready && (!topic.inlinePrompt || session.context)) coach(topic.firstMessage);
+    if (!session.practiceCase && session.ready && (!topic.inlinePrompt || session.context)) coach(topic.firstMessage);
     for (const {message, question, review} of session.history) {
       user(message);
       if (question) coach(question,'Коллега');
@@ -253,19 +262,25 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     $('skill-layout').classList.toggle('goals-layout',session.topic === 'goals');
     const hasReview = Boolean(session.history.at(-1)?.review);
     const colleagueQuestion = session.topic === 'delegation' && session.history.at(-1)?.question;
-    const canRetry = dialogue && hasReview && !session.complete;
+    const canRetry = hasReview && !session.complete;
+    const solo=Boolean(session.practiceCase&&!hasReview);
+    $('skill-layout').classList.toggle('practice-unassisted',solo);
+    $('skill-regular-instructions').hidden=Boolean(session.practiceCase);
+    $('skill-practice-case').hidden=!session.practiceCase;
+    $('skill-practice-case').querySelector('p').textContent=session.practiceCase||'';
     for (const id of Object.keys(topics)) {
-      $(id+'-guide').hidden = $(id+'-instructions').hidden = id !== session.topic;
+      $(id+'-guide').hidden = solo || id !== session.topic;
+      $(id+'-instructions').hidden = id !== session.topic;
     }
     $('time-plan-fields').hidden = dialogue || Boolean(session.context);
-    $('goals-checklist').hidden = session.topic !== 'goals';
+    $('goals-checklist').hidden = session.topic !== 'goals' || solo;
     $('pdca-example').hidden = session.topic !== 'pdca' || Boolean(session.context);
     $('time-attachment').hidden = dialogue || Boolean(session.context);
     $('feedback-rating').hidden = !session.complete;
     const work = $('skill-work');
     work.classList.toggle('chat-column', dialogue);
     work.classList.toggle('aside-card', !dialogue);
-    const inlinePrompt = topic.inlinePrompt && !session.context;
+    const inlinePrompt = topic.inlinePrompt && !session.context && !session.practiceCase;
     const prompt = $('skill-compose-prompt');
     prompt.hidden = !inlinePrompt;
     prompt.replaceChildren(...(inlinePrompt ? [messageRow({role:'coach',text:topic.firstMessage},'Твой Нейротренер')] : []));
@@ -278,12 +293,13 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     $('skill-context-label').textContent = topic.situation;
     $('skill-message-label').textContent = isPreparing()
       ? session.question
-      : colleagueQuestion ? 'Что ты ответишь коллеге?' : session.history.length ? topic.nextMessage : topic.firstMessage;
+      : colleagueQuestion ? 'Что ты ответишь коллеге?' : solo ? 'Напиши свой ответ на кейс.' :
+        session.history.length ? topic.nextMessage : topic.firstMessage;
     $('skill-context-field').hidden = !dialogue || Boolean(session.context);
     context.required = dialogue && !session.context;
     $('skill-message-field').hidden = isPreparing() && !session.context;
     message.required = !$('skill-message-field').hidden;
-    $('skill-situation').hidden = dialogue || !session.context;
+    $('skill-situation').hidden = dialogue || !session.context || Boolean(session.practiceCase);
     $('skill-situation-title').textContent = session.topic === 'time' ? 'Задачи и ограничения' : 'Твоя рабочая ситуация';
     $('skill-situation-text').textContent = session.context;
     const history = $('skill-history');
@@ -291,7 +307,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     if (dialogue) renderDialogue(history,topic);
     else {
       renderPlan(history,topic);
-      renderTimeTools(session.history.at(-1)?.used);
+      renderTimeTools(session.history.at(-1)?.used,session.history.at(-1)?.toolLevels);
     }
     updateSubmit(isBusy());
     form.hidden = session.complete;
@@ -299,14 +315,17 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     $('skill-complete').hidden = !session.complete;
   }
 
-  function renderTimeTools(used) {
+  function renderTimeTools(used,levels) {
     for (const card of $('time-guide').querySelectorAll('[data-time-tool]')) {
       const status = used?.[card.dataset.timeTool];
+      const level = levels?.[card.dataset.timeTool];
       card.classList.toggle('smart-open',status === false);
+      card.classList.toggle('practice-partial',level==='partial');
+      card.classList.toggle('smart-met',status===true);
       if (card.classList.contains('time-tool-state')) card.hidden = status === undefined;
       const label = card.querySelector('.criterion-status');
       label.hidden = status === undefined;
-      label.textContent = status === true ? 'Использован' : 'Не использован';
+      label.textContent = level==='partial' ? 'Применён частично' : status === true ? 'Использован' : 'Не использован';
     }
   }
 
@@ -332,16 +351,18 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     sessionStorage.removeItem('nt-current-session');
     render();
     show('skill',record);
-    if (!session.complete) focusInput();
-    else showSkillRating(session.id,false);
+    if (!session.complete) {
+      drafts.restore(draftScope(),draftFields);
+      focusInput();
+    } else showSkillRating(session.id,false,session.comparison);
   }
 
-  async function start(id) {
+  async function start(id,transfer=false) {
     if (isBusy() || !progress?.[id]?.unlocked) return;
     const entered = enter('skill',id);
     setBusy(true);
     try {
-      const value = await api('skills/sessions', {topic:id});
+      const value = await api('skills/sessions', {topic:id,...(transfer?{transfer:true}:{})});
       if (window.history.state?.trainerView==='skill') open(value);
     } catch (failure) {
       if (entered && window.history.state?.trainerView==='skill') show('topics');
@@ -363,12 +384,16 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
       return;
     }
     message.value = previous;
+    saveDraft();
     message.focus();
     message.setSelectionRange(previous.length,previous.length);
   };
   $('use-pdca-example').onclick = () => {
     if (isBusy()) return;
-    if (!context.value.trim()) context.value = $('pdca-example-text').textContent.trim();
+    if (!context.value.trim()) {
+      context.value = $('pdca-example-text').textContent.trim();
+      saveDraft();
+    }
     else toast('В поле уже есть описание ситуации.');
     context.focus();
   };
@@ -392,8 +417,10 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     pending = {...input, requestId, step};
     error.hidden = true;
     setBusy(true);
+    const scope=draftScope();
     try {
-      session = await api(`skills/sessions/${session.id}/${step}`, {...input, requestId});
+      session = await trainerRequest(`skills/sessions/${session.id}/${step}`, {...input, requestId});
+      drafts.clear(scope);
       pending = undefined;
       form.reset();
       media.reset();
@@ -410,12 +437,14 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     if (isBusy() || media.isPending() || fileJob || !session || session.complete) return;
     setBusy(true);
     error.hidden = true;
+    const scope=draftScope();
     try {
       session = await api(`skills/sessions/${session.id}/finish`, {});
+      drafts.clear(scope);
       await onComplete(session.historyEntry);
       updateProgress(session.progress);
       render();
-      showSkillRating(session.id,true);
+      showSkillRating(session.id,true,session.comparison);
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;
@@ -423,6 +452,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
   };
 
   return {
+    start,
     updateProgress,
     syncButtons,
     syncMedia(active) {

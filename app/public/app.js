@@ -7,6 +7,63 @@ const $=id=>document.getElementById(id);
 const initialGoalPlaceholder = $('message-input').placeholder;
 let skillUI;
 const state={csrf:'',session:null,busy:false,employee:null,connection:null,pending:null,hosted:false};
+let firstScreenObserver,lcp,firstScreenSent=false;
+function performanceSample(kind,duration,csrf=state.csrf) {
+  const milliseconds=Math.round(duration);
+  if (!csrf || !Number.isSafeInteger(milliseconds) || milliseconds<0 || milliseconds>180_000) return;
+  void fetch('/api/account/performance',{
+    method:'POST',keepalive:true,credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({kind,milliseconds})
+  }).catch(()=>{});
+}
+if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes('largest-contentful-paint')) {
+  firstScreenObserver=new PerformanceObserver(list=>{lcp=list.getEntries().at(-1)?.startTime ?? lcp;});
+  firstScreenObserver.observe({type:'largest-contentful-paint',buffered:true});
+}
+function reportFirstScreen() {
+  if (firstScreenSent || !firstScreenObserver || !state.csrf) return;
+  lcp=firstScreenObserver.takeRecords().at(-1)?.startTime ?? lcp;
+  if (lcp==null) return;
+  firstScreenSent=true;
+  firstScreenObserver.disconnect();
+  performanceSample('first-screen',lcp);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)reportFirstScreen();});
+window.addEventListener('pagehide',reportFirstScreen);
+document.addEventListener('pointerdown',reportFirstScreen,{capture:true});
+document.addEventListener('keydown',reportFirstScreen,{capture:true});
+async function trainerRequest(path,data) {
+  const started=performance.now();
+  const result=await api(path,data);
+  performanceSample('trainer-turn',performance.now()-started);
+  return result;
+}
+let draftOwner;
+const draftKey = scope => 'nt-draft-v1:'+draftOwner+':'+scope;
+const drafts = {
+  save(scope,fields) {
+    if (!draftOwner || !scope) return;
+    const values=Object.fromEntries(fields.filter(field=>!field.closest('[hidden]')&&field.value).map(field=>[field.id,field.value]));
+    try {
+      if (Object.keys(values).length) sessionStorage.setItem(draftKey(scope),JSON.stringify(values));
+      else sessionStorage.removeItem(draftKey(scope));
+    } catch {}
+  },
+  restore(scope,fields) {
+    if (!draftOwner || !scope) return;
+    try {
+      const values=JSON.parse(sessionStorage.getItem(draftKey(scope)));
+      for (const field of fields) if (typeof values?.[field.id]==='string'&&!field.value) field.value=values[field.id].slice(0,field.maxLength);
+    } catch {}
+  },
+  clear(scope) {
+    if (!draftOwner || !scope) return;
+    try {sessionStorage.removeItem(draftKey(scope));} catch {}
+  }
+};
+const smartFields=[$('message-input')];
+const smartDraftScope=()=>state.session && (state.session.answers===0 ? 'smart:first:'+Boolean(state.session.practiceCase) : 'smart:'+state.session.id+':'+state.session.answers);
+smartFields[0].addEventListener('input',()=>drafts.save(smartDraftScope(),smartFields));
 let activeSince;
 function trackVisibleVisit() {
   activeSince = state.employee && !document.hidden ? performance.now() : undefined;
@@ -44,6 +101,36 @@ const exerciseTitles = {
 let adminContactEmail = '';
 let historyCache = null;
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
+async function refreshPracticeCheckpoints() {
+  const employee=state.employee;
+  try {
+    const checkpoints=await api('account/practice-checkpoints');
+    if (employee!==state.employee) return;
+    const items=Object.entries(exerciseTitles).flatMap(([topic,title])=>{
+      const checkpoint=checkpoints[topic];
+      if (!checkpoint) return [];
+      const item=el('li');
+      item.append(el('span','',title));
+      if (checkpoint.completed) {
+        item.append(el('span','small-note','Кейс пройден'));
+      } else if (checkpoint.ready) {
+        const button=el('button','secondary-button','Открыть новый кейс');
+        button.type='button';
+        button.setAttribute('aria-label',button.textContent+' — '+title);
+        button.onclick=()=>topic==='smart'?openSmart(true):skillUI?.start(topic,true);
+        item.append(button);
+      } else {
+        const date=new Intl.DateTimeFormat('ru',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(checkpoint.availableAt);
+        item.append(el('span','small-note','Откроется '+date));
+      }
+      return [item];
+    });
+    $('practice-checkpoint-list').replaceChildren(...items);
+    $('practice-checkpoints').hidden=!items.length;
+  } catch {
+    if (employee===state.employee) $('practice-checkpoints').hidden=true;
+  }
+}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
 const trainerRoutes = {topics:'#/skills',chat:'#/smart',skill:'#/exercise',statistics:'#/admin'};
 function replaceNavigation(view,depth=0) {
@@ -198,6 +285,7 @@ async function loadExerciseHistory() {
 async function rememberCompletion(entry) {
   if (entry?.result) await historyCache?.save(entry);
   void loadExerciseHistory();
+  void refreshPracticeCheckpoints();
 }
 
 let resultRequest = 0;
@@ -267,6 +355,13 @@ function renderChat(){
   $('answer-count').textContent=`Ответы тренера: ${session.answers}`;
   $('person-avatar').replaceChildren(portrait(chatPortraits().coach));
   const box=$('messages');box.replaceChildren(...session.history.map(message => messageRow(message)));
+  const solo=Boolean(session.practiceCase&&!session.answers);
+  $('smart-layout').classList.toggle('practice-unassisted',solo);
+  $('smart-layout').querySelector('.session-aside').hidden=solo;
+  $('smart-regular-instructions').hidden=Boolean(session.practiceCase);
+  $('smart-regular-guidance').hidden=Boolean(session.practiceCase);
+  $('smart-practice-case').hidden=!session.practiceCase;
+  $('smart-practice-case').querySelector('p').textContent=session.practiceCase||'';
   $('message-form').hidden = session.complete;
   $('chat-actions').hidden = session.complete || session.answers === 0;
   $('finish-conversation').hidden = session.complete || !session.canFinish;
@@ -274,12 +369,15 @@ function renderChat(){
   composerInputs.sync();
   $('message-input').placeholder = session.answers > 0
     ? 'Вставь свой последний ответ и дополни формулировку'
-    : initialGoalPlaceholder;
+    : session.practiceCase?'Сформулируй задачу по условиям кейса.':initialGoalPlaceholder;
   renderCriteria(session.criteria);
   const survey = $('rating-section');
   $('smart-rating-anchor').after(survey);
   survey.hidden = !session.complete;
-  if (session.complete) loadRating(session.id);
+  if (session.complete) {
+    showPracticeComparison(session.comparison);
+    loadRating(session.id);
+  }
 }
 function renderGuide(guide) {
   const box = $('chat-guide');
@@ -300,7 +398,9 @@ function renderCriteria(criteria, guide = $('chat-guide')) {
     const item = criteria?.[section.dataset.letter];
     section.classList.toggle('smart-met',item?.met === true);
     section.classList.toggle('smart-open',item?.met === false);
-    section.querySelector('.criterion-status').textContent = !item ? 'Ещё не проверено' : item.met ? 'Соответствует' : 'Нужно доработать';
+    section.classList.toggle('practice-partial',item?.level==='partial');
+    section.querySelector('.criterion-status').textContent = !item ? 'Ещё не проверено' :
+      ({missing:'Пропущен',partial:'Частично выполнен',complete:'Выполнен'}[item.level] || (item.met ? 'Соответствует' : 'Нужно доработать'));
     section.querySelector('.criterion-reason').textContent = item?.reason || '';
     const recommendation = section.querySelector('.criterion-recommendation');
     const advice = item?.met === false ? item.recommendation : '';
@@ -424,6 +524,7 @@ async function restoreTrainerView(view,record=false) {
   if (!saved && state.connection?.configured) return false;
   renderChat();
   showView(view,record);
+  drafts.restore(smartDraftScope(),smartFields);
   return true;
 }
 
@@ -448,12 +549,14 @@ async function init(){
     $('signed-in-name').hidden = $('sign-out').hidden = !access.employee;
     renderEmployeeProfile(access.employee);
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
+    draftOwner=catalog.introTourKey || (access.required?null:'local');
     historyCache = await makeHistoryCache(catalog.introTourKey,catalog.historyCacheKey).catch(()=>null);
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js?v=field-media-1');
-      skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:rememberCompletion});
+      const {createSkillPractice} = await import('/skill-practice.js?v=practice-pilot-1');
+      skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:rememberCompletion,drafts,trainerRequest});
     }
     skillUI?.updateProgress(catalog.skillProgress);
+    void refreshPracticeCheckpoints();
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
     const notice = $('smart-connection-notice');
     notice.hidden = state.connection.configured;
@@ -476,13 +579,13 @@ async function init(){
     showIntroStep();
   }
 }
-async function openSmart() {
+async function openSmart(transfer=false) {
   if (state.busy) return;
   const entered = enterTrainerView('chat');
   busy(true);
   try {
     if (state.connection?.configured) {
-      const session = await api('smart/sessions', {});
+      const session = await api('smart/sessions', transfer===true?{transfer:true}:{});
       if (history.state?.trainerView!=='chat') return;
       acceptSession(session);
     } else {
@@ -495,6 +598,7 @@ async function openSmart() {
     $('message-error').hidden = true;
     renderChat();
     showView('chat');
+    drafts.restore(smartDraftScope(),smartFields);
     $('chat-view').querySelector('h1').focus({preventScroll:true});
   } catch (error) {
     if (entered && history.state?.trainerView==='chat') showView('topics');
@@ -506,7 +610,8 @@ async function openSmart() {
 $('message-form').onsubmit=async event=>{
   event.preventDefault();if(state.busy||!state.session||composerInputs.isPending())return;const message=$('message-input').value.trim();if(!message)return;
   const requestId=state.pending?.message===message?state.pending.requestId:crypto.randomUUID();state.pending={message,requestId};busy(true);$('message-error').hidden=true;
-  try{acceptSession(await api(`smart/sessions/${state.session.id}/turn`,{message,requestId}));state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();}
+  const scope=smartDraftScope();
+  try{acceptSession(await trainerRequest(`smart/sessions/${state.session.id}/turn`,{message,requestId}));drafts.clear(scope);state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();}
   catch(error){$('message-error').textContent=error.message;$('message-error').hidden=false;toast(error.message);}
   finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };
@@ -518,6 +623,7 @@ $('insert-last-answer').onclick = () => {
 
   const input = $('message-input');
   if (!input.value) input.value = lastAnswer.text;
+  drafts.save(smartDraftScope(),smartFields);
   if (input.value !== lastAnswer.text) toast('В поле уже есть черновик. Можешь продолжить его редактировать.');
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
@@ -532,6 +638,7 @@ $('finish-conversation').onclick = async () => {
   busy(true);
   try {
     const finished = await api(`smart/sessions/${state.session.id}/finish`, {});
+    drafts.clear(smartDraftScope());
     acceptSession(finished);
     await rememberCompletion(finished.historyEntry);
     if (finished.skillProgress) skillUI?.updateProgress(finished.skillProgress);
@@ -574,6 +681,8 @@ $('test-connection').onclick=async()=>{const button=$('test-connection');button.
 function showLogin(message=''){
   activeSince = undefined;
   state.employee = null;
+  draftOwner = null;
+  $('practice-checkpoints').hidden=true;
   ratingMedia.reset();
   workspaceUI?.lock();
   renderEmployeeProfile(null);
@@ -606,8 +715,9 @@ function resendCountdown(seconds=60){
 }
 $('login-form').addEventListener('submit',async event=>{
   event.preventDefault();const button=$('login-submit');button.disabled=true;$('login-message').classList.remove('error');$('login-message').textContent=waitingForCode?'Проверяем код…':'Проверяем ФИО…';
+  const loginStarted=performance.now();
   $('otp-entry').classList.remove('invalid');$('otp-entry').classList.toggle('verifying',waitingForCode);
-  try{const result=await api(waitingForCode?'auth/verify':'auth/login',waitingForCode?{code:$('login-code').value.trim()}:{fullName:$('login-full-name').value.trim()});if(result.verificationRequired){codeScreen(true);resendCountdown(result.resendAfter);$('login-message').textContent=result.message;return;}if(waitingForCode){$('otp-entry').classList.remove('verifying');$('otp-entry').classList.add('accepted');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,180));}state.csrf=result.csrf;sessionStorage.removeItem('nt-current-session');state.session=null;$('login-full-name').value='';codeScreen(false);replaceNavigation('topics');await init();}
+  try{const result=await api(waitingForCode?'auth/verify':'auth/login',waitingForCode?{code:$('login-code').value.trim()}:{fullName:$('login-full-name').value.trim()});if(result.verificationRequired){codeScreen(true);resendCountdown(result.resendAfter);$('login-message').textContent=result.message;return;}if(waitingForCode){$('otp-entry').classList.remove('verifying');$('otp-entry').classList.add('accepted');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,180));}state.csrf=result.csrf;sessionStorage.removeItem('nt-current-session');state.session=null;$('login-full-name').value='';codeScreen(false);replaceNavigation('topics');await init();if(!$('topics-view').hidden)requestAnimationFrame(()=>performanceSample('login-to-skills',performance.now()-loginStarted));}
   catch(error){$('login-message').classList.add('error');$('login-message').textContent=error.message;if(waitingForCode)$('otp-entry').classList.add('invalid');}
   finally{button.disabled=false;$('otp-entry').classList.remove('verifying');}
 });
@@ -675,10 +785,17 @@ function disableRatingFields(disabled) {
   for (const field of ratingForm.querySelectorAll('input[type="radio"], textarea')) field.disabled = disabled;
   ratingMedia.sync();
 }
-function showSkillRating(id, focus) {
+function showPracticeComparison(comparison) {
+  const node=$('practice-comparison');
+  node.hidden=!comparison;
+  node.textContent=comparison ? 'Первая попытка на новом кейсе — '+comparison.current.points+' из '+comparison.current.maximum+
+    (comparison.baseline?' баллов. Первая попытка в тренировке — '+comparison.baseline.points+' из '+comparison.baseline.maximum+'.':' баллов.') : '';
+}
+function showSkillRating(id, focus, comparison) {
   const survey = $('rating-section');
   $('feedback-rating').append(survey);
   survey.hidden = false;
+  showPracticeComparison(comparison);
   loadRating(id,'skills');
   if (focus) $('rating-title').focus();
 }
@@ -830,8 +947,72 @@ function renderAnalytics({totals,analytics,siteVisitSummary}) {
     ['Критики · 0–6',metric(npsGroups.detractors)]
   ]);
 }
+function renderPerformance(measurements={}) {
+  const seconds=value=>value==null?'—':metric(value/1000)+' с';
+  $('performance-rows').replaceChildren(...[
+    ['first-screen','Появление основного содержимого'],
+    ['login-to-skills','От входа до выбора навыка'],
+    ['trainer-turn','Ожидание ответа тренера']
+  ].map(([kind,label])=>{
+    const {median,p95,count=0}=measurements[kind]||{};
+    const row=el('tr');
+    const title=el('th','',label);
+    title.scope='row';
+    row.append(title,el('td','',seconds(median)),el('td','',seconds(p95)),el('td','',metric(count)));
+    return row;
+  }));
+}
+function renderPeople(people) {
+  $('statistics-rows').replaceChildren(...people.map(item=>{
+    const row=el('tr');
+    const lastAt=item.lastAt?new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt):'—';
+    for (const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),lastAt]) {
+      row.append(el('td','',String(value)));
+    }
+    return row;
+  }));
+  $('statistics-empty').hidden=Boolean(people.length);
+}
+function renderSuggestions(items) {
+  $('statistics-suggestions').replaceChildren(...items.map(item=>{
+    const card=el('article','employee-suggestion');
+    card.append(el('h3','',item.name),el('p','small-note',moscowDate.format(item.ratedAt)),el('p','employee-suggestion-text',item.improvement));
+    return card;
+  }));
+  $('statistics-no-suggestions').hidden=items.length>0;
+}
+const statisticsSections=[...document.querySelectorAll('[data-statistics-section]')];
+const detailRequests=new WeakMap();
+const detailRenderers={
+  visits:data=>renderSiteVisits(data.siteVisits),
+  people:data=>renderPeople(data.employees),
+  'exercise-time':data=>renderExerciseTime(data.exerciseTime),
+  suggestions:data=>renderSuggestions(data.items)
+};
+async function loadStatisticsSection(panel) {
+  if (!panel.open || $('statistics-content').hidden) return;
+  const section=panel.dataset.statisticsSection;
+  const period=$('statistics-period').value;
+  const request=Symbol();
+  detailRequests.set(panel,request);
+  const target=panel.querySelector('[data-statistics-data]');
+  const status=panel.querySelector('[data-statistics-status]');
+  target.hidden=true;
+  status.hidden=false;
+  status.textContent='Загружаем данные…';
+  try {
+    const data=await api('smart/statistics?period='+period+'&section='+section);
+    if (detailRequests.get(panel)!==request || !panel.open || period!==$('statistics-period').value) return;
+    detailRenderers[section](data);
+    status.hidden=true;
+    target.hidden=false;
+  } catch (error) {
+    if (detailRequests.get(panel)===request) status.textContent=error.message;
+  }
+}
+for(const panel of statisticsSections) panel.addEventListener('toggle',()=>void loadStatisticsSection(panel));
 async function openStatistics(record=true){if(state.busy&&record)return;showView('statistics',record);$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
-  $('site-visits').open=false;
+  for(const panel of statisticsSections) panel.open=false;
   $('statistics-status').textContent='';
   if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}
   if(state.statistics.adminAuthorized)await loadStatistics();
@@ -841,16 +1022,14 @@ async function loadStatistics(){
   const request = ++statisticsRequest;
   $('statistics-status').textContent='Загружаем статистику…';
   try{
-    const data=await api('smart/statistics?period='+$('statistics-period').value);
+    const data=await api('smart/statistics?period='+$('statistics-period').value+'&section=overview');
     if (request!==statisticsRequest) return;
     $('statistics-login').hidden=true;$('statistics-content').hidden=false;
     $('statistics-status').textContent='';
-    renderExerciseTime(data.exerciseTime);
-    renderSiteVisits(data.siteVisits);
     renderAnalytics(data);
+    renderPerformance(data.performance);
     const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
-    $('statistics-rows').replaceChildren();for(const item of data.employees){const row=el('tr');const lastAt=item.lastAt?new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt):'—';for(const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),lastAt])row.append(el('td','',String(value)));$('statistics-rows').append(row);}$('statistics-empty').hidden=Boolean(data.employees.length);
-    const suggestions=data.items.filter(item=>item.improvement?.trim());$('statistics-suggestions').replaceChildren();for(const item of suggestions){const card=el('article','employee-suggestion');card.append(el('h3','',item.name),el('p','small-note',new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(item.ratedAt)),el('p','employee-suggestion-text',item.improvement));$('statistics-suggestions').append(card);}$('statistics-no-suggestions').hidden=suggestions.length>0;
+    await Promise.all(statisticsSections.map(loadStatisticsSection));
   }catch(error){if (request===statisticsRequest) {$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}}
 }
 $('nav-statistics').onclick=()=>openStatistics();

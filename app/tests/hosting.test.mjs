@@ -5,7 +5,7 @@ import {createApp} from '../server.mjs';
 import http from 'node:http';
 function fetch(url,options={}){
   return new Promise((resolve,reject)=>{
-    const req=http.request(url,options,res=>{const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:res.statusCode,headers:res.headers})));});
+    const req=http.request(url,options,res=>{const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve(new Response(chunks.length?Buffer.concat(chunks):null,{status:res.statusCode,headers:res.headers})));});
     req.on('error',reject);req.end(options.body);
   });
 }
@@ -27,6 +27,13 @@ test('Публичный сервер: healthcheck, HTTPS-cookie, закрыты
   assert(data.hosting.managed);assert(!JSON.stringify(data).includes('fixture-secret'));
   const headers={Host:'trainer.example',Cookie:cookie,Origin:'https://trainer.example','Content-Type':'application/json','X-CSRF-Token':data.csrf};
   const request=(path,payload)=>fetch(origin+'/api/'+path,{method:'POST',headers,body:JSON.stringify(payload)});
+  const asset=await fetch(origin+'/smart.css',{headers:{Host:'trainer.example'}});
+  assert.equal(asset.status,200);
+  const etag=asset.headers.get('etag');
+  assert(etag);
+  assert.equal((await fetch(origin+'/smart.css',{headers:{Host:'trainer.example','If-None-Match':etag}})).status,304);
+  assert.equal((await request('account/performance',{kind:'trainer-turn',milliseconds:500})).status,200);
+  assert.equal((await request('account/performance',{kind:'unknown',milliseconds:500})).status,400);
   assert.equal((await request('settings',{})).status,403);
   assert.equal((await request('connection',{})).status,403);
   const started=await request('smart/sessions',{});

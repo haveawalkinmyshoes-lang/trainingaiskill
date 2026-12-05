@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=analytics-visits-1">
-  <script type="module" src="/app.js?v=analytics-visits-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=practice-pilot-1">
+  <script type="module" src="/app.js?v=practice-pilot-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -91,12 +91,16 @@
           <div class="topic-footer"><button id="enter-delegation" class="primary-button" type="button" disabled>Делегировать задачу</button></div>
         </article>
       </div>
+      <section id="practice-checkpoints" class="section-block aside-card" aria-labelledby="practice-checkpoints-title" hidden>
+        <h2 id="practice-checkpoints-title">Проверить навык на новом кейсе</h2>
+        <ul id="practice-checkpoint-list" class="practice-checkpoint-list"></ul>
+      </section>
     </section>
     <section id="skill-view" class="view" hidden>
       <div class="intro"><div><h1 id="skill-title"></h1><p id="skill-instruction"></p></div></div>
       <div id="skill-layout" class="chat-layout">
         <div class="aside-card skill-work" id="skill-work">
-          <div class="exercise-instructions">
+          <div id="skill-regular-instructions" class="exercise-instructions">
             <ol id="feedback-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
               <li><p>Опиши ситуацию и скажи, кому хочешь дать обратную связь.</p></li>
               <li><p>Тренер уточнит важные детали.</p></li>
@@ -128,6 +132,9 @@
               <li><p>Ответь на вопрос и получи рекомендации. После завершения ответь на три вопроса опроса.</p></li>
             </ol>
           </div>
+          <section id="skill-practice-case" class="practice-case" hidden>
+            <h2>Новый кейс</h2><p></p>
+          </section>
           <details id="pdca-example" class="pdca-example" hidden>
             <summary>Учебная ситуация</summary>
             <p id="pdca-example-text">За прошлую неделю команда вернула на уточнение 12 из 40 внутренних заявок. Чаще всего в них не было срока или описания нужного результата. Ты можешь неделю проверять изменение в одной команде.</p>
@@ -389,16 +396,19 @@
     </section>
     <section id="chat-view" class="view" hidden>
       <div class="chat-heading"><div><div class="eyebrow">ПОСТАНОВКА ЗАДАЧ ПО SMART</div><h1 tabindex="-1">Твоя рабочая цель</h1><p id="answer-count" role="status">Ответы тренера: 0</p></div></div>
-      <div class="chat-layout"><div class="chat-column">
-      <div class="exercise-instructions">
+      <div id="smart-layout" class="chat-layout"><div class="chat-column">
+      <div id="smart-regular-instructions" class="exercise-instructions">
         <ol class="instruction-steps" aria-label="Как проходит тренировка по SMART">
           <li><p>Сформулируй реальную рабочую задачу по SMART.</p></li>
           <li><p>Получи обратную связь от Нейротренера и доработай формулировку.</p></li>
           <li><p>Заверши разговор и пройди короткий опрос.</p></li>
         </ol>
       </div>
+      <section id="smart-practice-case" class="practice-case" hidden>
+        <h2>Новый кейс</h2><p></p>
+      </section>
       <div class="conversation-person"><div id="person-avatar" class="person-avatar" aria-hidden="true"></div><div><h2>Твой Нейротренер</h2><p>Поможет проверить цель по SMART</p></div></div>
-      <p class="conversation-guidance">Напиши свою рабочую цель. Отдельно описывать должность или рабочую ситуацию не нужно.</p>
+      <p id="smart-regular-guidance" class="conversation-guidance">Напиши свою рабочую цель. Отдельно описывать должность или рабочую ситуацию не нужно.</p>
       <p id="smart-connection-notice" class="small-note" role="status" hidden></p>
       <div id="messages" class="messages" aria-live="polite" aria-relevant="additions"></div>
       <div id="chat-actions" class="chat-actions" role="group" aria-label="Действия в разговоре" hidden>
@@ -440,6 +450,7 @@
       <span id="smart-rating-anchor" hidden></span>
       <section id="rating-section" class="aside-card rating-section" hidden aria-labelledby="rating-title">
         <h2 id="rating-title" tabindex="-1">Поделись впечатлениями</h2>
+        <p id="practice-comparison" hidden></p>
         <p>Поставь три оценки. Комментарий можно добавить по желанию.</p>
         <p id="rating-scale"><span class="scale-value">1 - совсем не понравилось,</span> <span class="scale-value">2 - скорее не понравилось,</span> <span class="scale-value">3 - удовлетворительно,</span> <span class="scale-value">4 - хорошо,</span> <span class="scale-value">5 - прекрасно.</span></p>
         <form id="rating-form">
@@ -500,9 +511,18 @@
           </div>
         </div>
       </section>
+      <section class="section-block analytics-card" aria-labelledby="performance-title">
+        <h2 id="performance-title">Скорость работы</h2>
+        <div class="analytics-table-wrap"><table class="analytics-table">
+          <thead><tr><th scope="col">Что измеряем</th><th scope="col">Медиана</th><th scope="col">95-й перцентиль</th><th scope="col">Замеры</th></tr></thead>
+          <tbody id="performance-rows"></tbody>
+        </table></div>
+      </section>
       <div id="statistics-totals" class="statistics-totals" role="group" aria-label="Основные показатели"></div>
-      <details id="site-visits" class="section-block site-visits">
+      <details id="site-visits" class="section-block site-visits" data-statistics-section="visits">
         <summary><h2 id="site-visits-title">Посещаемость по сотрудникам</h2></summary>
+        <p data-statistics-status role="status" hidden></p>
+        <div data-statistics-data hidden>
         <p class="small-note">За всё время после последнего сброса. Учитывается время, когда вкладка тренажёра видима.</p>
         <div class="stats-table-wrap"><table class="stats-table site-visits-table">
           <thead><tr><th scope="col">ФИО</th><th scope="col">Последний вход</th><th scope="col">Среднее время на сайте</th><th scope="col">Время последнего посещения</th><th scope="col">Всего входов</th></tr></thead>
@@ -511,13 +531,22 @@
         <p id="site-visits-empty" hidden>Список допуска пуст.</p>
         <div class="rating-actions site-visits-actions"><button id="site-visits-export-reset" type="button" class="primary-button">Скачать и сбросить статистику</button></div>
         <p id="site-visits-status" role="status"></p>
+        </div>
       </details>
+      <details class="section-block site-visits" data-statistics-section="people">
+      <summary><h2>Прохождения и оценки сотрудников</h2></summary>
+      <p data-statistics-status role="status" hidden></p>
+      <div data-statistics-data hidden>
       <p class="small-note" id="statistics-legend">Начато — получена хотя бы одна рекомендация тренера.<br>
         Завершено — сотрудник закончил тренировку.<br>
         Показатель «Цель корректна» относится к постановке задач.</p>
-      <div class="stats-table-wrap"><table class="stats-table"><caption>Прохождения и оценки сотрудников</caption><thead><tr><th scope="col">Фамилия Имя</th><th scope="col">Начато</th><th scope="col">Завершено</th><th scope="col">Цель корректна</th><th scope="col">Не завершено</th><th scope="col">Анкет</th><th scope="col">Средняя польза</th><th scope="col">Среднее качество ОС</th><th scope="col">Последняя попытка</th></tr></thead><tbody id="statistics-rows"></tbody></table></div><p id="statistics-empty" hidden>За выбранный период прохождений пока нет.</p>
-      <section class="section-block" aria-labelledby="exercise-time-title">
-        <h2 id="exercise-time-title">Время на упражнения</h2>
+      <div class="stats-table-wrap"><table class="stats-table"><caption class="sr-only">Прохождения и оценки сотрудников</caption><thead><tr><th scope="col">Фамилия Имя</th><th scope="col">Начато</th><th scope="col">Завершено</th><th scope="col">Цель корректна</th><th scope="col">Не завершено</th><th scope="col">Анкет</th><th scope="col">Средняя польза</th><th scope="col">Среднее качество ОС</th><th scope="col">Последняя попытка</th></tr></thead><tbody id="statistics-rows"></tbody></table></div><p id="statistics-empty" hidden>За выбранный период прохождений пока нет.</p>
+      </div>
+      </details>
+      <details class="section-block site-visits" data-statistics-section="exercise-time">
+        <summary><h2 id="exercise-time-title">Время на упражнения</h2></summary>
+        <p data-statistics-status role="status" hidden></p>
+        <div data-statistics-data hidden>
         <p class="small-note">Время от открытия до завершения тренировки. Прочерк означает, что длительность не записана.</p>
         <div id="exercise-time-table-wrap" class="stats-table-wrap" hidden>
           <table id="exercise-time-table"><caption class="sr-only">Время по упражнениям и сотрудникам</caption>
@@ -525,8 +554,13 @@
           </table>
         </div>
         <p id="exercise-time-empty" hidden>За выбранный период нет тренировок с записанной длительностью.</p>
-      </section>
-      <section class="section-block statistics-suggestions-section"><h2>Предложения сотрудников</h2><p class="small-note">Свободные ответы за выбранный период. Полный текст также доступен в Excel на листе «Попытки и оценки».</p><div id="statistics-suggestions"></div><p id="statistics-no-suggestions">Пока нет предложений.</p></section></div>
+        </div>
+      </details>
+      <details class="section-block site-visits statistics-suggestions-section" data-statistics-section="suggestions">
+        <summary><h2>Предложения сотрудников</h2></summary>
+        <p data-statistics-status role="status" hidden></p>
+        <div data-statistics-data hidden><p class="small-note">Свободные ответы за выбранный период. Полный текст также доступен в Excel на листе «Попытки и оценки».</p><div id="statistics-suggestions"></div><p id="statistics-no-suggestions">Пока нет предложений.</p></div>
+      </details></div>
     </section>
   </main>
   <div id="intro-tour-veil" aria-hidden="true" hidden></div>

@@ -49,11 +49,11 @@ const composerAppearance=field=>{
 const reportDraft='До пятницы подготовить отчёт по обучению';
 const reportRevision='До 16:00 4 декабря передать руководителю отчёт по ноябрьскому вводному обучению для решения о повторном назначении. Выгрузка из LMS уже есть. В отчёте указать назначения, завершения и список незавершённых с просрочкой; итоговые данные сверить с выгрузкой.';
 const reportCriteria={
-  S:{met:false,reason:'Неясно, какое обучение охватывает отчёт.',recommendation:'Укажи программу и период обучения.'},
-  M:{met:false,reason:'Состав отчёта не задан.',recommendation:'Перечисли данные, которые обязательно должны быть в отчёте.'},
+  S:{met:false,level:'partial',reason:'Неясно, какое обучение охватывает отчёт.',recommendation:'Укажи программу и период обучения.'},
+  M:{met:false,level:'missing',reason:'Состав отчёта не задан.',recommendation:'Перечисли данные, которые обязательно должны быть в отчёте.'},
   A:{met:false,reason:'Пока неясно, доступны ли данные к сроку.',recommendation:'Уточни, есть ли готовая выгрузка по обучению.'},
   R:{met:false,reason:'Назначение отчёта неизвестно.',recommendation:'Укажи, какое рабочее решение поможет принять отчёт.'},
-  T:{met:true,reason:'В контексте этого примера речь о ближайшей пятнице.',recommendation:''}
+  T:{met:true,level:'complete',reason:'В контексте этого примера речь о ближайшей пятнице.',recommendation:''}
 };
 const reportCompleteCriteria={
   S:{met:true,reason:'Указано ноябрьское вводное обучение.',recommendation:''},
@@ -246,6 +246,9 @@ try{
   assert.equal(await anotherBrowser.getByRole('button',{name:'Все темы'}).count(),0);
   const feedbackDraft=anotherBrowser.locator('#skill-context');
   await feedbackDraft.fill('Черновик для проверки перехода назад.');
+  await anotherBrowser.reload();
+  await feedbackDraft.waitFor();
+  assert.equal(await feedbackDraft.inputValue(),'Черновик для проверки перехода назад.');
   await anotherBrowser.goBack();
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
   assert.equal(new URL(anotherBrowser.url()).hash,'#/skills');
@@ -632,6 +635,14 @@ try{
   assert.match(await overview.locator('#analytics-nps').textContent(),/100$/);
   assert.deepEqual(await overview.locator('#analytics-nps-groups dd').allTextContents(),['0','0','1']);
   assert.equal(await overview.locator('.analytics-grid').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),1);
+  assert.equal(await page.locator('#performance-rows tr').count(),3);
+  assert(Number(await page.locator('#performance-rows tr').last().locator('td').last().innerText())>0);
+  for(const name of ['exercise-time','people','suggestions']) {
+    const details=page.locator(`[data-statistics-section="${name}"]`);
+    assert.equal(await details.locator('tbody tr, .employee-suggestion').count(),0);
+    await details.locator('summary').click();
+    await details.locator('[data-statistics-data]').waitFor();
+  }
   const timing = page.locator('#exercise-time-table tbody');
   assert.match(await timing.locator('th[scope="rowgroup"]').innerText(),/Петров\sИван/);
   assert.equal(await timing.locator('tr').count(),7);
@@ -650,6 +661,9 @@ try{
   await period.selectOption('7');
   assert(await positionsMatch());
   await period.selectOption('all');
+  await page.locator('[data-statistics-section="people"] [data-statistics-data]').waitFor();
+  await page.locator('[data-statistics-section="suggestions"] [data-statistics-data]').waitFor();
+  await visitsButton.waitFor();
   assert.equal(await siteVisits.evaluate(node=>node.open),true);
   assert.match(await page.locator('#statistics-rows').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Петров Иван/);assert.equal(app.stats.report().totals.ratings,1);assert.equal(app.stats.report().totals.completed,1);
   assert.equal(await page.locator('.employee-suggestion-text').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),improvement);assert.equal(await page.locator('.employee-suggestion-text').locator('уточнения').count(),0);
@@ -687,9 +701,14 @@ try{
   const statusTexts=async()=>(await reportCards.locator('.criterion-status').allTextContents())
     .map(status=>status.replace(/\u00a0/g,' '));
   const coachMessages=page.locator('.message-row.character .message-text');
+  await messageInput.fill('Черновик для проверки перезагрузки.');
+  await page.reload();
+  await messageInput.waitFor({state:'visible'});
+  assert.equal(await messageInput.inputValue(),'Черновик для проверки перезагрузки.');
   await send(reportDraft,1);
   assert.deepEqual(await reportCards.evaluateAll(cards=>cards.map(card=>card.dataset.letter)),['S','M','A','R','T']);
-  assert.deepEqual(await statusTexts(),['Нужно доработать','Нужно доработать','Нужно доработать','Нужно доработать','Соответствует']);
+  assert.deepEqual(await statusTexts(),['Частично выполнен','Пропущен','Нужно доработать','Нужно доработать','Выполнен']);
+  assert.equal(await page.locator('#chat-guide .practice-partial').count(),1);
   assert.equal(await page.locator('#chat-guide .smart-open').count(),4);
   assert.equal(await page.locator('#chat-guide [data-letter="T"].smart-met').count(),1);
   assert.equal(await page.locator('#chat-guide .smart-open .criterion-recommendation:visible').count(),4);
@@ -716,6 +735,35 @@ try{
   assert.deepEqual(secondRequest.history.map(message=>message.role),['user','assistant','user']);
   assert.deepEqual(secondRequest.history[1].criteria,reportCriteria);
   assert.equal(secondRequest.history[2].text,reportRevision);
+
+  const member={fullName:'Петров Иван Сергеевич'};
+  const beforeTransfer=app.stats.practiceCheckpoints(member,'browser');
+  assert.equal(beforeTransfer.smart.ready,false);
+  app.stats.db.prepare("UPDATE trainings SET finished_at=? WHERE employee_id=? AND status='completed'")
+    .run(Date.now()-4*86400000,app.stats.identity(member,'browser').id);
+  await page.reload();
+  await page.getByRole('button',{name:'Выбор навыка'}).click();
+  await page.getByRole('button',{name:'Открыть новый кейс — Постановка задач по SMART'}).click();
+  await page.locator('#smart-practice-case').waitFor();
+  assert(await page.locator('#chat-guide').isHidden());
+  await send('Обработать заявки быстрее к пятнице.',1);
+  assert(await page.locator('#chat-guide').isVisible());
+  app.stats.completeSkill({id:'older-time-plan',topic:'time',employee:member,progressOwner:'browser',createdAt:Date.now()-4*86400000});
+  app.stats.db.prepare('UPDATE skill_completions SET finished_at=? WHERE id=?').run(Date.now()-4*86400000,'older-time-plan');
+  await finishConversation.click();
+  await page.locator('#practice-comparison').waitFor();
+  assert.match((await page.locator('#practice-comparison').innerText()).replace(/\u00a0/g,' '),/Первая попытка на новом кейсе/);
+  assert.equal(app.stats.practiceCheckpoints(member,'browser').smart.completed,true);
+  await page.getByRole('button',{name:'Выбор навыка'}).click();
+  await page.getByRole('button',{name:'Открыть новый кейс — Управление временем'}).click();
+  await page.locator('#skill-practice-case').waitFor();
+  assert(await page.locator('#time-guide').isHidden());
+  await page.locator('#skill-message').fill('День: ответить на заявку. Неделя: согласовать договор. Месяц: проверить запуск процесса.');
+  await page.locator('#skill-submit').click();
+  await page.locator('#time-guide').waitFor();
+  await page.locator('#skill-finish').click();
+  await page.locator('#practice-comparison').waitFor();
+  assert.equal(app.stats.practiceCheckpoints(member,'browser').time.completed,true);
 
   await page.locator('#sign-out').click();await page.locator('#login-view').waitFor({state:'visible'});assert.equal(app.smartTrainer.sessions.size,0);
   assert.deepEqual(errors,[]);const result={desktop:true,mobile:true,topicSelection:true,independentCriteriaColors:true,choicesAfterTwo:true,moreThanThreeAnswers:true,explicitFinish:true,earlyCompletion:true,reload:true,loginWithoutJobProfile:true,logout:true,oldBlocksAbsent:true,starsSaved:true,freeAnswerSaved:true,freeAnswerInAdmin:true,adminGate:true,excelDownload:true,canonicalName:true,errors,paidApiCalls:0};

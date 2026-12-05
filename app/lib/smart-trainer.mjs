@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {object} from './ai.mjs';
+import {criterionStatus,levelSchema,resultScore,rubricInstruction} from './practice-feedback.mjs';
 
 export const smartGuide=[
   {letter:'S',name:'Конкретность',text:'Должно быть понятно, что именно ты хочешь получить.'},
@@ -9,7 +10,7 @@ export const smartGuide=[
   {letter:'R',name:'Значимость',text:'Понятно, зачем нужен результат.'},
   {letter:'T',name:'Ограниченность во времени',text:'Есть срок и можно проверить результат.'}
 ];
-const criterion = object({met:{type:'boolean'}, reason:{type:'string'}, recommendation:{type:'string'}});
+const criterion = object({met:{type:'boolean'}, level:levelSchema, reason:{type:'string'}, recommendation:{type:'string'}});
 const schema=object({onTopic:{type:'boolean'},good:{type:'string'},improve:{type:'string'},recommendation:{type:'string'},criteria:object(Object.fromEntries(smartGuide.map(item=>[item.letter,criterion])))});
 export const smartInstruction=`Ты деловой поддерживающий тренер по постановке СОБСТВЕННЫХ реальных рабочих целей по классическому SMART.
 S - конкретность, M - измеримость, A - достижимость, R - значимость, T - ограниченность во времени.
@@ -69,12 +70,13 @@ function readCriterion(value) {
     throw fail('Ответ тренера не прошёл проверку. Попробуй отправить сообщение ещё раз.',502);
   }
   const reason=withoutAppCopy(value.reason);
-  const recommendation=value.met?'':withoutAppCopy(value.recommendation);
-  if (!reason || (!value.met && !recommendation)) {
+  const status=criterionStatus(value.level,value.met);
+  const recommendation=status.met?'':withoutAppCopy(value.recommendation);
+  if (!reason || (!status.met && !recommendation)) {
     throw fail('Ответ тренера не прошёл проверку. Попробуй отправить сообщение ещё раз.',502);
   }
   return {
-    met: value.met,
+    ...status,
     reason: reason.replace(/[–—]/g,'-'),
     recommendation: recommendation.replace(/[–—]/g,'-')
   };
@@ -88,20 +90,20 @@ export class SmartTrainer{
     this.sessions = new Map();
   }
   sweep(){for(const [id,s] of this.sessions)if(Date.now()-s.createdAt>12*3600000&&!s.busy)this.sessions.delete(id);}
-  start(owner,connection){
+  start(owner,connection,practiceCase){
     this.sweep();if(!connection.key)throw fail('Тренер пока не подключён. Обратитесь к организатору.',503);
     if(this.sessions.size>=200)throw fail('Сейчас слишком много тренировок. Попробуйте позже.',429);
     for(const s of this.sessions.values())if(s.owner===owner&&!s.complete){if(s.busy)throw fail('Дождись ответа тренера перед новой целью',409);s.complete=true;}
-    const s={id:randomUUID(),owner,createdAt:Date.now(),connection:{...connection},history:[],answers:0,complete:false,finishedByUser:false,accepted:false,criteria:null,busy:false,seen:new Map()};
+    const s={id:randomUUID(),owner,createdAt:Date.now(),connection:{...connection},history:[],answers:0,complete:false,finishedByUser:false,accepted:false,criteria:null,busy:false,seen:new Map(),practiceCase};
     this.sessions.set(s.id,s);return this.view(s);
   }
   get(id,owner){this.sweep();const s=this.sessions.get(id);if(!s||s.owner!==owner)throw fail('Тренировка не найдена. Начните новую.',404);return s;}
-  view(s){return {id:s.id,createdAt:s.createdAt,history:s.history,answers:s.answers,complete:s.complete,accepted:s.accepted,criteria:s.criteria,canFinish:s.answers>=2||s.accepted};}
+  view(s){return {id:s.id,createdAt:s.createdAt,history:s.history,answers:s.answers,complete:s.complete,accepted:s.accepted,criteria:s.criteria,canFinish:s.answers>=2||s.accepted||Boolean(s.practiceCase&&s.answers),...(s.practiceCase?{practiceCase:s.practiceCase,comparison:s.comparison}:{})};}
   finish(s){
     if(s.busy)throw fail('Дождись ответа тренера',409);
     if(s.finishedByUser)return this.view(s);
     if(s.complete)throw fail('Этот разговор уже закрыт',409);
-    if(s.answers<2&&!s.accepted)throw fail('Кнопка завершения появится после двух ответов',409);
+    if(!this.view(s).canFinish)throw fail('Кнопка завершения появится после разбора',409);
     s.complete=true;s.finishedByUser=true;return this.view(s);
   }
   logout(owner){for(const [id,s] of this.sessions)if(s.owner===owner)this.sessions.delete(id);}
@@ -115,7 +117,10 @@ export class SmartTrainer{
     try{
       this.beforeTurn(s);
       const history=[...s.history,{role:'user',text:message.trim()}],number=s.answers+1;
-      const result=await this.call(s.connection,this.instruction,{answerNumber:number,history},schema,'trainer_smart');
+      const instruction=this.instruction+'\n\n'+rubricInstruction+
+        '\nВ improve опиши главный пробел. В recommendation предложи ровно одну доработку этого пробела.'+
+        (s.practiceCase?'\nСотрудник решает учебный кейс. Оцени его формулировку по SMART с учётом условий кейса.':'');
+      const result=await this.call(s.connection,instruction,{answerNumber:number,history,...(s.practiceCase?{case:s.practiceCase}:{})},schema,'trainer_smart');
       if (result?.onTopic === false) throw fail('Здесь можно проверить рабочую цель по SMART. Напиши свою цель или уточни её формулировку.',422);
       if(result?.onTopic!==true||feedbackFields.some(k=>typeof result[k]!=='string'||result[k].length>4000))throw fail('Ответ тренера не прошёл проверку. Попробуй отправить сообщение ещё раз.',502);
       const {good,improve,recommendation}=Object.fromEntries(feedbackFields.map(key=>[key,withoutAppCopy(result[key])]));
@@ -127,6 +132,7 @@ export class SmartTrainer{
       const opening=number===1?`${greeting} ${good.replace(/\n+/g,' ')}`:`${feedbackHeadings.good}\n${good}`;
       const text=[opening,!accepted?`${feedbackHeadings.improve}\n${improve}`:'',`${feedbackHeadings.recommendation}\n${recommendation}`,conclusion].filter(Boolean).join('\n\n');
       s.history=[...history,{role:'assistant',text:text.replace(/[–—]/g,'-'),answer:number,criteria}];s.answers=number;s.criteria=criteria;s.accepted=accepted;
+      s.firstScore ??= resultScore(criteria);
       const view=this.view(s);s.seen.set(requestId,{message,result:view});return view;
     }finally{s.busy=false;}
   }

@@ -16,6 +16,7 @@ import {codeException,exemptBitrixId} from './lib/code-exceptions.mjs';
 import {bridgeSettings,createAdminBridge} from './lib/admin-bridge.mjs';
 import {PracticeJournal} from './lib/practice-journal.mjs';
 import {withStoredRoles} from './lib/stored-roles.mjs';
+import {transferCases} from './lib/practice-feedback.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 function httpError(message,status=400){return Object.assign(new Error(message),{status});}
@@ -76,6 +77,8 @@ export async function createApp(options={}){
   };
   const call = (...args) => runModel(() => provider(...args));
   const owners=new Map();
+  const performanceLimits=new Map();
+  const staticCache=new Map();
   const smartInstruction = await loadSmartInstruction(options.smartPromptPath);
   const feedbackInstruction = await loadFeedbackInstruction(hosted, options.feedbackInstructionFile);
   const journal=new PracticeJournal({secret:adminConfig.token,local:!hosted&&!access.required});
@@ -196,6 +199,17 @@ export async function createApp(options={}){
           res.setHeader('Set-Cookie',`nt_owner=${owner}; HttpOnly; SameSite=Strict; Path=/${hosted?'; Secure':''}`);
         }
         if(req.method!=='GET'&&req.headers['x-csrf-token']!==owners.get(owner))throw httpError('Обновите страницу: истек токен запроса',403);
+        if (req.method==='POST' && url.pathname==='/api/account/performance') {
+          const {kind,milliseconds}=await body(req);
+          if (!['first-screen','login-to-skills','trainer-turn'].includes(kind) || !Number.isSafeInteger(milliseconds) ||
+              milliseconds<0 || milliseconds>180_000) throw httpError('Некорректный замер');
+          const count=performanceLimits.get(owner) || 0;
+          if (count<120) {
+            stats.recordPerformance(kind,milliseconds);
+            performanceLimits.set(owner,count+1);
+          }
+          return send({ok:true});
+        }
         const accessStatus=()=>({required:access.required,configured:access.people.size>0,codeVerification,employee:access.current(owner),csrf:owners.get(owner)});
         if(req.method==='GET'&&url.pathname==='/api/auth/status')return send(accessStatus());
         if(req.method==='POST'&&['/api/auth/login','/api/auth/verify'].includes(url.pathname)){
@@ -216,6 +230,7 @@ export async function createApp(options={}){
             }
           }else person=access.login(owner,input.fullName);
           const oldOwner=owner;smartTrainer.logout(oldOwner);skillPractice.logout(oldOwner);
+          performanceLimits.delete(oldOwner);
           access.logout(oldOwner);journal.logout(oldOwner);owners.delete(oldOwner);
           owner=randomBytes(24).toString('hex');owners.set(owner,randomBytes(24).toString('hex'));access.grant(owner,person);
           stats.recordSiteLogin(siteVisitId(owner),person);
@@ -223,11 +238,24 @@ export async function createApp(options={}){
           return send(accessStatus());
         }
         if(req.method==='POST'&&url.pathname==='/api/auth/logout'){
+          performanceLimits.delete(owner);
           await body(req);smartTrainer.logout(owner);skillPractice.logout(owner);access.logout(owner);codes.cancel(owner);journal.logout(owner);owners.delete(owner);
           res.setHeader('Set-Cookie',`nt_owner=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${hosted?'; Secure':''}`);
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
+        const getTransferCase = (topic,requested) => {
+          if (requested!==true) return undefined;
+          const checkpoint=stats.practiceCheckpoints(access.current(owner),owner)[topic];
+          if (!Object.hasOwn(transferCases,topic) || !checkpoint?.ready) {
+            throw httpError('Новый кейс откроется через три дня после первого завершённого упражнения.',409);
+          }
+          if (checkpoint.completed) throw httpError('Этот кейс уже пройден.',409);
+          return transferCases[topic];
+        };
+        if (req.method==='GET' && url.pathname==='/api/account/practice-checkpoints') {
+          return send(stats.practiceCheckpoints(access.current(owner),owner));
+        }
         if (req.method==='POST' && url.pathname==='/api/account/activity') {
           if (!access.current(owner)) throw httpError('Войдите, чтобы продолжить.',401);
           const {elapsed} = await body(req);
@@ -280,7 +308,7 @@ export async function createApp(options={}){
           const employee = access.current(owner);
           if (req.method === 'POST' && url.pathname === '/api/skills/sessions') {
             const input = await body(req);
-            const result = skillPractice.start(input?.topic, owner, employee, owner, connection);
+            const result = skillPractice.start(input?.topic, owner, employee, owner, connection,getTransferCase(input?.topic,input?.transfer));
             stats.captureSkillAttempt(skillPractice.get(result.id,owner));
             return send(result, 201);
           }
@@ -292,6 +320,8 @@ export async function createApp(options={}){
               const input = await body(req);
               if (skillMatch[2] === 'finish') {
                 const finished=skillPractice.finish(session);
+                const comparison=stats.recordPracticeCheck(session,session.topic);
+                if (comparison) session.comparison=finished.comparison=comparison;
                 return send(employee ? {...finished,historyEntry:historyEntry(session.id,employee)} : finished);
               }
               if (skillMatch[2] === 'prepare') return send(await skillPractice.prepare(session, input));
@@ -311,8 +341,16 @@ export async function createApp(options={}){
         }
         if(req.method==='GET'&&['/api/smart/statistics','/api/smart/statistics.csv','/api/smart/statistics.xlsx'].includes(url.pathname)){
           if(!journal.authorized(owner))throw httpError('Для просмотра статистики нужен код администратора',403);
-          if(url.pathname.endsWith('.csv')){res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="training-statistics.csv"'});res.end(stats.csv(url.searchParams.get('period')||'all'));return;}
-          const report=stats.report(url.searchParams.get('period')||'all');report.storage=statsStorage();
+          const period=url.searchParams.get('period')||'all';
+          if(url.pathname.endsWith('.csv')){res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="training-statistics.csv"'});res.end(stats.csv(period));return;}
+          const section=url.searchParams.get('section');
+          if (section==='visits') return send({siteVisits:stats.siteVisits(access.people.values())});
+          if (section==='exercise-time') return send({exerciseTime:stats.exerciseTime(period)});
+          const report=stats.report(period,{includeComments:section!=='overview'&&section!=='people'});report.storage=statsStorage();
+          if (section==='overview') return send({period,totals:report.totals,analytics:report.analytics,
+            siteVisitSummary:stats.siteVisitSummary(period),performance:stats.performanceSummary(period)});
+          if (section==='people') return send({employees:report.employees});
+          if (section==='suggestions') return send({items:report.items.filter(item=>item.improvement?.trim())});
           if(url.pathname.endsWith('.xlsx'))return sendWorkbook(res,'training-statistics.xlsx',statisticsXlsx(report));
           return send({...report, exerciseTime:stats.exerciseTime(report.period),
             siteVisits:stats.siteVisits(access.people.values()), siteVisitSummary:stats.siteVisitSummary(report.period)});
@@ -328,7 +366,9 @@ export async function createApp(options={}){
           }
         }
         if(req.method==='POST'&&url.pathname==='/api/smart/sessions'){
-          await body(req);const result=smartTrainer.start(owner,connection);smartTrainer.get(result.id,owner).employee=access.current(owner);
+          const input=await body(req);
+          const result=smartTrainer.start(owner,connection,getTransferCase('smart',input?.transfer));
+          smartTrainer.get(result.id,owner).employee=access.current(owner);
           for(const session of smartTrainer.sessions.values())if(session.owner===owner)stats.capture(session);
           return send(result,201);
         }
@@ -350,6 +390,8 @@ export async function createApp(options={}){
             const result=finishing ? smartTrainer.finish(session) : await smartTrainer.turn(session,input.message,input.requestId);
             stats.capture(session);
             if (!finishing) return send(result);
+            const comparison=stats.recordPracticeCheck(session,'smart');
+            if (comparison) session.comparison=result.comparison=comparison;
             if (feedbackInstruction) result.skillProgress=skillPractice.progress();
             if (session.employee) result.historyEntry=historyEntry(session.id,session.employee);
             return send(result);
@@ -396,8 +438,21 @@ export async function createApp(options={}){
       }
       if(req.method!=='GET'&&req.method!=='HEAD')throw httpError('Метод не поддерживается',405);
       const asset=assets[url.pathname];if(!asset)throw httpError('Файл не найден',404);
-      const content=await readFile(path.join(here,'public',asset[0]));
-      res.writeHead(200,{'Content-Type':asset[1]+'; charset=utf-8'});res.end(req.method==='HEAD'?undefined:content);
+      let resource=staticCache.get(asset[0]);
+      if (!resource) {
+        const content=await readFile(path.join(here,'public',asset[0]));
+        resource={content,etag:'"'+createHash('sha256').update(content).digest('base64url')+'"'};
+        if (hosted) staticCache.set(asset[0],resource);
+      }
+      if (asset[1]!=='text/html') {
+        res.setHeader('ETag',resource.etag);
+        res.setHeader('Cache-Control',asset[0]==='vendor/sheetjs-0.20.3.js'?
+          'public, max-age=31536000, immutable':'public, max-age=0, must-revalidate');
+        if ((req.headers['if-none-match']||'').split(',').some(tag=>tag.trim().replace(/^W\//,'')===resource.etag||tag.trim()==='*')) {
+          res.writeHead(304);return res.end();
+        }
+      }
+      res.writeHead(200,{'Content-Type':asset[1]+'; charset=utf-8'});res.end(req.method==='HEAD'?undefined:resource.content);
     }catch(error){bridge.recordError(error,req);if(!res.headersSent)send({error:error.message||'Не удалось обработать запрос'},error.status||400);else res.end();}
   });
   const alertTimer=sendRatingAlert ? setInterval(deliverRatingAlerts,60_000).unref() : null;
