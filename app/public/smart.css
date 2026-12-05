@@ -643,18 +643,6 @@ body button:hover:not(:disabled):not(:focus-visible):not(.intro-tour-target) {
   box-shadow: none;
 }
 
-body button:is(#another-goal-after-rating, #time-retry):enabled {
-  color: #000;
-  background-color: #8f7858;
-  border-color: #8f7858;
-}
-
-body button:is(#topics-after-rating, #skill-return):enabled {
-  color: var(--graphite);
-  background-color: #c9d1db;
-  border-color: #c9d1db;
-}
-
 body :is(#nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics, #intro-tour-skip):enabled {
   color: #000;
   background-color: transparent;
@@ -719,9 +707,13 @@ body .intro-tour-target {
 }
 
 .exercise-history-panel {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  flex-shrink: 0;
+  margin: 16px 12px;
+}
+
+.exercise-history-panel h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
 }
 
 #exercise-history-items {

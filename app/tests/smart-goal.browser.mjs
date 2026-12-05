@@ -177,9 +177,9 @@ try{
   await anotherBrowser.reload();
   await anotherBrowser.getByRole('button',{name:'Попробовать ещё раз'}).waitFor();
   assert.equal(await anotherBrowser.locator('#rating-improvement').inputValue(),'Всё устроило.');
-  await anotherBrowser.locator('#employee-top-avatar').click();
-  await anotherBrowser.locator('.exercise-history-item').filter({hasText:'Делегирование'}).waitFor();
-  await anotherBrowser.keyboard.press('Escape');
+  await anotherBrowser.locator('#sidebar-toggle').click();
+  await anotherBrowser.locator('.sidebar .exercise-history-item').filter({hasText:'Делегирование'}).waitFor();
+  await anotherBrowser.locator('#sidebar-toggle').click();
   await anotherBrowser.locator('#breadcrumb-topics').click();
   await anotherBrowser.locator('#topics-view').waitFor();
   for (const table of ['skill_ratings','skill_completions','skill_attempts']) {
@@ -280,7 +280,7 @@ try{
   const employeeProfile = page.locator('#employee-profile');
   await employeeProfile.locator('summary').click();
   assert(await employeeProfile.locator('.employee-progress').evaluate(menu=>
-    menu.lastElementChild.id==='employee-contact' && menu.lastElementChild.previousElementSibling.classList.contains('exercise-history-panel')
+    menu.lastElementChild.id==='employee-contact' && !menu.querySelector('.exercise-history-panel')
   ));
   const smartCount=employeeProfile.locator('dd[data-progress-topic=smart]').filter({hasText:/^0$/});
   await smartCount.waitFor();
@@ -403,13 +403,16 @@ try{
   assert(await page.locator('#finish-conversation').isVisible());
   await send('Проверять новые обращения каждый час',4);
   assert.equal(await page.locator('#chat-complete').count(),0);assert(await page.locator('#rating-section').isHidden());assert.equal(app.stats.report().totals.completed,0);await page.locator('#finish-conversation').click();
-  assert.equal(await page.locator('#exercise-history > summary').count(),0);
-  await page.locator('#employee-top-name').click();
-  const historyItem=page.locator('.exercise-history-item').filter({hasText:'Постановка задач по SMART'});
+  const historyPanel=page.locator('.sidebar #exercise-history');
+  assert(await historyPanel.isHidden());
+  await sidebarToggle.click();
+  const historyItem=historyPanel.locator('.exercise-history-item').filter({hasText:'Постановка задач по SMART'});
   await historyItem.waitFor();
   assert.match(await historyItem.innerText(),/ПРОЙДЕНО[\s\S]*Посмотреть результат/);
   await page.setViewportSize({width:390,height:844});
-  assert(await page.locator('.exercise-history-panel').evaluate(node=>{
+  assert(await historyPanel.isHidden());
+  await sidebarToggle.click();
+  assert(await historyPanel.evaluate(node=>{
     const box=node.getBoundingClientRect();
     return box.left>=0 && box.right<=innerWidth;
   }));
@@ -419,10 +422,8 @@ try{
   assert(await savedResult.getByRole('heading',{name:'Рекомендации тренера'}).isVisible());
   await savedResult.getByRole('button',{name:'Закрыть'}).click();
   await savedResult.waitFor({state:'hidden'});
-  await page.keyboard.press('Escape');
-  await page.locator('#employee-top-avatar').click();
-  await historyItem.waitFor();
-  await page.keyboard.press('Escape');
+  await sidebarToggle.click();
+  assert(await historyPanel.isHidden());
   await page.setViewportSize({width:1440,height:1050});
   await page.locator('#rating-section').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(calls,4);
   const localRecords=await page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('nt-history-v1:')).map(([,value])=>value));
@@ -433,12 +434,12 @@ try{
   await page.route('**/api/account/history/*',missingResult);
   await page.reload();
   await page.locator('#rating-section').waitFor({state:'visible'});
-  await page.locator('#employee-top-name').click();
+  await sidebarToggle.click();
   await historyItem.click();
   await savedResult.getByRole('heading',{name:'Рекомендации тренера'}).waitFor();
   assert.match(await savedResult.innerText(),/Проверять новые обращения каждый\sчас/);
   await savedResult.getByRole('button',{name:'Закрыть'}).click();
-  await page.keyboard.press('Escape');
+  await sidebarToggle.click();
   await page.unroute('**/api/account/history',wipedHistory);
   await page.unroute('**/api/account/history/*',missingResult);
   await employeeProfile.locator('summary').click();
@@ -470,7 +471,7 @@ try{
   await saveRating.click();await page.getByText('Спасибо! Оценки и ответ сохранены.',{exact:true}).waitFor();
   assert(await anotherGoal.isVisible() && await returnToSkills.isVisible());
   assert.deepEqual(await Promise.all(['#save-rating','#another-goal-after-rating','#topics-after-rating'].map(buttonBackground)),[
-    'rgb(90, 122, 147)','rgb(143, 120, 88)','rgb(201, 209, 219)'
+    'rgb(90, 122, 147)','rgb(90, 122, 147)','rgb(90, 122, 147)'
   ]);
   await ratingText.fill('Несохранённая правка');
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());

@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=open-skills-1">
-  <script type="module" src="/app.js?v=open-skills-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=sidebar-history-1">
+  <script type="module" src="/app.js?v=sidebar-history-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -14,6 +14,11 @@
     <a class="brand" href="/" aria-label="Нейротренер, главная"><span id="brand-avatar" class="brand-avatar" aria-hidden="true"><img src="/avatars/male-01.webp" alt="" width="36" height="36"></span><span>нейротренер<span class="brand-caption">ПРАКТИКА РАБОЧИХ НАВЫКОВ</span></span></a>
     <div class="nav-group-label">Практика</div>
     <button id="new-training" class="nav-item active" title="Новая тренировка" aria-label="Новая тренировка"><span class="nav-icon">＋</span><span class="nav-label">Новая тренировка</span></button>
+    <section id="exercise-history" class="exercise-history-panel" aria-labelledby="exercise-history-title" hidden>
+      <h2 id="exercise-history-title">История тренировок</h2>
+      <p id="exercise-history-status" class="small-note" role="status" hidden></p>
+      <ul id="exercise-history-items"></ul>
+    </section>
     <button id="sidebar-toggle" class="is-collapsed" type="button" title="Развернуть меню" aria-label="Развернуть меню" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
     <div class="sidebar-bottom">
       <div class="employee-account">
@@ -45,11 +50,6 @@
               <dt>Улучшение рабочих процессов</dt><dd data-progress-topic="pdca"></dd>
               <dt>Делегирование</dt><dd data-progress-topic="delegation"></dd>
             </dl>
-            <section class="exercise-history-panel" aria-labelledby="exercise-history-title">
-              <h2 id="exercise-history-title">История тренировок</h2>
-              <p id="exercise-history-status" class="small-note" role="status" hidden></p>
-              <ul id="exercise-history-items"></ul>
-            </section>
             <div id="employee-contact" hidden>
               <hr>
               <button id="copy-admin-email" type="button" class="text-button">Написать администратору</button>

@@ -11,6 +11,7 @@ const workspaceUI=null;
 const narrowSidebar=matchMedia('(max-width:960px)');
 const employeeProfile = $('employee-profile');
 const employeeContact = $('employee-contact');
+const exerciseHistory = $('exercise-history');
 const resultDialog = $('exercise-result');
 const exerciseTitles = {
   smart:'Постановка задач по SMART', feedback:'Обратная связь', time:'Управление временем',
@@ -69,6 +70,7 @@ function renderEmployeeProfile(employee) {
   employeeProfile.open = false;
   employeeProfile.hidden = !employee;
   historyCache = null;
+  exerciseHistory.hidden = true;
   $('exercise-history-items').replaceChildren();
   if (resultDialog.open) resultDialog.close();
   $('topbar-brand').hidden = Boolean(employee);
@@ -133,12 +135,12 @@ document.addEventListener('keydown',event=>{
 });
 let historyRequest = 0;
 async function loadExerciseHistory() {
-  if (!employeeProfile.open || !state.employee) return;
+  if (exerciseHistory.hidden || !state.employee) return;
   const request = ++historyRequest;
   const employee = state.employee;
   const items = $('exercise-history-items');
   const status = $('exercise-history-status');
-  const isCurrent = () => employee === state.employee && request === historyRequest && employeeProfile.open;
+  const isCurrent = () => employee === state.employee && request === historyRequest && !exerciseHistory.hidden;
   items.replaceChildren();
   status.hidden = false;
   status.textContent = 'Загружаем историю…';
@@ -166,8 +168,6 @@ async function loadExerciseHistory() {
     if (isCurrent()) status.textContent = error.message;
   }
 }
-employeeProfile.addEventListener('toggle',loadExerciseHistory);
-
 async function rememberCompletion(entry) {
   if (entry?.result) await historyCache?.save(entry);
   void loadExerciseHistory();
@@ -485,6 +485,11 @@ function syncSidebarToggle() {
   toggle.setAttribute('aria-expanded',String(expanded));
   toggle.setAttribute('aria-label',label);
   toggle.title = label;
+  const showHistory = expanded && !employeeProfile.hidden;
+  if (exerciseHistory.hidden === showHistory) {
+    exerciseHistory.hidden = !showHistory;
+    if (showHistory) void loadExerciseHistory();
+  }
 }
 $('sidebar-toggle').onclick=()=>{
   document.body.classList.toggle(narrowSidebar.matches ? 'sidebar-mobile-open' : 'sidebar-collapsed');
