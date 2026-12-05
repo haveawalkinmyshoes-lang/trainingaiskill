@@ -282,6 +282,7 @@ function renderCriteria(criteria, guide = $('chat-guide')) {
   }
 }
 const introTour = $('intro-tour');
+const introTourVeil = $('intro-tour-veil');
 const introSteps = [
   {target:'#employee-profile > summary', title:'Где моя статистика?', description:'Нажми на своё имя справа вверху, чтобы увидеть, сколько тренировок ты завершил по каждому навыку.'},
   {target:'#enter-smart', title:'Как начать тренировку?', description:'Нажми на карточку «Постановка задач по SMART» или на кнопку «Поставить задачу».'},
@@ -290,19 +291,54 @@ const introSteps = [
 let introStep = 0;
 let introTarget;
 
+function positionIntroSpotlight() {
+  if (!introTour.open || !introTarget) return;
+  const {left,top,right,bottom}=introTarget.getBoundingClientRect();
+  const padding = 8;
+  for (const [edge,value] of Object.entries({
+    left:Math.max(0,left-padding), top:Math.max(0,top-padding),
+    right:Math.min(innerWidth,right+padding), bottom:Math.min(innerHeight,bottom+padding)
+  })) introTourVeil.style.setProperty('--intro-'+edge,`${value}px`);
+  const dialogHeight = introTour.offsetHeight;
+  const centeredTop = (innerHeight-dialogHeight)/2;
+  let offset = 0;
+  if (introStep === 1) {
+    const gap = 16;
+    const above = Math.min(centeredTop-48,top-gap-dialogHeight);
+    const below = Math.max(centeredTop+48,bottom+gap);
+    const lastTop = innerHeight-dialogHeight-gap;
+    const canPlaceAbove = above >= gap;
+    const canPlaceBelow = below <= lastTop;
+    if (canPlaceAbove && (!canPlaceBelow || centeredTop-above < below-centeredTop)) {
+      offset = above-centeredTop;
+    } else if (canPlaceBelow) {
+      offset = below-centeredTop;
+    } else {
+      offset = (top > innerHeight-bottom ? gap : Math.max(gap,lastTop))-centeredTop;
+    }
+  }
+  introTour.style.setProperty('--intro-dialog-offset',`${offset}px`);
+}
+
 function showIntroStep() {
   introTarget?.classList.remove('intro-tour-target');
   const {target,title,description} = introSteps[introStep];
   const last = introStep === introSteps.length - 1;
   introTarget = document.querySelector(target);
   introTarget.classList.add('intro-tour-target');
-  introTarget.scrollIntoView({block:'nearest'});
+  introTarget.scrollIntoView({block:'nearest',behavior:'instant'});
   $('intro-tour-step').textContent = `Шаг ${introStep + 1} из ${introSteps.length}`;
   $('intro-tour-title').textContent = title;
   $('intro-tour-description').textContent = description;
   $('intro-tour-example').hidden = !last;
   $('intro-tour-next').textContent = last ? 'Понятно' : 'Далее';
-  if (!introTour.open) introTour.showModal();
+  if (!introTour.open) {
+    introTour.showModal();
+    window.addEventListener('scroll',positionIntroSpotlight,{passive:true});
+    window.addEventListener('resize',positionIntroSpotlight);
+  }
+  positionIntroSpotlight();
+  introTourVeil.hidden = false;
   $('intro-tour-title').focus({preventScroll:true});
 }
 
@@ -315,6 +351,9 @@ $('intro-tour-next').onclick = () => {
 };
 $('intro-tour-skip').onclick = () => introTour.close();
 introTour.addEventListener('close',()=>{
+  introTourVeil.hidden = true;
+  window.removeEventListener('scroll',positionIntroSpotlight);
+  window.removeEventListener('resize',positionIntroSpotlight);
   introTarget?.classList.remove('intro-tour-target');
   introTarget = null;
   $('enter-smart').focus({preventScroll:true});

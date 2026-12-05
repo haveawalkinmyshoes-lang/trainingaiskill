@@ -11,6 +11,28 @@ import {feedback} from './smart-fixtures.mjs';
 import {auditTypography} from './typography-layout.mjs';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1201-1055-0_26.1201.1055.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
+async function assertTourSpotlight(page,centered=true) {
+  const {outside,targetVisible,centeredVertically,clip}=await page.evaluate(()=>{
+    const veil=document.getElementById('intro-tour-veil');
+    const target=document.querySelector('.intro-tour-target').getBoundingClientRect();
+    const dialog=document.getElementById('intro-tour').getBoundingClientRect();
+    const style=getComputedStyle(veil);
+    const edge=name=>parseFloat(style.getPropertyValue('--intro-'+name));
+    return {
+      outside:style.backgroundColor==='rgba(255, 255, 255, 0.56)' && !veil.hidden,
+      targetVisible:edge('left')<=target.left && edge('top')<=target.top &&
+        edge('right')>=target.right && edge('bottom')>=target.bottom &&
+        (dialog.right<=target.left || dialog.left>=target.right ||
+          dialog.bottom<=target.top || dialog.top>=target.bottom),
+      centeredVertically:Math.abs((dialog.top+dialog.bottom-innerHeight)/2)<1,
+      clip:style.clipPath
+    };
+  });
+  assert(outside);
+  assert(targetVisible);
+  assert.equal(centeredVertically,centered);
+  assert.match(clip,/^polygon\(evenodd,/);
+}
 const reportDraft='До пятницы подготовить отчёт по обучению';
 const reportRevision='До 16:00 4 декабря передать руководителю отчёт по ноябрьскому вводному обучению для решения о повторном назначении. Выгрузка из LMS уже есть. В отчёте указать назначения, завершения и список незавершённых с просрочкой; итоговые данные сверить с выгрузкой.';
 const reportCriteria={
@@ -103,17 +125,21 @@ try{
   const nextTour=tourDialog.getByRole('button',{name:'Далее'});
   assert(await skipTour.isVisible());
   assert(await page.locator('#employee-profile summary.intro-tour-target').isVisible());
+  await assertTourSpotlight(page);
   await nextTour.click();
   assert(await skipTour.isVisible());
   const tourButton=page.locator('#enter-smart.intro-tour-target');
   assert(await tourButton.isVisible());
   assert.equal(await tourButton.evaluate(node=>getComputedStyle(node).outlineColor),sampleColor);
+  await assertTourSpotlight(page,false);
   await nextTour.click();
   assert(await skipTour.isVisible());
   assert(await tourDialog.locator('#intro-tour-example').isVisible());
   assert(await page.locator('#breadcrumb-topics.intro-tour-target').isVisible());
+  await assertTourSpotlight(page);
   await tourDialog.getByRole('button',{name:'Понятно'}).click();
   await tourDialog.waitFor({state:'hidden'});
+  await page.locator('#intro-tour-veil').waitFor({state:'hidden'});
   assert.equal(app.smartTrainer.sessions.size,0);
   await page.reload();
   await page.locator('#topics-view').waitFor({state:'visible'});
@@ -126,9 +152,12 @@ try{
   const mobileTour=mobile.locator('#intro-tour');
   await mobileTour.waitFor();
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await assertTourSpotlight(mobile);
   await mobileTour.getByRole('button',{name:'Далее'}).click();
+  await assertTourSpotlight(mobile,false);
   await mobileTour.getByRole('button',{name:'Пропустить'}).click();
   await mobileTour.waitFor({state:'hidden'});
+  await mobile.locator('#intro-tour-veil').waitFor({state:'hidden'});
   await mobile.close();
 
   const anotherBrowser=await browser.newPage();
@@ -410,7 +439,7 @@ try{
   await historyItem.waitFor();
   assert.match(await historyItem.innerText(),/ПРОЙДЕНО[\s\S]*Посмотреть результат/);
   await page.setViewportSize({width:390,height:844});
-  assert(await historyPanel.isHidden());
+  await historyPanel.waitFor({state:'hidden'});
   await sidebarToggle.click();
   assert(await historyPanel.evaluate(node=>{
     const box=node.getBoundingClientRect();

@@ -656,17 +656,35 @@ body .intro-tour-target {
 }
 
 #intro-tour {
-  inset: auto 0 min(4vh, 32px);
-  margin: 0 auto;
+  position: fixed;
+  inset: 0;
+  margin: auto;
   padding: clamp(16px, 4vw, 24px);
   max-width: 430px;
   max-height: calc(100dvh - 32px);
   border-radius: 0;
   box-shadow: 0 8px 36px #23313532;
+  translate: 0 var(--intro-dialog-offset, 0px);
 }
 
 #intro-tour::backdrop {
-  background: #23313518;
+  background: transparent;
+}
+
+#intro-tour-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+  background: rgb(255 255 255 / 56%);
+  clip-path: polygon(evenodd,
+    0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    var(--intro-left) var(--intro-top),
+    var(--intro-right) var(--intro-top),
+    var(--intro-right) var(--intro-bottom),
+    var(--intro-left) var(--intro-bottom),
+    var(--intro-left) var(--intro-top)
+  );
 }
 
 #intro-tour h2 {
