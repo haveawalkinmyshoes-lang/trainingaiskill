@@ -150,7 +150,7 @@ button, input, select, textarea, .rating-star, .otp-cell {
   background: #f9e8e8;
 }
 
-#composer-input-status {
+#composer-input-status, .composer-input-status {
   margin: 8px 0 0;
 }
 
@@ -166,7 +166,7 @@ button, input, select, textarea, .rating-star, .otp-cell {
   margin-bottom: 8px;
 }
 
-#imported-goal-preview {
+.imported-goals p {
   margin: 0 0 10px;
   max-height: 12em;
   overflow: auto;
@@ -206,6 +206,45 @@ button, input, select, textarea, .rating-star, .otp-cell {
 .composer-bottom {
   border-top: 0;
   padding-top: 10px;
+}
+
+.recommendation-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recommendation-scores label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 44px;
+  margin: 0;
+  border: 1px solid var(--line);
+  background: #f0f4f4;
+  cursor: pointer;
+}
+
+.recommendation-scores input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.recommendation-scores label:has(input:checked) {
+  background: var(--button-bg);
+  color: #fff;
+}
+
+.recommendation-scores label:has(input:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.site-visits-table {
+  min-width: 700px;
 }
 
 .composer-bottom .send-button {

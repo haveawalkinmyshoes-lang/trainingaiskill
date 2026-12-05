@@ -17,17 +17,21 @@ test('SQLite saves separate ratings and deduplicated completions across closing 
   const folder=await mkdtemp(path.join(os.tmpdir(),'smart-stats-'));t.after(()=>rm(folder,{recursive:true,force:true}));const filename=path.join(folder,'stats.sqlite');
   let store=new SmartStats(filename);store.capture(sample('a'));store.capture(sample('a',{answers:1,complete:true,finishedByUser:true,accepted:true}));store.capture(sample('a',{answers:1,complete:true,finishedByUser:true,accepted:true}));
   store.capture(sample('b',{answers:3,complete:true,finishedByUser:true}));store.capture(sample('c',{answers:1,complete:true}));
-  store.rate('a',person,'another-browser',{usefulness:5,feedbackQuality:2,improvement:'Первое предложение'});store.rate('a',person,'another-browser',{usefulness:4,feedbackQuality:3,improvement:'  Больше примеров.\nКороче ответы.  '});store.close();
+  store.rate('a',person,'another-browser',{usefulness:5,feedbackQuality:2,recommendation:0,improvement:'Первое предложение'});store.rate('a',person,'another-browser',{usefulness:4,feedbackQuality:3,recommendation:9,improvement:'  Больше примеров.\nКороче ответы.  '});store.close();
   store=new SmartStats(filename);try{const report=store.report();assert.equal(report.totals.completed,2);assert.equal(report.totals.started,3);assert.equal(report.totals.accepted,1);assert.equal(report.totals.ratings,1);assert.equal(report.totals.usefulness,4);assert.equal(report.totals.feedbackQuality,3);assert.equal(report.employees[0].name,'Петров Иван');assert.equal(report.employees[0].unfinished,1);assert.equal(store.rating('a',person,'new').usefulness,4);assert.equal(store.rating('a',person,'new').improvement,'Больше примеров.\nКороче ответы.');assert.equal(report.items.find(i=>i.id==='a').improvement,'Больше примеров.\nКороче ответы.');assert.equal(store.storage().persistent,true);}
   finally{store.close();}
 });
-test('Existing rating database preserves old stars; new submissions require an editable text answer',async t=>{
+test('Existing ratings keep their scores; new ratings require NPS and allow a blank comment',async t=>{
   const folder=await mkdtemp(path.join(os.tmpdir(),'smart-migration-'));t.after(()=>rm(folder,{recursive:true,force:true}));const filename=path.join(folder,'old.sqlite');
   const old=new DatabaseSync(filename);old.exec('CREATE TABLE ratings(session_id TEXT PRIMARY KEY,usefulness INTEGER NOT NULL,feedback_quality INTEGER NOT NULL,saved_at INTEGER NOT NULL)');old.prepare('INSERT INTO ratings VALUES(?,?,?,?)').run('legacy',4,3,Date.now());old.close();
   const store=new SmartStats(filename);try{store.capture(sample('legacy',{answers:2,complete:true,finishedByUser:true}));const rating=store.rating('legacy',person,'o');assert.equal(rating.usefulness,4);assert.equal(rating.feedbackQuality,3);assert.equal(rating.improvement,'');
-    for(const improvement of [undefined,null,5,{},'', '  \n  ','a'.repeat(3001)])assert.throws(()=>store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,improvement}),{status:400});
-    store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,improvement:'Новый ответ'});assert.equal(store.report().totals.ratings,1);assert.equal(store.rating('legacy',person,'o').improvement,'Новый ответ');
-    store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,improvement:'Исправленный ответ'});assert.equal(store.rating('legacy',person,'o').improvement,'Исправленный ответ');
+    assert.equal(rating.recommendation,null);
+    for(const improvement of [5,{},'a'.repeat(3001)])assert.throws(()=>store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,recommendation:7,improvement}),{status:400});
+    for(const recommendation of [undefined,null,-1,11,7.5,'0'])assert.throws(()=>store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,recommendation}),{status:400});
+    assert.equal(store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,recommendation:0}).rating.improvement,'');
+    assert.equal(store.report().totals.nps,-100);
+    store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,recommendation:10,improvement:'Исправленный ответ'});assert.equal(store.rating('legacy',person,'o').improvement,'Исправленный ответ');
+    assert.equal(store.report().totals.nps,100);
   }finally{store.close();}
   const reopened=new SmartStats(filename);assert.equal(reopened.rating('legacy',person,'o').usefulness,5);reopened.close();
 });
@@ -40,7 +44,7 @@ test('Input order maps to canonical surname-first reports without merging ambigu
 });
 test('Ratings require two integer scores, completion and the same employee',()=>{
   const store=new SmartStats(':memory:');try{store.capture(sample('a',{answers:1,complete:true,finishedByUser:true,accepted:true}));store.capture(sample('b'));
-    for(const input of [{usefulness:0,feedbackQuality:5},{usefulness:5,feedbackQuality:6},{usefulness:'5',feedbackQuality:3},{usefulness:5}])assert.throws(()=>store.rate('a',person,'o',{...input,improvement:'Больше примеров'}),{status:400});
+    for(const input of [{usefulness:0,feedbackQuality:5},{usefulness:5,feedbackQuality:6},{usefulness:'5',feedbackQuality:3},{usefulness:5}])assert.throws(()=>store.rate('a',person,'o',{...input,recommendation:9,improvement:'Больше примеров'}),{status:400});
     assert.throws(()=>store.rate('b',person,'o',{usefulness:5,feedbackQuality:5}),{status:409});assert.throws(()=>store.rating('a',{fullName:'Другой Человек'},'o'),{status:404});assert.equal(store.report().totals.ratings,0);
   }finally{store.close();}
 });
@@ -50,20 +54,36 @@ test('Three or more responses and green SMART criteria do not count as completio
   }finally{store.close();}
 });
 test('CSV resists formulas; Excel is a real XLSX zip with separate sheets',async()=>{
-  const store=new SmartStats(':memory:');try{store.capture(sample('x',{employee:{fullName:'=FORMULA Иван'},answers:3,complete:true,finishedByUser:true}));store.rate('x',{fullName:'=FORMULA Иван'},'',{usefulness:2,feedbackQuality:5,improvement:'Всё устроило'});
+  const store=new SmartStats(':memory:');try{store.capture(sample('x',{employee:{fullName:'=FORMULA Иван'},answers:3,complete:true,finishedByUser:true}));store.rate('x',{fullName:'=FORMULA Иван'},'',{usefulness:2,feedbackQuality:5,recommendation:9,improvement:'Всё устроило'});
     assert.match(store.csv('all'),/'=FORMULA/);const xlsx=statisticsXlsx(store.report());assert.equal(xlsx.readUInt32LE(0),0x04034b50);assert.equal(xlsx.readUInt32LE(xlsx.length-22),0x06054b50);assert.equal(xlsx.readUInt16LE(xlsx.length-12),7);
     if(process.env.SMART_XLSX_VERIFY_FILE)await writeFile(process.env.SMART_XLSX_VERIFY_FILE,xlsx);
   }finally{store.close();}
 });
 test('HTTP admin statistics and both exports are protected; ratings remain after logout',async t=>{
-  const secret='test-bridge-secret-which-is-long-enough';const app=await createApp({statsPath:':memory:',accessRequired:true,employeeAllowlist:[person],bridgeSettings:{token:secret},connection:{key:'fixture'},call:async()=>feedback(true)});
+  const secret='test-bridge-secret-which-is-long-enough';const app=await createApp({statsPath:':memory:',accessRequired:true,employeeAllowlist:[person,{fullName:'Сидорова Анна'}],bridgeSettings:{token:secret},connection:{key:'fixture'},call:async()=>feedback(true)});
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');t.after(()=>{app.server.closeAllConnections();app.server.close();});const base='http://127.0.0.1:'+app.server.address().port;
   let cookie='',csrf='';async function call(route,data){const response=await fetch(base+'/api/'+route,{method:data===undefined?'GET':'POST',headers:{Cookie:cookie,Origin:base,...(data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf})},body:data===undefined?undefined:JSON.stringify(data)});if(response.headers.get('set-cookie'))cookie=response.headers.get('set-cookie').split(';')[0];const json=response.headers.get('content-type').includes('application/json')?await response.json():null;if(json?.csrf)csrf=json.csrf;return {response,json};}
   await call('auth/status');await call('auth/login',{fullName:'Иван Петров Сергеевич'});
+  const requestId='01234567-0123-4567-8123-0123456789ab';
+  const reset='smart/statistics/visits/export-and-reset';
+  assert.equal((await call(reset,{requestId})).response.status,403);
   for(const ext of ['', '.csv','.xlsx'])assert.equal((await call('smart/statistics'+ext)).response.status,403);
   const id=(await call('smart/sessions',{})).json.id;await call(`smart/sessions/${id}/turn`,{message:'Моя рабочая цель',requestId:'one'});await call(`smart/sessions/${id}/finish`,{});
   assert.equal((await call('smart/ratings/'+id,{usefulness:5,feedbackQuality:4})).response.status,400);
-  assert.equal((await call('smart/ratings/'+id,{usefulness:5,feedbackQuality:4,improvement:'Всё устроило'})).response.status,200);
-  await call('smart/admin/login',{code:analyticsCode(secret)});assert.equal((await call('smart/statistics')).json.totals.completed,1);const excel=await call('smart/statistics.xlsx');assert.equal(excel.response.status,200);assert.equal(excel.response.headers.get('content-type'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  assert.equal((await call('smart/ratings/'+id,{usefulness:5,feedbackQuality:4,recommendation:7})).response.status,200);
+  await call('account/activity',{elapsed:300});
+  await call('smart/admin/login',{code:analyticsCode(secret)});
+  const stats=(await call('smart/statistics')).json;
+  assert.equal(stats.totals.completed,1);
+  assert.equal(stats.totals.nps,0);
+  assert.deepEqual(stats.siteVisits.map(row=>[row.name,row.count]),[[person.fullName,1],['Сидорова Анна',0]]);
+  assert(stats.siteVisits[0].lastDuration>0);
+  const excel=await call('smart/statistics.xlsx');assert.equal(excel.response.status,200);assert.equal(excel.response.headers.get('content-type'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const visits=Buffer.from(await (await call(reset,{requestId})).response.arrayBuffer());
+  assert.equal(visits.readUInt32LE(0),0x04034b50);
+  const after=(await call('smart/statistics')).json;
+  assert.deepEqual(after.siteVisits.map(row=>row.count),[0,0]);
+  assert.equal(after.totals.ratings,1);
+  assert.deepEqual(Buffer.from(await (await call(reset,{requestId})).response.arrayBuffer()),visits);
   await call('auth/logout',{});await call('auth/status');await call('auth/login',{fullName:'Петров Иван Сергеевич'});assert.equal((await call('smart/ratings/'+id)).json.rating.feedbackQuality,4);assert.equal((await call('smart/statistics')).response.status,403);
 });

@@ -8,7 +8,7 @@ import {SmartTrainer,loadSmartInstruction,smartGuide} from './lib/smart-trainer.
 import {SmartStats} from './lib/smart-stats.mjs';
 import {goalReviewText,loadDelegationInstruction,loadOkrInstruction,loadPdcaInstruction,SkillPractice} from './lib/skill-practice.mjs';
 import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart-media.mjs';
-import {statisticsXlsx} from './lib/statistics-xlsx.mjs';
+import {siteVisitsXlsx,statisticsXlsx} from './lib/statistics-xlsx.mjs';
 import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
 import {LoginCodes} from './lib/login-code.mjs';
 import {BitrixMcp,createBitrixLoginSender} from './lib/bitrix-mcp.mjs';
@@ -19,6 +19,11 @@ import {withStoredRoles} from './lib/stored-roles.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 function httpError(message,status=400){return Object.assign(new Error(message),{status});}
+const siteVisitId = owner => createHash('sha256').update('site-visit:'+owner).digest('hex');
+function sendWorkbook(res,filename,workbook) {
+  res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':`attachment; filename="${filename}"`});
+  res.end(workbook);
+}
 async function body(req){
   if(!req.headers['content-type']?.startsWith('application/json'))throw httpError('Ожидается JSON',415);
   const chunks=[];let size=0;
@@ -89,7 +94,7 @@ export async function createApp(options={}){
     }
   }
   const alertTopics={
-    smart:'Постановка задач по SMART', feedback:'Обратная связь',
+    smart:'Постановка задач по SMART', feedback:'Обратная связь', time:'Управление временем',
     goals:'Целеполагание', pdca:'Улучшение рабочих процессов', delegation:'Делегирование'
   };
   let sendingAlerts=false, closing=false;
@@ -124,7 +129,7 @@ export async function createApp(options={}){
     const {id} = stats.identity(session.employee, session.owner);
     const usage = practiceRequestsByEmployee.get(id) || {text:0, media:0};
     if (type === 'media' && usage.media >= 10) {
-      throw httpError('Достигнут лимит распознавания за час. Пока можно ввести цель текстом или выбрать её из Excel.',429);
+      throw httpError('Достигнут лимит распознавания за час. Пока можно ввести текст вручную или загрузить Excel.',429);
     }
     if (type === 'text' && usage.text >= 40) {
       throw httpError('Достигнут лимит ответов тренера за час. Попробуй чуть позже.',429);
@@ -144,6 +149,15 @@ export async function createApp(options={}){
     feedbackInstruction, okrInstruction, pdcaInstruction, delegationInstruction, timeEnabled:Boolean(feedbackInstruction)
   });
   const statsStorage=()=>({...stats.storage(),durableAcrossDeploys:stats.persistent&&!hosted});
+  async function recognizeComposerMedia(req,type,session,goalsOnly=false) {
+    if (!session.connection.key) throw httpError('Тренер пока не подключён.',503);
+    const image = type !== 'dictation';
+    const media = await readSmartMedia(req,image?'image':'audio');
+    countPracticeRequest(session,'media');
+    if (image) return {goals:await extractImageGoals(session.connection, media, call, goalsOnly)};
+    const transcribe = options.transcribeSmartAudio || transcribeSmartAudio;
+    return {text:await runModel(() => transcribe(session.connection, media))};
+  }
   const bridge=createAdminBridge({settings:adminConfig,
     status:()=>({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local',hosting:hosted?'production':'local',
       topics:feedbackInstruction ? [alertTopics.smart,alertTopics.feedback,'Управление временем',alertTopics.goals,alertTopics.pdca,alertTopics.delegation] : [alertTopics.smart],
@@ -202,6 +216,7 @@ export async function createApp(options={}){
           const oldOwner=owner;smartTrainer.logout(oldOwner);skillPractice.logout(oldOwner);
           access.logout(oldOwner);journal.logout(oldOwner);owners.delete(oldOwner);
           owner=randomBytes(24).toString('hex');owners.set(owner,randomBytes(24).toString('hex'));access.grant(owner,person);
+          stats.recordSiteLogin(siteVisitId(owner),person);
           res.setHeader('Set-Cookie',`nt_owner=${owner}; HttpOnly; SameSite=Strict; Path=/${hosted?'; Secure':''}`);
           return send(accessStatus());
         }
@@ -211,6 +226,15 @@ export async function createApp(options={}){
           return send({ok:true});
         }
         if(access.required&&!access.current(owner))throw httpError('Для доступа войдите по ФИО из списка сотрудников.',401);
+        if (req.method==='POST' && url.pathname==='/api/account/activity') {
+          if (!access.current(owner)) throw httpError('Войдите, чтобы продолжить.',401);
+          const {elapsed} = await body(req);
+          stats.recordSiteActivity(siteVisitId(owner),elapsed);
+          return send({ok:true});
+        }
+        if (req.method==='POST' && ['/api/account/media/image-text','/api/account/media/dictation'].includes(url.pathname)) {
+          return send(await recognizeComposerMedia(req,url.pathname.split('/').at(-1),{connection,owner,employee:access.current(owner)}));
+        }
         const historyEntry = (id,employee) => {
           const item = stats.exerciseResult(id,employee,owner);
           if (item.topic==='goals' && item.result?.review) item.result.review = goalReviewText(item.result.review);
@@ -276,12 +300,19 @@ export async function createApp(options={}){
           }
         }
         if(req.method==='POST'&&url.pathname==='/api/smart/admin/login'){const input=await body(req);return send(journal.loginAdmin(owner,input.code));}
+        if (req.method==='POST' && url.pathname==='/api/smart/statistics/visits/export-and-reset') {
+          if (!journal.authorized(owner)) throw httpError('Для просмотра статистики нужен код администратора',403);
+          const {requestId} = await body(req);
+          if (typeof requestId!=='string' || !/^[a-f0-9-]{36}$/.test(requestId)) throw httpError('Некорректный запрос выгрузки');
+          const workbook = stats.exportAndResetSiteVisits(requestId,()=>siteVisitsXlsx(stats.siteVisits(access.people.values())));
+          return sendWorkbook(res,'site-visits.xlsx',workbook);
+        }
         if(req.method==='GET'&&['/api/smart/statistics','/api/smart/statistics.csv','/api/smart/statistics.xlsx'].includes(url.pathname)){
           if(!journal.authorized(owner))throw httpError('Для просмотра статистики нужен код администратора',403);
           if(url.pathname.endsWith('.csv')){res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="training-statistics.csv"'});res.end(stats.csv(url.searchParams.get('period')||'all'));return;}
           const report=stats.report(url.searchParams.get('period')||'all');report.storage=statsStorage();
-          if(url.pathname.endsWith('.xlsx')){res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="training-statistics.xlsx"'});res.end(statisticsXlsx(report));return;}
-          return send({...report, exerciseTime:stats.exerciseTime(report.period)});
+          if(url.pathname.endsWith('.xlsx'))return sendWorkbook(res,'training-statistics.xlsx',statisticsXlsx(report));
+          return send({...report, exerciseTime:stats.exerciseTime(report.period),siteVisits:stats.siteVisits(access.people.values())});
         }
         const ratingMatch=url.pathname.match(/^\/api\/(smart|skills)\/ratings\/([a-f0-9-]+)$/);
         if(ratingMatch){
@@ -303,18 +334,9 @@ export async function createApp(options={}){
           if(req.method==='GET'&&!smartMatch[2])return send(smartTrainer.view(session));
           if (req.method === 'POST' && ['image-goals','dictation'].includes(smartMatch[2])) {
             if (session.complete || session.busy) throw httpError('Сейчас нельзя добавить текст в этот разговор.',409);
-            if (!session.connection.key) throw httpError('Тренер пока не подключён.',503);
             session.busy = true;
             try {
-              if (smartMatch[2] === 'image-goals') {
-                const image = await readSmartMedia(req, 'image');
-                countPracticeRequest(session, 'media');
-                return send({goals:await extractImageGoals(session.connection, image, call)});
-              }
-              const audio = await readSmartMedia(req, 'audio');
-              countPracticeRequest(session, 'media');
-              const transcribe = options.transcribeSmartAudio || transcribeSmartAudio;
-              return send({text:await runModel(() => transcribe(session.connection, audio))});
+              return send(await recognizeComposerMedia(req,smartMatch[2],session,true));
             } finally {
               session.busy = false;
             }

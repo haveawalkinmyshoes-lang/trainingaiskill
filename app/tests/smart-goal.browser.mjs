@@ -72,7 +72,7 @@ await writeFile(feedbackInstructionFile,'Помоги подготовиться
 let calls=0;
 let imageCalls=0, voiceCalls=0;
 const secret='browser-test-bridge-secret-long-enough';
-const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPath,feedbackInstructionFile,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'},{fullName:'Сидорова Анна'},{fullName:'Грачев Антон'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
+const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPath,feedbackInstructionFile,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'},{fullName:'Сидорова Анна'},{fullName:'Грачев Антон'},{fullName:'Зотов Максим'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
   voiceCalls++;assert.equal(audio.mime,'audio/webm');assert(audio.bytes.length>4);
   return 'Подготовить отчёт до понедельника.';
 }, call:async(c,instruction,input,schema,name,_fetch,transport)=>{
@@ -91,6 +91,15 @@ const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPat
   if(name==='smart_image_goals'){
     imageCalls++;assert.match(transport.image,/^data:image\/png;base64,/);
     return {goals:['Проверить все заявки до пятницы.','Уточнить сроки по проектам.']};
+  }
+  if(name==='trainer_image_text') {
+    assert.match(transport.image,/^data:image\/png;base64,/);
+    return {goals:['Текст с изображения.']};
+  }
+  if(name==='trainer_time') {
+    return {onTopic:true,day:'Запланируй первый шаг.',week:'Согласуй сроки.',month:'Проверь прогресс.',
+      toolsReview:'Добавь контрольную точку.',review:'Уточни контрольную точку.',
+      used:Object.fromEntries(schema.properties.used.required.map(key=>[key,false]))};
   }
   if(input.history.at(-1).text==='Сгенерируй изображение кота')return {onTopic:false};
   if(input.history[0].text===reportDraft){
@@ -214,9 +223,10 @@ try{
   assert.equal(await anotherBrowser.locator('#rating-improvement').evaluate(composerAppearance).then(style=>style.icons),10);
   await anotherBrowser.locator('label[for="usefulness-5"]').click();
   await anotherBrowser.locator('label[for="feedbackQuality-5"]').click();
+  await anotherBrowser.locator('#recommendation-scores label').nth(9).click();
   await anotherBrowser.locator('#rating-improvement').fill('Всё устроило.');
   await anotherBrowser.locator('#save-rating').click();
-  await anotherBrowser.getByText('Спасибо! Оценки и ответ сохранены.',{exact:true}).waitFor();
+  await anotherBrowser.getByText('Спасибо! Ответы сохранены.',{exact:true}).waitFor();
   await anotherBrowser.reload();
   await anotherBrowser.getByRole('button',{name:'Попробовать ещё раз'}).waitFor();
   assert.equal(await anotherBrowser.locator('#rating-improvement').inputValue(),'Всё устроило.');
@@ -248,6 +258,7 @@ try{
   await anotherBrowser.close();
 
   const designPage=await browser.newPage();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mMAAQAABQABoIJXOAAAAABJRU5ErkJggg==','base64');
   await designPage.goto(page.url());
   await designPage.locator('#login-full-name').fill('Грачев Антон');
   await designPage.locator('#login-submit').click();
@@ -265,7 +276,12 @@ try{
     assert.deepEqual([main,guide,instructions],['rgba(255, 255, 255, 0.6)','rgba(255, 255, 255, 0.6)','rgba(0, 0, 0, 0)'],topic);
     const fields=exercise.locator('textarea:visible');
     assert.equal(await fields.count(),{smart:1,feedback:1,time:4,goals:2,pdca:2,delegation:2}[topic],topic);
-    for (const field of await fields.all()) assert.deepEqual(await field.evaluate(composerAppearance),smartComposer,topic);
+    for (const field of await fields.all()) {
+      assert.deepEqual(await field.evaluate(composerAppearance),smartComposer,topic);
+      const tools=field.locator('..').locator('.composer-tools');
+      assert(await tools.getByRole('button',{name:/^(Прикрепить файл|Добавить изображение)/}).isEnabled(),topic);
+      assert(await tools.getByRole('button',{name:'Начать диктовку',exact:true}).isEnabled(),topic);
+    }
     await designPage.setViewportSize({width:390,height:844});
     for (const field of await fields.all()) assert(await field.evaluate(node=>{
       const tools=node.closest('.composer-editor').querySelector('.composer-tools');
@@ -276,9 +292,49 @@ try{
       const chooser=designPage.waitForEvent('filechooser');
       await exercise.getByRole('button',{name:'Прикрепить файл в раздел «Неделя»'}).click();
       await (await chooser).setFiles({name:'plan.txt',mimeType:'text/plain',buffer:Buffer.from('Согласовать план с командой')});
-      await designPage.getByText('Список добавлен в раздел «Неделя».').waitFor();
-      assert.equal(await designPage.locator('#time-week').inputValue(),'Согласовать план с командой');
+      await designPage.waitForFunction(()=>document.getElementById('time-week').value==='Согласовать план с командой');
       assert.equal(await designPage.locator('#time-day').inputValue(),'');
+      await designPage.locator('#skill-message').fill('Отмечу приоритеты недели.');
+      await designPage.locator('#skill-submit').click();
+      const completed=designPage.waitForResponse(response=>response.url().endsWith('/finish') && response.request().method()==='POST');
+      await designPage.locator('#skill-finish').click();
+      const {id}=await (await completed).json();
+      await designPage.locator('#recommendation-scores label').last().click();
+      await designPage.locator('label[for="usefulness-5"]').click();
+      await designPage.locator('label[for="feedbackQuality-5"]').click();
+      await designPage.locator('#save-rating').click();
+      await designPage.getByText('Спасибо! Ответы сохранены.',{exact:true}).waitFor();
+      await designPage.reload();
+      await designPage.getByText('Анкета сохранена.',{exact:true}).waitFor();
+      assert(await designPage.locator('#recommendation-scores input[value="10"]').isChecked());
+      assert.equal(await designPage.locator('#rating-improvement').inputValue(),'');
+      for (const [table,column] of [['skill_ratings','session_id'],['skill_completions','id'],['skill_attempts','id']]) {
+        app.stats.db.prepare(`DELETE FROM ${table} WHERE ${column}=?`).run(id);
+      }
+    }
+    if (topic==='goals') {
+      const context=designPage.locator('#skill-context');
+      const response=designPage.locator('#skill-message');
+      const contextEditor=context.locator('..');
+      const answerEditor=response.locator('..');
+      const chooser=designPage.waitForEvent('filechooser');
+      await contextEditor.getByRole('button',{name:'Прикрепить файл',exact:true}).click();
+      await (await chooser).setFiles({name:'context.txt',mimeType:'text/plain',buffer:Buffer.from('Контекст для целеполагания.')});
+      await designPage.waitForFunction(()=>document.getElementById('skill-context').value==='Контекст для целеполагания.');
+      assert.equal(await response.inputValue(),'');
+      await answerEditor.getByRole('button',{name:'Начать диктовку',exact:true}).click();
+      const stop=answerEditor.getByRole('button',{name:'Остановить запись и распознать',exact:true});
+      await stop.waitFor();
+      assert(await designPage.locator('#skill-submit').isDisabled());
+      await designPage.waitForTimeout(500);
+      await stop.click();
+      await designPage.waitForFunction(()=>document.getElementById('skill-message').value==='Подготовить отчёт до понедельника.');
+      assert.equal(await context.inputValue(),'Контекст для целеполагания.');
+      const imageChooser=designPage.waitForEvent('filechooser');
+      await answerEditor.getByRole('button',{name:'Прикрепить файл',exact:true}).click();
+      await (await imageChooser).setFiles({name:'note.png',mimeType:'image/png',buffer:png});
+      await designPage.waitForFunction(()=>document.getElementById('skill-message').value.endsWith('Текст с изображения.'));
+      assert.equal(await context.inputValue(),'Контекст для целеполагания.');
     }
     await designPage.setViewportSize({width:1280,height:720});
     await designPage.locator('#breadcrumb-topics').click();
@@ -395,7 +451,6 @@ try{
   }
   assert.equal(imageCalls,0);
 
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mMAAQAABQABoIJXOAAAAABJRU5ErkJggg==','base64');
   await page.locator('#goal-file').setInputFiles({name:'goal.png',mimeType:'image/png',buffer:png});
   await page.locator('#imported-goals').waitFor({state:'visible'});
   await page.locator('#imported-goal').selectOption('1');
@@ -409,7 +464,7 @@ try{
   await page.waitForTimeout(500);
   await page.getByRole('button',{name:'Остановить запись и распознать',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#message-input').value==='Подготовить отчёт до понедельника.');
-  assert.equal(voiceCalls,1);assert.equal(calls,0);
+  assert.equal(voiceCalls,2);assert.equal(calls,0);
 
   await messageInput.fill('Сгенерируй изображение кота');await page.locator('#send-message').click();
   await page.locator('#message-error').waitFor({state:'visible'});
@@ -518,19 +573,18 @@ try{
   const improvement='Больше примеров.\nСохранять <уточнения> & рекомендации.';
   await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-4"]').click();
   await saveRating.click();
-  assert(await ratingText.evaluate(input=>input.validity.valueMissing));
-  await ratingText.fill('   ');
-  await saveRating.click();
-  await page.getByText('Напиши ответ на третий вопрос.',{exact:true}).waitFor();
+  assert(await page.locator('input[name="recommendation"]').first().evaluate(input=>input.validity.valueMissing));
+  assert.equal(await ratingText.evaluate(input=>input.validity.valueMissing),false);
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   assert.equal(app.stats.report().totals.ratings,0);
+  await page.locator('#recommendation-scores label').first().click();
   await ratingText.fill(improvement);
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await page.route('**/api/smart/ratings/*',route=>route.fulfill({status:503,json:{error:'Временная ошибка сохранения.'}}),{times:1});
   await saveRating.click();
   await page.getByText('Временная ошибка сохранения.',{exact:true}).waitFor();
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
-  await saveRating.click();await page.getByText('Спасибо! Оценки и ответ сохранены.',{exact:true}).waitFor();
+  await saveRating.click();await page.getByText('Спасибо! Ответы сохранены.',{exact:true}).waitFor();
   assert(await anotherGoal.isVisible() && await returnToSkills.isVisible());
   assert.deepEqual(await Promise.all(['#save-rating','#another-goal-after-rating','#topics-after-rating'].map(buttonBackground)),[
     'rgb(90, 122, 147)','rgb(90, 122, 147)','rgb(90, 122, 147)'
@@ -538,6 +592,7 @@ try{
   await ratingText.fill('Несохранённая правка');
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await page.reload();await page.locator('label[for="usefulness-5"].selected').waitFor();assert.equal(await page.locator('#feedbackQuality-4').isChecked(),true);assert.equal(await page.locator('#rating-improvement').inputValue(),improvement);
+  assert(await page.locator('input[name="recommendation"][value="0"]').isChecked());
   assert(await anotherGoal.isVisible() && await returnToSkills.isVisible());
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-desktop.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -574,6 +629,17 @@ try{
   assert.equal(await page.locator('.employee-suggestion-text').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),improvement);assert.equal(await page.locator('.employee-suggestion-text').locator('уточнения').count(),0);
   await auditTypography(page,'statistics');
   const download=page.waitForEvent('download');await page.locator('#statistics-excel').click();await (await download).saveAs('outputs/smart-goal-2026-12-02/statistics.xlsx');
+  const visits=page.locator('#site-visits-rows tr');
+  assert.equal(await visits.count(),4);
+  assert.equal(await visits.filter({hasText:'Зотов Максим'}).locator('td').last().innerText(),'0');
+  assert.equal(await visits.filter({hasText:'Петров Иван Сергеевич'}).locator('td').last().innerText(),'1');
+  const visitExport=page.waitForEvent('download');
+  page.once('dialog',dialog=>dialog.accept());
+  await page.locator('#site-visits-export-reset').click();
+  assert.equal((await visitExport).suggestedFilename(),'site-visits.xlsx');
+  await page.getByText('Excel скачан. Статистика посещений сброшена.').waitFor();
+  assert.deepEqual(await visits.locator('td:last-child').allTextContents(),['0','0','0','0']);
+  assert.equal(app.stats.report().totals.ratings,1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-mobile.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-desktop.png',fullPage:true,animations:'disabled'});
   await page.reload();
@@ -587,7 +653,8 @@ try{
   await send('Моя корректная рабочая цель',1);
   assert.equal(await page.locator('#chat-guide .smart-met').count(),5);assert(await messageInput.isVisible());await page.locator('#finish-conversation').click();await page.locator('#rating-section').waitFor({state:'visible'});assert.equal(await page.locator('#chat-complete').count(),0);
   await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-5"]').click();
-  await ratingText.fill('Всё устроило');await saveRating.click();
+  await page.locator('#recommendation-scores label').last().click();
+  await saveRating.click();
   await anotherGoal.click();await messageInput.waitFor({state:'visible'});
   assert(await steps.isVisible());assert.equal(calls,5);
   const reportCards=page.locator('#chat-guide [data-letter]');

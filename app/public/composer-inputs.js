@@ -5,37 +5,66 @@ const imageTypes = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'ima
 
 export function createComposerInputs({api, activeSession}) {
   const $ = id => document.getElementById(id);
-  const input = $('message-input');
-  const toolbar = input.closest('.composer-editor').querySelector('.composer-tools');
-  for (const field of document.querySelectorAll('#skill-form textarea, #rating-form textarea')) {
-    let editor = field.closest('.composer-editor');
+  const send = $('send-message');
+  return fieldMedia({
+    api, activeSession, smart:true, input:$('message-input'), fileInput:$('goal-file'),
+    attach:$('attach-goal'), dictate:$('dictate-goal'), status:$('composer-input-status'),
+    panel:$('imported-goals'), select:$('imported-goal'), preview:$('imported-goal-preview'), use:$('use-imported-goal'),
+    onSync(blocked) { send.disabled = $('finish-conversation').disabled = blocked; }
+  });
+}
+
+export function createAdditionalMedia({api, fields, activeSession, onSync}) {
+  const toolbar = document.querySelector('#message-form .composer-tools');
+  const controllers = fields.map(input=>{
+    let editor = input.closest('.composer-editor');
     if (!editor) {
       editor = document.createElement('div');
       editor.className = 'composer-editor';
-      field.before(editor);
-      editor.append(field);
+      input.before(editor);
+      editor.append(input);
     }
     const tools = toolbar.cloneNode(true);
-    const attachment = tools.querySelector('#attach-goal');
-    attachment.dataset.composerAttach = '';
-    attachment.setAttribute('aria-label','Прикрепить файл');
-    attachment.title = 'Прикрепить файл';
-    for (const button of tools.querySelectorAll('button[id]')) {
-      button.removeAttribute('id');
-      button.disabled = true;
-    }
-    editor.prepend(tools);
-  }
-  const fileInput = $('goal-file');
-  const attach = $('attach-goal');
-  const dictate = $('dictate-goal');
-  const send = $('send-message');
-  const finishConversation = $('finish-conversation');
-  const status = $('composer-input-status');
-  const panel = $('imported-goals');
-  const select = $('imported-goal');
-  const preview = $('imported-goal-preview');
-  const use = $('use-imported-goal');
+    const attach = tools.querySelector('#attach-goal');
+    const dictate = tools.querySelector('#dictate-goal');
+    attach.removeAttribute('id');
+    dictate.removeAttribute('id');
+    attach.title = 'Прикрепить файл';
+    const label = input.labels[0];
+    attach.setAttribute('aria-label',input.id.startsWith('time-') && label ? 'Прикрепить файл в раздел «'+label.textContent.replace(/:$/,'')+'»' : attach.title);
+    attach.disabled = dictate.disabled = true;
+    const fileInput = document.getElementById('goal-file').cloneNode();
+    fileInput.removeAttribute('id');
+    fileInput.accept += ',.txt,.csv';
+    editor.prepend(tools,fileInput);
+    const status = document.getElementById('composer-input-status').cloneNode();
+    status.removeAttribute('id');
+    status.hidden = true;
+    status.classList.add('composer-input-status');
+    const panel = document.getElementById('imported-goals').cloneNode(true);
+    panel.removeAttribute('id');
+    panel.hidden = true;
+    const select = panel.querySelector('select');
+    const preview = panel.querySelector('p');
+    const use = panel.querySelector('button');
+    select.id = input.id+'-import';
+    preview.id = input.id+'-preview';
+    use.removeAttribute('id');
+    panel.querySelector('label').htmlFor = select.id;
+    panel.querySelector('label').textContent = 'Выбери текст из файла';
+    select.setAttribute('aria-describedby',preview.id);
+    editor.after(status,panel);
+    return fieldMedia({api,input,fileInput,attach,dictate,status,panel,select,preview,use,onSync,
+      activeSession:()=>input.disabled || input.closest('[hidden]') ? null : activeSession()});
+  });
+  return {
+    sync:()=>controllers.forEach(controller=>controller.sync()),
+    reset:()=>controllers.forEach(controller=>controller.reset()),
+    isPending:()=>controllers.some(controller=>controller.isPending())
+  };
+}
+
+function fieldMedia({api,activeSession,smart=false,input,fileInput,attach,dictate,status,panel,select,preview,use,onSync}) {
   let choices = [];
   let pending;
 
@@ -49,8 +78,7 @@ export function createComposerInputs({api, activeSession}) {
     const recording = Boolean(pending?.stopRecording);
     attach.disabled = !active || Boolean(pending);
     dictate.disabled = !active || (Boolean(pending) && !recording);
-    send.disabled = !active || Boolean(pending);
-    finishConversation.disabled = send.disabled;
+    onSync?.(!active || Boolean(pending));
     use.disabled = !active || Boolean(pending);
     dictate.classList.toggle('recording', recording);
     const label = recording ? 'Остановить запись и распознать' : 'Начать диктовку';
@@ -111,10 +139,11 @@ export function createComposerInputs({api, activeSession}) {
     const draft = input.value;
     const result = draft.trim() ? draft + '\n' + text : text;
     if (result.length > input.maxLength) {
-      showStatus('Чтобы вставить текст, сократи содержимое поля до 6000 символов вместе с новым текстом.');
+      showStatus('Чтобы вставить текст, сократи содержимое поля до '+input.maxLength+' символов вместе с новым текстом.');
       return false;
     }
     input.value = result;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
     input.focus();
     input.setSelectionRange(result.length, result.length);
     showStatus('Проверь формулировку в поле и отправь, когда будешь готов.');
@@ -126,21 +155,35 @@ export function createComposerInputs({api, activeSession}) {
   };
 
   attach.onclick = () => { if (!pending && activeSession()) fileInput.click(); };
+  function mediaPath(job,operation) {
+    return smart ? `smart/sessions/${job.session}/${operation}` :
+      'account/media/'+(operation==='image-goals'?'image-text':operation);
+  }
   fileInput.onchange = async () => {
     const file = fileInput.files[0];
     fileInput.value = '';
     if (!file || pending || !activeSession()) return;
     const extension = file.name.split('.').at(-1).toLowerCase();
     const isWorkbook = extension === 'xls' || extension === 'xlsx';
+    const isText = !smart && ['txt','csv'].includes(extension);
     const mime = Object.hasOwn(imageTypes, extension) ? imageTypes[extension] : '';
-    if (!mime && !isWorkbook) return showStatus('Выбери изображение JPG, PNG, WebP или Excel (.xls, .xlsx).');
+    if (!mime && !isWorkbook && !isText) return showStatus(smart ? 'Выбери изображение JPG, PNG, WebP или Excel (.xls, .xlsx).' :
+      'Выбери изображение JPG, PNG, WebP, Excel, CSV или TXT.');
     if (file.size === 0 || file.size > maxFileSize) return showStatus('Выбери непустой файл размером до 5 МБ.');
-    const job = begin(isWorkbook ? 'Читаем Excel…' : 'Распознаём рабочие цели на изображении…');
+    const job = begin(mime ? 'Распознаём текст на изображении…' : 'Читаем файл…');
     try {
-      const items = isWorkbook ? await readWorkbookFile(file, extension, job, isCurrent) :
-        (await api(`smart/sessions/${job.session}/image-goals`, file.slice(0,file.size,mime))).goals.map((text,index) => ({label:`Цель ${index + 1}`, text}));
+      const items = isWorkbook ? await readWorkbookFile(file, extension, job, isCurrent, smart ? undefined : 'tasks') :
+        isText ? [{label:file.name,text:(await file.text()).trim()}] :
+        (await api(mediaPath(job,'image-goals'), file.slice(0,file.size,mime))).goals.map((text,index) => ({label:smart?`Цель ${index + 1}`:`Текст ${index + 1}`, text}));
       if (!isCurrent(job)) return;
-      if (items.length) {
+      if (isText && items[0].text.includes('\uFFFD')) return showStatus('Сохрани файл в UTF-8 и прикрепи его ещё раз.');
+      if (!smart) {
+        const text = items.map(item=>item.text).filter(Boolean).join('\n');
+        if (text) {
+          if (!insert(text)) showChoices([{label:file.name,text}]);
+        }
+        else showStatus('В файле нет читаемого текста.');
+      } else if (items.length) {
         showChoices(items);
         showStatus('Выбери цель, которую хочешь разобрать.');
         select.focus();
@@ -156,7 +199,7 @@ export function createComposerInputs({api, activeSession}) {
     if (pending?.stopRecording) return pending.stopRecording();
     if (pending || !activeSession()) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder !== 'function') {
-      return showStatus('Этот браузер не поддерживает диктовку. Введи цель в текстовом поле.');
+      return showStatus('Этот браузер не поддерживает диктовку. Введи текст вручную.');
     }
     const format = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus','audio/ogg'].find(type => MediaRecorder.isTypeSupported(type));
     if (!format) return showStatus('В этом браузере нет подходящего формата для записи звука.');
@@ -190,9 +233,9 @@ export function createComposerInputs({api, activeSession}) {
         sync();
         try {
           const audio = new Blob(chunks, {type:(recorder.mimeType || format).split(';')[0]});
-          if (!audio.size) return showStatus('Запись пуста. Попробуй надиктовать цель ещё раз.');
+          if (!audio.size) return showStatus('Запись пуста. Попробуй надиктовать текст ещё раз.');
           if (audio.size > maxFileSize) return showStatus('Запись слишком большая. Попробуй диктовать короче.');
-          const {text} = await api(`smart/sessions/${job.session}/dictation`, audio);
+          const {text} = await api(mediaPath(job,'dictation'), audio);
           if (!isCurrent(job)) return;
           if (!text) showStatus('Речь не распознана. Попробуй ещё раз.');
           else if (!insert(text)) showChoices([{label:'Диктовка', text}]);
@@ -206,7 +249,7 @@ export function createComposerInputs({api, activeSession}) {
       sync();
     } catch (error) {
       stream?.getTracks().forEach(track => track.stop());
-      if (isCurrent(job)) showStatus(error.name === 'NotAllowedError' ? 'Разреши доступ к микрофону в браузере или введи цель вручную.' : 'Микрофон недоступен. Проверь подключение.');
+      if (isCurrent(job)) showStatus(error.name === 'NotAllowedError' ? 'Разреши доступ к микрофону в браузере или введи текст вручную.' : 'Микрофон недоступен. Проверь подключение.');
       finish(job);
     }
   };

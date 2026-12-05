@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=shared-composer-1">
-  <script type="module" src="/app.js?v=shared-composer-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=field-media-and-visits-1">
+  <script type="module" src="/app.js?v=field-media-and-visits-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -107,6 +107,7 @@
               <li><p>Опиши свои задачи на день, неделю и месяц. Можно прикрепить список.</p></li>
               <li><p>Какие инструменты будешь использовать? Выбери минимум три и покажи, как применишь их к своим задачам.</p></li>
               <li><p>Тренер проверит план и предложит, что улучшить.</p></li>
+              <li><p>Заверши тренировку и ответь на три вопроса.</p></li>
             </ol>
             <ol id="goals-instructions" class="instruction-steps" aria-label="Как проходит тренировка" hidden>
               <li><p>Опиши, чего хочет добиться твоя команда и что ты можешь изменить.</p></li>
@@ -193,10 +194,6 @@
           <p id="skill-complete" role="status" hidden>Тренировка завершена. Результат засчитан.</p>
           <button id="skill-finish" type="button" class="secondary-button" hidden>Завершить тренировку</button>
           <div id="feedback-rating"></div>
-          <div id="time-finish-actions" class="rating-actions" hidden>
-            <button id="time-retry" type="button" class="secondary-button">Попробовать ещё раз</button>
-            <button id="skill-return" type="button" class="secondary-button">К выбору навыка</button>
-          </div>
         </div>
         <aside id="feedback-guide" class="session-aside" aria-labelledby="feedback-guide-title" hidden>
           <div class="aside-card">
@@ -440,13 +437,48 @@
         <div class="composer-bottom"><button id="send-message" class="send-button" type="submit">Отправить</button><span class="composer-shortcuts">Enter - отправить<br>Shift+Enter - новая строка</span></div>
         <p id="message-error" class="login-message error" role="alert" hidden></p>
       </form>
-      <span id="smart-rating-anchor" hidden></span><section id="rating-section" class="aside-card rating-section" hidden aria-labelledby="rating-title"><h2 id="rating-title" tabindex="-1">Поделись впечатлениями</h2><p>Ответь на все три вопроса.</p><p id="rating-scale"><span class="scale-value">1 - совсем не понравилось,</span> <span class="scale-value">2 - скорее не понравилось,</span> <span class="scale-value">3 - удовлетворительно,</span> <span class="scale-value">4 - хорошо,</span> <span class="scale-value">5 - прекрасно.</span></p><form id="rating-form"><fieldset><legend>Оцени пользу тренажера от 1 до 5.</legend><div id="usefulness-stars" class="rating-stars"></div></fieldset><fieldset><legend>Оцени качество обратной связи от Нейротренера.</legend><div id="feedback-quality-stars" class="rating-stars"></div></fieldset><label for="rating-improvement"><strong>Что стоит улучшить, на твой взгляд, в работе Твоего Нейротренера?</strong></label><textarea id="rating-improvement" name="improvement" rows="4" maxlength="3000" required aria-describedby="improvement-hint" placeholder="Поделись предложениями или напиши, если всё устроило."></textarea><p id="improvement-hint" class="small-note">До 3000 символов.</p><div class="rating-actions"><button id="save-rating" type="submit" class="primary-button">Сохранить ответы</button><button id="another-goal-after-rating" type="button" class="secondary-button" hidden>Попробовать другую цель</button><button id="topics-after-rating" type="button" class="secondary-button" hidden>Вернуться к выбору навыка на прокачку</button></div><p id="rating-status" role="status"></p></form></section></div>
+      <span id="smart-rating-anchor" hidden></span>
+      <section id="rating-section" class="aside-card rating-section" hidden aria-labelledby="rating-title">
+        <h2 id="rating-title" tabindex="-1">Поделись впечатлениями</h2>
+        <p>Поставь три оценки. Комментарий можно добавить по желанию.</p>
+        <p id="rating-scale"><span class="scale-value">1 - совсем не понравилось,</span> <span class="scale-value">2 - скорее не понравилось,</span> <span class="scale-value">3 - удовлетворительно,</span> <span class="scale-value">4 - хорошо,</span> <span class="scale-value">5 - прекрасно.</span></p>
+        <form id="rating-form">
+          <fieldset><legend>Оцени пользу тренажера от 1 до 5.</legend><div id="usefulness-stars" class="rating-stars"></div></fieldset>
+          <fieldset><legend>Оцени качество обратной связи от Нейротренера.</legend><div id="feedback-quality-stars" class="rating-stars"></div></fieldset>
+          <fieldset>
+            <legend>Насколько вероятно, что ты посоветуешь коллеге потренировать рабочие навыки в «Твоём Нейротренере»?</legend>
+            <div id="recommendation-scores" class="recommendation-scores"></div>
+            <p id="recommendation-scale" class="small-note">0 — точно не посоветую, 10 — точно посоветую.</p>
+          </fieldset>
+          <label for="rating-improvement"><strong>Что стоит улучшить, на твой взгляд, в работе Твоего Нейротренера?</strong></label>
+          <textarea id="rating-improvement" name="improvement" rows="4" maxlength="3000" aria-describedby="improvement-hint" placeholder="Поделись предложениями, если есть."></textarea>
+          <p id="improvement-hint" class="small-note">Необязательно, до 3000 символов.</p>
+          <div class="rating-actions">
+            <button id="save-rating" type="submit" class="primary-button">Сохранить ответы</button>
+            <button id="another-goal-after-rating" type="button" class="secondary-button" hidden>Попробовать другую цель</button>
+            <button id="topics-after-rating" type="button" class="secondary-button" hidden>Вернуться к выбору навыка на прокачку</button>
+          </div>
+          <p id="rating-status" role="status"></p>
+        </form>
+      </section>
+      </div>
       <aside class="session-aside"><div class="aside-card"><h2>SMART</h2><div id="chat-guide"></div></div></aside></div>
     </section>
     <section id="statistics-view" class="view" hidden aria-labelledby="statistics-title"><div class="eyebrow">ДЛЯ ОРГАНИЗАТОРА</div><h1 id="statistics-title">Статистика упражнений</h1>
       <form id="statistics-login" class="aside-card stats-login"><h2>Посмотреть успеваемость</h2><label for="statistics-code">Код администратора</label><input id="statistics-code" type="password" autocomplete="off" required maxlength="200"><button type="submit" class="primary-button">Открыть статистику</button></form>
       <p id="statistics-status" role="status"></p>
       <div id="statistics-content" hidden><div class="statistics-controls"><label for="statistics-period">Период<span class="period-select"><select id="statistics-period"><option value="all">Всё время</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select><span id="statistics-period-text" aria-hidden="true">Всё время</span><span class="period-select-arrow" aria-hidden="true"></span></span></label><button id="statistics-excel" class="primary-button" type="button">Скачать Excel</button></div>
+      <section class="section-block" aria-labelledby="site-visits-title">
+        <h2 id="site-visits-title">Посещаемость</h2>
+        <p class="small-note">За всё время после последнего сброса. Учитывается время, когда вкладка тренажёра видима.</p>
+        <div class="stats-table-wrap"><table class="stats-table site-visits-table">
+          <thead><tr><th scope="col">ФИО</th><th scope="col">Последний вход</th><th scope="col">Среднее время на сайте</th><th scope="col">Время последнего посещения</th><th scope="col">Всего входов</th></tr></thead>
+          <tbody id="site-visits-rows"></tbody>
+        </table></div>
+        <p id="site-visits-empty" hidden>Список допуска пуст.</p>
+        <div class="rating-actions"><button id="site-visits-export-reset" type="button" class="primary-button">Скачать и сбросить статистику</button></div>
+        <p id="site-visits-status" role="status"></p>
+      </section>
       <p class="small-note" id="statistics-legend">Начато — получена хотя бы одна рекомендация тренера.<br>
         Завершено — сотрудник закончил тренировку.<br>
         Показатель «Цель корректна» относится к постановке задач.</p>

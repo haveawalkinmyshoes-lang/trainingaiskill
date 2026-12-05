@@ -1,4 +1,4 @@
-import {readWorkbookFile} from '/composer-inputs.js';
+import {createAdditionalMedia,readWorkbookFile} from '/composer-inputs.js';
 
 const topics = {
   feedback: {
@@ -94,18 +94,17 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
   const message = $('skill-message');
   const error = $('skill-error');
   const copyAnswer = $('copy-feedback-answer');
-  const periodInputs = Object.entries(periods).map(([key,label]) => {
-    const input = $('time-'+key);
-    const attachment = input.closest('.composer-editor').querySelector('[data-composer-attach]');
-    attachment.setAttribute('aria-label','Прикрепить файл в раздел «'+label+'»');
-    attachment.title = attachment.getAttribute('aria-label');
-    return {key,label,input,attachment};
-  });
+  const periodInputs = Object.entries(periods).map(([key,label]) => ({key,label,input:$('time-'+key)}));
   const periodField = $('time-file-period');
   const fileInput = $('time-file');
   const attachFile = $('attach-time-file');
   const fileStatus = $('time-file-status');
   const submit = $('skill-submit');
+  const media = createAdditionalMedia({
+    api,fields:[context,message,...periodInputs.map(({input})=>input)],
+    activeSession:()=>!isBusy() && !fileJob && !session?.complete ? session?.id : null,
+    onSync:syncAttachment
+  });
   const isPreparing = () => session?.topic === 'feedback' && !session.ready;
   function focusInput() {
     const input = session?.topic === 'time'
@@ -140,10 +139,10 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
   }
 
   function syncAttachment() {
-    attachFile.disabled = isBusy() || Boolean(fileJob);
-    for (const {attachment} of periodInputs) attachment.disabled = attachFile.disabled;
+    attachFile.disabled = isBusy() || Boolean(fileJob) || media.isPending();
     periodField.disabled = attachFile.disabled;
     submit.disabled = attachFile.disabled;
+    $('skill-finish').disabled = attachFile.disabled;
   }
 
   function resetAttachment() {
@@ -152,7 +151,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     job?.cancel?.();
     fileInput.value = '';
     setFileStatus();
-    syncAttachment();
+    media.reset();
   }
 
   attachFile.onclick = () => fileInput.click();
@@ -160,17 +159,10 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     $('time-file-all-hint').hidden = periodField.value !== 'all';
     setFileStatus();
   };
-  for (const {key,attachment} of periodInputs) {
-    attachment.onclick = () => {
-      periodField.value = key;
-      periodField.onchange();
-      attachFile.click();
-    };
-  }
   fileInput.onchange = async () => {
     const file = fileInput.files[0];
     fileInput.value = '';
-    if (!file || fileJob || isBusy() || session?.topic !== 'time' || session.context || $('skill-view').hidden) return;
+    if (!file || fileJob || media.isPending() || isBusy() || session?.topic !== 'time' || session.context || $('skill-view').hidden) return;
     const type = file.name.split('.').at(-1).toLowerCase();
     if (!['xls','xlsx','csv','txt'].includes(type)) return setFileStatus('Выбери файл Excel, CSV или TXT.');
     if (!file.size || file.size > 5 * 1024 * 1024) return setFileStatus('Выбери непустой файл размером до 5 МБ.');
@@ -178,7 +170,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     const allPeriods = period === 'all';
     const job = {session:session.id};
     fileJob = job;
-    syncAttachment();
+    media.sync();
     setFileStatus('Читаем список задач…');
     const isCurrent = current => fileJob === current && session?.id === current.session && !$('skill-view').hidden;
     try {
@@ -211,7 +203,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     } finally {
       if (fileJob === job) {
         fileJob = undefined;
-        syncAttachment();
+        media.sync();
       }
     }
   };
@@ -219,7 +211,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
   function setBusy(value) {
     loading(value);
     for (const control of [context, message, ...periodInputs.map(({input})=>input), copyAnswer, submit, $('skill-finish')]) control.disabled = value;
-    syncAttachment();
+    media.sync();
     updateSubmit(value);
   }
 
@@ -269,7 +261,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     $('goals-checklist').hidden = session.topic !== 'goals';
     $('pdca-example').hidden = session.topic !== 'pdca' || Boolean(session.context);
     $('time-attachment').hidden = dialogue || Boolean(session.context);
-    $('feedback-rating').hidden = !dialogue || !session.complete;
+    $('feedback-rating').hidden = !session.complete;
     const work = $('skill-work');
     work.classList.toggle('chat-column', dialogue);
     work.classList.toggle('aside-card', !dialogue);
@@ -305,7 +297,6 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     form.hidden = session.complete;
     $('skill-finish').hidden = session.complete || !hasReview;
     $('skill-complete').hidden = !session.complete;
-    $('time-finish-actions').hidden = !session.complete || dialogue;
   }
 
   function renderTimeTools(used) {
@@ -342,7 +333,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     render();
     show('skill',record);
     if (!session.complete) focusInput();
-    else if (session.topic !== 'time') showSkillRating(session.id,false);
+    else showSkillRating(session.id,false);
   }
 
   async function start(id) {
@@ -384,7 +375,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
 
   form.onsubmit = async event => {
     event.preventDefault();
-    if (isBusy() || fileJob || !session || session.complete) return;
+    if (isBusy() || fileJob || media.isPending() || !session || session.complete) return;
     const preparing = isPreparing();
     const step = preparing ? 'prepare' : 'turn';
     const input = preparing
@@ -405,6 +396,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
       session = await api(`skills/sessions/${session.id}/${step}`, {...input, requestId});
       pending = undefined;
       form.reset();
+      media.reset();
       render();
     } catch (failure) {
       error.textContent = failure.message;
@@ -415,7 +407,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     }
   };
   $('skill-finish').onclick = async () => {
-    if (isBusy() || !session || session.complete) return;
+    if (isBusy() || media.isPending() || fileJob || !session || session.complete) return;
     setBusy(true);
     error.hidden = true;
     try {
@@ -423,22 +415,20 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
       await onComplete(session.historyEntry);
       updateProgress(session.progress);
       render();
-      if (session.topic !== 'time') showSkillRating(session.id,true);
-      else $('skill-return').focus();
+      showSkillRating(session.id,true);
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;
     } finally { setBusy(false); }
   };
-  $('skill-return').onclick = () => {
-    resetAttachment();
-    show('topics');
-  };
-  $('time-retry').onclick = () => start('time');
 
   return {
     updateProgress,
     syncButtons,
+    syncMedia(active) {
+      if (active) media.sync();
+      else resetAttachment();
+    },
     restart:()=>start(session?.topic),
     title: () => topics[session?.topic]?.title || '',
     clear() {

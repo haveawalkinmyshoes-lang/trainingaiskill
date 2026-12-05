@@ -48,9 +48,22 @@ export class SmartStats{
     CREATE TABLE IF NOT EXISTS intro_tour_visits (
       employee_id TEXT PRIMARY KEY
     );
+    CREATE TABLE IF NOT EXISTS site_visits (
+      id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, started_at INTEGER NOT NULL,
+      last_seen_at INTEGER NOT NULL, active_ms INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS site_visits_by_employee ON site_visits(employee_id, started_at DESC);
+    CREATE TABLE IF NOT EXISTS site_visit_exports (
+      id TEXT PRIMARY KEY, workbook BLOB
+    );
     CREATE INDEX IF NOT EXISTS skill_completions_by_employee ON skill_completions(employee_id, topic);
     CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);`);
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
+    for (const table of ['ratings','skill_ratings']) {
+      if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some(column=>column.name==='recommendation')) {
+        this.db.exec(`ALTER TABLE ${table} ADD COLUMN recommendation INTEGER CHECK(recommendation BETWEEN 0 AND 10)`);
+      }
+    }
     const completionColumns = new Set(this.db.prepare('PRAGMA table_info(skill_completions)').all().map(column=>column.name));
     for (const [column,type] of [['name','TEXT'],['started_at','INTEGER'],['finished_at','INTEGER'],['result','TEXT']]) {
       if (!completionColumns.has(column)) this.db.exec(`ALTER TABLE skill_completions ADD COLUMN ${column} ${type}`);
@@ -61,6 +74,47 @@ export class SmartStats{
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
   identity(employee,owner){const fullName=(employee?.fullName||'Локальный участник').normalize('NFKC').trim().replace(/\s+/g,' ');return {id:employee?.fullName?fullName.toLowerCase().replaceAll('ё','е'):'local:'+owner,name:fullName.split(' ').slice(0,2).join(' ')};}
+  recordSiteLogin(visitId, employee, now=Date.now()) {
+    this.db.prepare('INSERT INTO site_visits(id,employee_id,started_at,last_seen_at) VALUES (?,?,?,?)')
+      .run(visitId,this.identity(employee).id,now,now);
+  }
+  recordSiteActivity(visitId, elapsed, now=Date.now()) {
+    if (!Number.isInteger(elapsed) || elapsed<0 || elapsed>30_000) throw fail('Некорректная длительность посещения');
+    this.db.prepare(`UPDATE site_visits SET active_ms=active_ms+MAX(0,MIN(?,?-last_seen_at)),
+      last_seen_at=MAX(last_seen_at,?) WHERE id=?`).run(elapsed,now,now,visitId);
+  }
+  siteVisits(people) {
+    const rows = this.db.prepare(`WITH ranked AS (SELECT employee_id AS employeeId, started_at AS lastAt, active_ms AS lastDuration,
+      COUNT(*) OVER (PARTITION BY employee_id) AS count, AVG(active_ms) OVER (PARTITION BY employee_id) AS averageDuration,
+      ROW_NUMBER() OVER (PARTITION BY employee_id ORDER BY started_at DESC,rowid DESC) AS position FROM site_visits)
+      SELECT * FROM ranked WHERE position=1`).all();
+    const byEmployee = new Map(rows.map(row=>[row.employeeId,row]));
+    return [...people].map(employee=>{
+      const {lastAt=null,lastDuration=null,count=0,averageDuration=null} = byEmployee.get(this.identity(employee).id) || {};
+      return {name:employee.fullName,lastAt,lastDuration,count,averageDuration};
+    }).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  }
+  exportAndResetSiteVisits(requestId, buildWorkbook) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const previous = this.db.prepare('SELECT workbook FROM site_visit_exports WHERE id=?').get(requestId);
+      if (previous) {
+        if (!previous.workbook) throw fail('Эта выгрузка устарела. Начни новую выгрузку.',410);
+        this.db.exec('COMMIT');
+        return Buffer.from(previous.workbook);
+      }
+      const workbook = buildWorkbook();
+      this.db.prepare('INSERT INTO site_visit_exports(id,workbook) VALUES (?,?)').run(requestId,workbook);
+      this.db.exec(`DELETE FROM site_visits;
+        UPDATE site_visit_exports SET workbook=NULL WHERE workbook IS NOT NULL AND rowid NOT IN
+          (SELECT rowid FROM site_visit_exports ORDER BY rowid DESC LIMIT 10);
+        COMMIT;`);
+      return workbook;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
   recordIntroTourVisit(employee,owner){
     const {id} = this.identity(employee,owner);
     return this.db.prepare('INSERT INTO intro_tour_visits(employee_id) VALUES (?) ON CONFLICT DO NOTHING').run(id).changes === 1;
@@ -154,7 +208,7 @@ export class SmartStats{
   }
   own(id,employee,owner,scope){
     const query = scope === 'skills'
-      ? "SELECT 'completed' AS status, topic FROM skill_completions WHERE id=? AND employee_id=? AND topic IN ('feedback','goals','pdca','delegation')"
+      ? "SELECT 'completed' AS status, topic FROM skill_completions WHERE id=? AND employee_id=?"
       : 'SELECT * FROM trainings WHERE id=? AND employee_id=?';
     const record = this.db.prepare(query).get(id,this.identity(employee,owner).id);
     if (!record) throw fail('Тренировка не найдена',404);
@@ -163,22 +217,28 @@ export class SmartStats{
   rating(id,employee,owner,scope){
     this.own(id,employee,owner,scope);
     const table = scope === 'skills' ? 'skill_ratings' : 'ratings';
-    return this.db.prepare(`SELECT usefulness,feedback_quality AS feedbackQuality,improvement,saved_at AS savedAt FROM ${table} WHERE session_id=?`).get(id)||null;
+    return this.db.prepare(`SELECT usefulness,feedback_quality AS feedbackQuality,recommendation,improvement,saved_at AS savedAt FROM ${table} WHERE session_id=?`).get(id)||null;
   }
   rate(id,employee,owner,input,scope='smart'){
     const record=this.own(id,employee,owner,scope);
     if(record.status!=='completed')throw fail('Оцени тренажёр после завершения тренировки',409);
     if(['usefulness','feedbackQuality'].some(k=>!Number.isInteger(input?.[k])||input[k]<1||input[k]>5))throw fail('Выбери оценку от 1 до 5 для каждого вопроса');
-    const improvement = input.improvement;
-    if (typeof improvement !== 'string' || !improvement.trim() || improvement.length > 3000) {
-      throw fail('Напиши ответ на третий вопрос. До 3000 символов.');
+    const recommendation = input.recommendation;
+    if (!Number.isInteger(recommendation) || recommendation<0 || recommendation>10) {
+      throw fail('Выбери оценку от 0 до 10 в вопросе о рекомендации тренажёра.');
+    }
+    const improvement = input.improvement ?? '';
+    if (typeof improvement !== 'string' || improvement.length > 3000) {
+      throw fail('Комментарий может содержать до 3000 символов.');
     }
     const table = scope === 'skills' ? 'skill_ratings' : 'ratings';
     const savedAt=Date.now();
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      this.db.prepare(`INSERT INTO ${table}(session_id,usefulness,feedback_quality,improvement,saved_at) VALUES(?,?,?,?,?)
-        ON CONFLICT(session_id) DO UPDATE SET usefulness=excluded.usefulness,feedback_quality=excluded.feedback_quality,improvement=excluded.improvement,saved_at=excluded.saved_at`).run(id,input.usefulness,input.feedbackQuality,improvement.trim(),savedAt);
+      this.db.prepare(`INSERT INTO ${table}(session_id,usefulness,feedback_quality,recommendation,improvement,saved_at) VALUES(?,?,?,?,?,?)
+        ON CONFLICT(session_id) DO UPDATE SET usefulness=excluded.usefulness,feedback_quality=excluded.feedback_quality,
+          recommendation=excluded.recommendation,improvement=excluded.improvement,saved_at=excluded.saved_at`)
+        .run(id,input.usefulness,input.feedbackQuality,recommendation,improvement.trim(),savedAt);
       if (Math.min(input.usefulness,input.feedbackQuality)<=3) {
         this.db.prepare(`INSERT INTO rating_alerts(scope,session_id,topic,usefulness,feedback_quality,next_attempt_at)
           VALUES(?,?,?,?,?,?) ON CONFLICT(scope,session_id) DO NOTHING`)
@@ -211,12 +271,12 @@ export class SmartStats{
       FROM skill_completions c WHERE NOT EXISTS (SELECT 1 FROM skill_attempts a WHERE a.id=c.id)
     )
     SELECT t.id,t.name,t.employee_id AS employeeId,'smart' AS topic,t.started_at AS startedAt,t.answers,t.status,t.accepted,t.finished_at AS finishedAt,
-      r.usefulness,r.feedback_quality AS feedbackQuality,r.improvement,r.saved_at AS ratedAt
+      r.usefulness,r.feedback_quality AS feedbackQuality,r.recommendation,r.improvement,r.saved_at AS ratedAt
     FROM trainings t LEFT JOIN ratings r ON r.session_id=t.id WHERE t.started_at>=?
     UNION ALL
     SELECT a.id,a.name,a.employee_id,a.topic,a.started_at,a.answers,
       CASE WHEN c.id IS NOT NULL THEN 'completed' WHEN a.answers>0 THEN 'in_progress' ELSE 'opened' END,
-      NULL,c.finished_at,r.usefulness,r.feedback_quality,r.improvement,r.saved_at
+      NULL,c.finished_at,r.usefulness,r.feedback_quality,r.recommendation,r.improvement,r.saved_at
     FROM other_attempts a LEFT JOIN skill_completions c ON c.id=a.id LEFT JOIN skill_ratings r ON r.session_id=a.id
     WHERE a.started_at>=? ORDER BY startedAt DESC,id`).all(after,after);
     const groups=new Map();
@@ -225,7 +285,10 @@ export class SmartStats{
       group.lastAt=Math.max(group.lastAt,item.startedAt);if(item.usefulness!==null){group.ratings++;group.usefulness.push(item.usefulness);group.feedbackQuality.push(item.feedbackQuality);}
     }
     const ratings=items.filter(i=>i.usefulness!==null),employees=[...groups.values()].map(g=>({...g,usefulness:average(g.usefulness),feedbackQuality:average(g.feedbackQuality)})).sort((a,b)=>b.completed-a.completed||a.name.localeCompare(b.name,'ru'));
-    return {storage:this.storage(),period,totals:{employees:employees.length,opened:items.length,started:items.filter(i=>i.answers>0||i.status==='completed').length,completed:items.filter(i=>i.status==='completed').length,accepted:items.filter(i=>i.accepted&&i.status==='completed').length,ratings:ratings.length,usefulness:average(ratings.map(i=>i.usefulness)),feedbackQuality:average(ratings.map(i=>i.feedbackQuality))},employees,items:items.map(({employeeId,...i})=>i)};
+    const recommendations=ratings.filter(i=>i.recommendation!==null);
+    const nps=recommendations.length ? Math.round(100*(recommendations.filter(i=>i.recommendation>=9).length
+      - recommendations.filter(i=>i.recommendation<=6).length)/recommendations.length) : null;
+    return {storage:this.storage(),period,totals:{employees:employees.length,opened:items.length,started:items.filter(i=>i.answers>0||i.status==='completed').length,completed:items.filter(i=>i.status==='completed').length,accepted:items.filter(i=>i.accepted&&i.status==='completed').length,ratings:ratings.length,usefulness:average(ratings.map(i=>i.usefulness)),feedbackQuality:average(ratings.map(i=>i.feedbackQuality)),nps,npsResponses:recommendations.length},employees,items:items.map(({employeeId,...i})=>i)};
   }
   csv(period){
     const report=this.report(period),cell=value=>'"'+String(value??'').replaceAll('"','""').replace(/^[=+@\-\t\r]/,"'$&")+'"';

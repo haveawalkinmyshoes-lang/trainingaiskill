@@ -136,14 +136,15 @@ test('Сервер в режиме Render читает инструкции из
   ]);
   assert.match(review,/Приоритет для доработки/);
   const survey = 'skills/ratings/'+session.id;
-  const answers = {usefulness:5,feedbackQuality:4,improvement:'Больше примеров.'};
+  const answers = {usefulness:5,feedbackQuality:4,recommendation:9,improvement:'Больше примеров.'};
   await api(survey,answers,404);
   assert.equal((await api(route+'/finish',{})).complete,true);
   assert((await api('account/history')).items.some(item=>item.id===session.id&&item.topic==='feedback'));
   const completedFeedback=await api('account/history/'+session.id);
   assert.deepEqual(completedFeedback.result,{context:'Отчёт задержался. Хочу договориться о предупреждении.',submission:reply.message,review});
   assert.equal((await api(survey)).rating,null);
-  await api(survey,{...answers,improvement:''},400);
+  await api(survey,{...answers,recommendation:null},400);
+  assert.equal((await api(survey,{...answers,improvement:''})).ok,true);
   assert.equal((await api(survey,answers)).ok,true);
   assert.equal(alerts.length,0);
   const {rating} = await api(survey);

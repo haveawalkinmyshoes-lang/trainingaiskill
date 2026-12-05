@@ -1,12 +1,36 @@
 import {createApi} from '/api.js';
 import {startTypography} from '/typography.js';
 import {accountPortrait,alternatePortrait,avatarGender,portraitFiles} from '/avatars.js';
-import {createComposerInputs} from '/composer-inputs.js';
+import {createAdditionalMedia,createComposerInputs} from '/composer-inputs.js';
 import {makeHistoryCache} from '/history-cache.js';
 const $=id=>document.getElementById(id);
 const initialGoalPlaceholder = $('message-input').placeholder;
 let skillUI;
 const state={csrf:'',session:null,busy:false,employee:null,connection:null,pending:null,hosted:false};
+let activeSince;
+function trackVisibleVisit() {
+  activeSince = state.employee && !document.hidden ? performance.now() : undefined;
+}
+function reportSiteActivity() {
+  if (activeSince===undefined) return Promise.resolve();
+  const elapsed = Math.min(30_000,Math.max(0,Math.round(performance.now()-activeSince)));
+  activeSince = undefined;
+  return fetch('/api/account/activity',{
+    method:'POST',keepalive:true,credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-CSRF-Token':state.csrf},body:JSON.stringify({elapsed})
+  }).catch(()=>{});
+}
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) void reportSiteActivity();
+  else trackVisibleVisit();
+});
+window.addEventListener('pagehide',()=>void reportSiteActivity());
+window.addEventListener('pageshow',trackVisibleVisit);
+setInterval(()=>{
+  if (activeSince===undefined) return;
+  void reportSiteActivity();
+  trackVisibleVisit();
+},20_000);
 const workspaceUI=null;
 const narrowSidebar=matchMedia('(max-width:960px)');
 const employeeProfile = $('employee-profile');
@@ -57,6 +81,9 @@ function showView(name,record=true){
   window.scrollTo({top:0});
   if (name==='chat') composerInputs.sync();
   else composerInputs.reset();
+  skillUI?.syncMedia(name==='skill');
+  if (ratingImprovement.closest('[hidden]')) ratingMedia.reset();
+  else ratingMedia.sync();
 }
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;skillUI?.clear();sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
@@ -415,6 +442,7 @@ async function init(){
   let showTour = false;
   try{
     const access=await api('auth/status');state.csrf=access.csrf;state.employee=access.employee;configureLogin(access);
+    trackVisibleVisit();
     if(access.required&&!access.employee){showLogin(access.configured?'':'Список сотрудников ещё не загружен. Обратись к организатору.');$('login-submit').disabled=!access.configured;return;}
     $('login-view').hidden=true;document.body.classList.remove('auth-locked');
     $('signed-in-name').hidden = $('sign-out').hidden = !access.employee;
@@ -422,7 +450,7 @@ async function init(){
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     historyCache = await makeHistoryCache(catalog.introTourKey,catalog.historyCacheKey).catch(()=>null);
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js?v=open-skills-1');
+      const {createSkillPractice} = await import('/skill-practice.js?v=field-media-1');
       skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:rememberCompletion});
     }
     skillUI?.updateProgress(catalog.skillProgress);
@@ -544,6 +572,9 @@ $('settings-form').onsubmit=async event=>{event.preventDefault();try{await api('
 $('test-connection').onclick=async()=>{const button=$('test-connection');button.disabled=true;try{await api('connection',{});$('connection-result').textContent='Соединение работает.';}catch(error){$('connection-result').textContent=error.message;}finally{button.disabled=false;}};
 
 function showLogin(message=''){
+  activeSince = undefined;
+  state.employee = null;
+  ratingMedia.reset();
   workspaceUI?.lock();
   renderEmployeeProfile(null);
   refreshBrandAvatar();
@@ -603,8 +634,10 @@ $('login-resend').addEventListener('click',async()=>{
 $('sign-out').addEventListener('click',async()=>{
   if(state.busy)return toast('Дождитесь завершения ответа');
   composerInputs.reset();
-  try{await api('auth/logout',{});sessionStorage.removeItem('nt-current-session');state.session=null;state.employee=null;skillUI?.clear();replaceNavigation('topics',history.state?.trainerDepth);await init();}
-  catch(error){toast(error.message);}
+  ratingMedia.reset();
+  skillUI?.syncMedia(false);
+  try{await reportSiteActivity();await api('auth/logout',{});sessionStorage.removeItem('nt-current-session');state.session=null;state.employee=null;skillUI?.clear();replaceNavigation('topics',history.state?.trainerDepth);await init();}
+  catch(error){trackVisibleVisit();toast(error.message);}
 });
 
 
@@ -617,6 +650,21 @@ const ratingForm = $('rating-form');
 const ratingImprovement = $('rating-improvement');
 const ratingStatus = $('rating-status');
 let activeRating;
+for (let value=0;value<=10;value++) {
+  const option = el('label');
+  const input = el('input');
+  input.type = 'radio';
+  input.name = 'recommendation';
+  input.value = String(value);
+  input.required = true;
+  input.setAttribute('aria-describedby','recommendation-scale');
+  option.append(input,el('span','',String(value)));
+  $('recommendation-scores').append(option);
+}
+const ratingMedia = createAdditionalMedia({
+  api,fields:[ratingImprovement],activeSession:()=>activeRating?.id,
+  onSync(){ $('save-rating').disabled = ratingImprovement.disabled || ratingMedia.isPending(); }
+});
 function showRatingNavigation(available) {
   const retry = $('another-goal-after-rating');
   retry.textContent = activeRating?.scope === 'smart' ? 'Попробовать другую цель' : 'Попробовать ещё раз';
@@ -624,7 +672,8 @@ function showRatingNavigation(available) {
   $('topics-after-rating').hidden = !available;
 }
 function disableRatingFields(disabled) {
-  for (const field of ratingForm.querySelectorAll('input, textarea, #save-rating')) field.disabled = disabled;
+  for (const field of ratingForm.querySelectorAll('input[type="radio"], textarea')) field.disabled = disabled;
+  ratingMedia.sync();
 }
 function showSkillRating(id, focus) {
   const survey = $('rating-section');
@@ -636,6 +685,7 @@ function showSkillRating(id, focus) {
 async function loadRating(id,scope='smart') {
   const target = {id,scope};
   activeRating = target;
+  ratingMedia.reset();
   ratingForm.reset();
   paintStars();
   showRatingNavigation(false);
@@ -647,11 +697,12 @@ async function loadRating(id,scope='smart') {
     ratingStatus.textContent = '';
     if (!rating) return;
     for (const name of ['usefulness','feedbackQuality']) ratingForm.elements[name].value = String(rating[name]);
+    ratingForm.elements.recommendation.value = rating.recommendation==null ? '' : String(rating.recommendation);
     ratingImprovement.value = rating.improvement || '';
     paintStars();
-    const complete = Boolean(ratingImprovement.value.trim());
+    const complete = rating.recommendation!=null;
     showRatingNavigation(complete);
-    ratingStatus.textContent = complete ? 'Анкета сохранена.' : 'Добавь текстовый ответ и нажми «Сохранить ответы».';
+    ratingStatus.textContent = complete ? 'Анкета сохранена.' : 'Добавь оценку вероятности рекомендации и сохрани ответы.';
   } catch (error) {
     if (activeRating === target) ratingStatus.textContent = error.message;
   } finally {
@@ -667,16 +718,11 @@ ratingForm.onsubmit = async event => {
   const target = activeRating;
   if (!target || $('rating-section').hidden || $('save-rating').disabled) return;
   const {id,scope} = target;
-  const improvement = ratingImprovement.value.trim();
-  if (!improvement) {
-    ratingStatus.textContent = 'Напиши ответ на третий вопрос.';
-    ratingImprovement.focus();
-    return;
-  }
   const answers = {
     usefulness: Number(ratingForm.elements.usefulness.value),
     feedbackQuality: Number(ratingForm.elements.feedbackQuality.value),
-    improvement
+    recommendation: ratingForm.elements.recommendation.value==='' ? null : Number(ratingForm.elements.recommendation.value),
+    improvement:ratingImprovement.value.trim()
   };
   showRatingNavigation(false);
   disableRatingFields(true);
@@ -685,7 +731,7 @@ ratingForm.onsubmit = async event => {
     await api(scope+'/ratings/'+id, answers);
     if (activeRating !== target) return;
     showRatingNavigation(true);
-    ratingStatus.textContent = 'Спасибо! Оценки и ответ сохранены.';
+    ratingStatus.textContent = 'Спасибо! Ответы сохранены.';
   } catch (error) {
     if (activeRating === target) ratingStatus.textContent = error.message;
   } finally {
@@ -727,6 +773,22 @@ function renderExerciseTime(people) {
   $('exercise-time-table-wrap').hidden = !people.length;
   $('exercise-time-empty').hidden = Boolean(people.length);
 }
+const moscowDate = new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'});
+function renderSiteVisits(people) {
+  const rows = people.map(person=>{
+    const row = el('tr');
+    const name = el('th','',person.name);
+    name.scope = 'row';
+    row.append(name);
+    for (const value of [person.lastAt==null?'—':moscowDate.format(person.lastAt),
+      formatDuration(person.averageDuration),formatDuration(person.lastDuration),person.count]) {
+      row.append(el('td','',String(value)));
+    }
+    return row;
+  });
+  $('site-visits-rows').replaceChildren(...rows);
+  $('site-visits-empty').hidden = people.length>0;
+}
 async function openStatistics(record=true){if(state.busy&&record)return;showView('statistics',record);$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
   $('statistics-status').textContent='';
   if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}
@@ -737,7 +799,8 @@ async function loadStatistics(){
   try{const data=await api('smart/statistics?period='+$('statistics-period').value);$('statistics-login').hidden=true;$('statistics-content').hidden=false;
     $('statistics-status').textContent='';
     renderExerciseTime(data.exerciseTime);
-    const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings],['Средняя польза / 5',data.totals.usefulness],['Среднее качество ОС / 5',data.totals.feedbackQuality]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
+    renderSiteVisits(data.siteVisits);
+    const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings],['Средняя польза / 5',data.totals.usefulness],['Среднее качество ОС / 5',data.totals.feedbackQuality],['NPS · ответов: '+data.totals.npsResponses,data.totals.nps]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
     $('statistics-rows').replaceChildren();for(const item of data.employees){const row=el('tr');const lastAt=item.lastAt?new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt):'—';for(const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),lastAt])row.append(el('td','',String(value)));$('statistics-rows').append(row);}$('statistics-empty').hidden=Boolean(data.employees.length);
     const suggestions=data.items.filter(item=>item.improvement?.trim());$('statistics-suggestions').replaceChildren();for(const item of suggestions){const card=el('article','employee-suggestion');card.append(el('h3','',item.name),el('p','small-note',new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(item.ratedAt)),el('p','employee-suggestion-text',item.improvement));$('statistics-suggestions').append(card);}$('statistics-no-suggestions').hidden=suggestions.length>0;
   }catch(error){$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}
@@ -753,7 +816,54 @@ statisticsPeriod.onchange=()=>{
   void loadStatistics();
 };
 syncStatisticsPeriod();
-$('statistics-excel').onclick=async()=>{try{const response=await fetch('/api/smart/statistics.xlsx?period='+statisticsPeriod.value,{credentials:'same-origin'});if(!response.ok)throw new Error('Выгрузка недоступна. Открой статистику и войди снова.');const url=URL.createObjectURL(await response.blob()),link=el('a');link.href=url;link.download='training-statistics.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){$('statistics-status').textContent=error.message;}};
+async function downloadWorkbook(response,filename) {
+  if (!response.ok) {
+    const data = await response.json().catch(()=>null);
+    throw new Error(data?.error || 'Выгрузка недоступна. Попробуй ещё раз.');
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = el('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('statistics-excel').onclick=async()=>{
+  try {
+    await downloadWorkbook(await fetch('/api/smart/statistics.xlsx?period='+statisticsPeriod.value),'training-statistics.xlsx');
+  } catch (error) {
+    $('statistics-status').textContent=error.message;
+  }
+};
+$('site-visits-export-reset').onclick=async()=>{
+  const button = $('site-visits-export-reset');
+  const status = $('site-visits-status');
+  const key = 'nt-site-visits-export';
+  const pendingExport = sessionStorage.getItem(key);
+  if (!pendingExport && !confirm('Скачать Excel и обнулить статистику посещений? История упражнений и оценки сохранятся.')) return;
+  const requestId = pendingExport || crypto.randomUUID();
+  sessionStorage.setItem(key,requestId);
+  button.disabled = true;
+  status.textContent = 'Готовим выгрузку…';
+  try {
+    await reportSiteActivity();
+    trackVisibleVisit();
+    const response = await fetch('/api/smart/statistics/visits/export-and-reset',{
+      method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':state.csrf},body:JSON.stringify({requestId})
+    });
+    if (response.status===410) sessionStorage.removeItem(key);
+    await downloadWorkbook(response,'site-visits.xlsx');
+    sessionStorage.removeItem(key);
+    await loadStatistics();
+    status.textContent = 'Excel скачан. Статистика посещений сброшена.';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
 renderCodeDigits(false);
 startTypography(document.body);
 await init();
