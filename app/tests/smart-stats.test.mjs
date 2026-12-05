@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {once} from 'node:events';
+import {createHash} from 'node:crypto';
 import {SmartStats} from '../lib/smart-stats.mjs';
 import {EmployeeAccess} from '../lib/access.mjs';
 import {analyticsCode} from '../lib/practice-journal.mjs';
@@ -78,6 +79,18 @@ test('Analytics counts repeats separately from people, uses distinct topics and 
     assert.deepEqual({...recent},{measuredVisits:2,averageDuration:15_000});
     assert.equal(store.siteVisitSummary('all').measuredVisits,3);
   } finally {store.close();}
+});
+test('A time-limited visit snapshot restores recorded durations and does not duplicate existing visits',async t=>{
+  const startedAt=Date.now()-50_000;
+  const duration=21_456;
+  const employeeKey=createHash('sha256').update(person.fullName.toLowerCase()).digest('hex');
+  const visits=[{employeeKey,startedAt,duration}];
+  const app=await createApp({statsPath:':memory:',employeeAllowlist:[person],siteVisitSnapshot:JSON.stringify({expiresAt:Date.now()+60_000,visits})});
+  t.after(()=>app.stats.close());
+  const expected={name:person.fullName,lastAt:startedAt,lastDuration:duration,count:1,averageDuration:duration};
+  assert.deepEqual(app.stats.siteVisits([person]),[expected]);
+  app.stats.restoreSiteVisitSnapshot([{id:'not-a-second-login',employee:person,startedAt,duration}]);
+  assert.deepEqual(app.stats.siteVisits([person]),[expected]);
 });
 test('Three or more responses and green SMART criteria do not count as completion before finish',()=>{
   const store=new SmartStats(':memory:');try{const session=sample('manual',{answers:4,accepted:true});store.capture(session);assert.equal(store.report().totals.completed,0);assert.equal(store.report().totals.accepted,0);assert.throws(()=>store.rate('manual',person,'o',{usefulness:5,feedbackQuality:5}),{status:409});

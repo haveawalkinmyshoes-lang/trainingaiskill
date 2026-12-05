@@ -82,6 +82,23 @@ export async function createApp(options={}){
   if(process.env.SMART_STATS_ADMIN_CODE){if(process.env.SMART_STATS_ADMIN_CODE.length<12)throw new Error('SMART_STATS_ADMIN_CODE должен содержать минимум 12 символов');journal.adminCode=process.env.SMART_STATS_ADMIN_CODE;}
   const statsFile=options.statsPath??process.env.SMART_STATS_DB_FILE;
   const stats=new SmartStats(statsFile||path.join(here,'..','.data','smart-stats.sqlite'));
+  const visitSnapshot = options.siteVisitSnapshot ?? process.env.VISIT_STATS_SNAPSHOT;
+  if (visitSnapshot) {
+    const {expiresAt,visits} = JSON.parse(visitSnapshot);
+    if (!Number.isSafeInteger(expiresAt) || !Array.isArray(visits)) throw new Error('Некорректный снимок посещаемости');
+    if (Date.now()<expiresAt) {
+      const peopleByKey = new Map([...access.people.values()].map(employee=>[
+        createHash('sha256').update(stats.identity(employee).id).digest('hex'),employee
+      ]));
+      const restoredVisits = visits.map(({employeeKey,startedAt,duration})=>{
+        const employee = peopleByKey.get(employeeKey);
+        if (!employee || !Number.isSafeInteger(startedAt) || !Number.isSafeInteger(duration) ||
+            startedAt<=0 || duration<0 || startedAt+duration>expiresAt) throw new Error('Некорректная запись посещаемости в снимке');
+        return {employee,startedAt,duration,id:`restored:${employeeKey}:${startedAt}`};
+      });
+      console.log('[Statistics] Site visits restored from snapshot:',stats.restoreSiteVisitSnapshot(restoredVisits));
+    }
+  }
   const alertRecipient=process.env.LOW_RATING_BITRIX_EMAIL?.trim();
   const adminEmail=(options.adminContactEmail??process.env.ADMIN_CONTACT_EMAIL)?.trim()||alertRecipient||null;
   let sendRatingAlert=options.sendRatingAlert;

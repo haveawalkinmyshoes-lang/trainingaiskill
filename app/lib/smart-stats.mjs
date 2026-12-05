@@ -83,6 +83,21 @@ export class SmartStats{
     this.db.prepare(`UPDATE site_visits SET active_ms=active_ms+MAX(0,MIN(?,?-last_seen_at)),
       last_seen_at=MAX(last_seen_at,?) WHERE id=?`).run(elapsed,now,now,visitId);
   }
+  restoreSiteVisitSnapshot(visits) {
+    if (this.db.prepare('SELECT 1 FROM site_visits LIMIT 1').get()) return 0;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const insert = this.db.prepare('INSERT INTO site_visits(id,employee_id,started_at,last_seen_at,active_ms) VALUES (?,?,?,?,?)');
+      for (const {id,employee,startedAt,duration} of visits) {
+        insert.run(id,this.identity(employee).id,startedAt,startedAt+duration,duration);
+      }
+      this.db.exec('COMMIT');
+      return visits.length;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
   siteVisits(people) {
     const rows = this.db.prepare(`WITH ranked AS (SELECT employee_id AS employeeId, started_at AS lastAt, active_ms AS lastDuration,
       COUNT(*) OVER (PARTITION BY employee_id) AS count, AVG(active_ms) OVER (PARTITION BY employee_id) AS averageDuration,
