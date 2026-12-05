@@ -789,21 +789,68 @@ function renderSiteVisits(people) {
   $('site-visits-rows').replaceChildren(...rows);
   $('site-visits-empty').hidden = people.length>0;
 }
+function renderAnalytics({totals,analytics,siteVisitSummary}) {
+  const {completionsByTopic,byExerciseCount,participants,recommendationAverage,npsGroups} = analytics;
+  const exercises = Object.entries(exerciseTitles);
+  $('analytics-completion-total').replaceChildren(
+    el('span','','Участники · '+metric(participants)),
+    el('span','','Прохождения · '+metric(totals.completed))
+  );
+  $('analytics-exercise-rows').replaceChildren(...exercises.map(([topic,title])=>{
+    const {people=0,completed=0} = completionsByTopic[topic] || {};
+    const row = el('tr');
+    const name = el('th','',title);
+    name.scope = 'row';
+    row.append(name,el('td','',metric(people)),el('td','',metric(completed)));
+    return row;
+  }));
+  const details = (id,entries)=>$(id).replaceChildren(...entries.map(([label,value])=>{
+    const entry = el('div');
+    entry.append(el('dt','',label),el('dd','',value));
+    return entry;
+  }));
+  details('analytics-exercise-counts',exercises.map((_,index)=>[
+    (index+1)+' из '+exercises.length,metric(byExerciseCount[index+1] ?? 0)
+  ]));
+  const score = (value,scale)=>value==null?'—':metric(value)+' / '+scale;
+  details('analytics-rating-rows',[
+    ['Польза тренажёра',score(totals.usefulness,5)],
+    ['Качество обратной связи',score(totals.feedbackQuality,5)],
+    ['Вероятность рекомендации',score(recommendationAverage,10)]
+  ]);
+  $('analytics-average-duration').textContent = formatDuration(siteVisitSummary.averageDuration);
+  $('analytics-duration-note').textContent = siteVisitSummary.measuredVisits
+    ? 'За один визит в среднем. Визиты с записанным временем · '+metric(siteVisitSummary.measuredVisits)
+    : 'За выбранный период нет визитов с записанным временем.';
+  $('analytics-nps').textContent = totals.nps==null ? '—' : metric(totals.nps);
+  $('analytics-nps-note').textContent = totals.npsResponses ? 'Ответы · '+metric(totals.npsResponses) : 'За выбранный период оценок нет.';
+  details('analytics-nps-groups',[
+    ['Сторонники · 9–10',metric(npsGroups.promoters)],
+    ['Нейтральные · 7–8',metric(npsGroups.passives)],
+    ['Критики · 0–6',metric(npsGroups.detractors)]
+  ]);
+}
 async function openStatistics(record=true){if(state.busy&&record)return;showView('statistics',record);$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
   $('statistics-status').textContent='';
   if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}
   if(state.statistics.adminAuthorized)await loadStatistics();
 }
+let statisticsRequest = 0;
 async function loadStatistics(){
+  const request = ++statisticsRequest;
   $('statistics-status').textContent='Загружаем статистику…';
-  try{const data=await api('smart/statistics?period='+$('statistics-period').value);$('statistics-login').hidden=true;$('statistics-content').hidden=false;
+  try{
+    const data=await api('smart/statistics?period='+$('statistics-period').value);
+    if (request!==statisticsRequest) return;
+    $('statistics-login').hidden=true;$('statistics-content').hidden=false;
     $('statistics-status').textContent='';
     renderExerciseTime(data.exerciseTime);
     renderSiteVisits(data.siteVisits);
-    const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings],['Средняя польза / 5',data.totals.usefulness],['Среднее качество ОС / 5',data.totals.feedbackQuality],['NPS · ответов: '+data.totals.npsResponses,data.totals.nps]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
+    renderAnalytics(data);
+    const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
     $('statistics-rows').replaceChildren();for(const item of data.employees){const row=el('tr');const lastAt=item.lastAt?new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt):'—';for(const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),lastAt])row.append(el('td','',String(value)));$('statistics-rows').append(row);}$('statistics-empty').hidden=Boolean(data.employees.length);
     const suggestions=data.items.filter(item=>item.improvement?.trim());$('statistics-suggestions').replaceChildren();for(const item of suggestions){const card=el('article','employee-suggestion');card.append(el('h3','',item.name),el('p','small-note',new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(item.ratedAt)),el('p','employee-suggestion-text',item.improvement));$('statistics-suggestions').append(card);}$('statistics-no-suggestions').hidden=suggestions.length>0;
-  }catch(error){$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}
+  }catch(error){if (request===statisticsRequest) {$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}}
 }
 $('nav-statistics').onclick=()=>openStatistics();
 $('statistics-login').onsubmit=async event=>{event.preventDefault();try{await api('smart/admin/login',{code:$('statistics-code').value});state.statistics.adminAuthorized=true;$('statistics-code').value='';await loadStatistics();}catch(error){$('statistics-status').textContent=error.message;}};

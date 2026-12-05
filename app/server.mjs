@@ -312,7 +312,8 @@ export async function createApp(options={}){
           if(url.pathname.endsWith('.csv')){res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="training-statistics.csv"'});res.end(stats.csv(url.searchParams.get('period')||'all'));return;}
           const report=stats.report(url.searchParams.get('period')||'all');report.storage=statsStorage();
           if(url.pathname.endsWith('.xlsx'))return sendWorkbook(res,'training-statistics.xlsx',statisticsXlsx(report));
-          return send({...report, exerciseTime:stats.exerciseTime(report.period),siteVisits:stats.siteVisits(access.people.values())});
+          return send({...report, exerciseTime:stats.exerciseTime(report.period),
+            siteVisits:stats.siteVisits(access.people.values()), siteVisitSummary:stats.siteVisitSummary(report.period)});
         }
         const ratingMatch=url.pathname.match(/^\/api\/(smart|skills)\/ratings\/([a-f0-9-]+)$/);
         if(ratingMatch){

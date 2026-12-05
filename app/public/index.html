@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=field-media-and-visits-1">
-  <script type="module" src="/app.js?v=field-media-and-visits-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=analytics-summary-1">
+  <script type="module" src="/app.js?v=analytics-summary-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -468,6 +468,38 @@
       <form id="statistics-login" class="aside-card stats-login"><h2>Посмотреть успеваемость</h2><label for="statistics-code">Код администратора</label><input id="statistics-code" type="password" autocomplete="off" required maxlength="200"><button type="submit" class="primary-button">Открыть статистику</button></form>
       <p id="statistics-status" role="status"></p>
       <div id="statistics-content" hidden><div class="statistics-controls"><label for="statistics-period">Период<span class="period-select"><select id="statistics-period"><option value="all">Всё время</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select><span id="statistics-period-text" aria-hidden="true">Всё время</span><span class="period-select-arrow" aria-hidden="true"></span></span></label><button id="statistics-excel" class="primary-button" type="button">Скачать Excel</button></div>
+      <section class="section-block" aria-labelledby="analytics-title">
+        <h2 id="analytics-title">Сводная аналитика</h2>
+        <div class="analytics-grid">
+          <section class="analytics-card" aria-labelledby="analytics-completions-title">
+            <h3 id="analytics-completions-title">Прохождения упражнений</h3>
+            <p id="analytics-completion-total" class="small-note"></p>
+            <div class="analytics-table-wrap"><table class="analytics-table">
+              <thead><tr><th scope="col">Упражнение</th><th scope="col">Участники</th><th scope="col">Прохождения</th></tr></thead>
+              <tbody id="analytics-exercise-rows"></tbody>
+            </table></div>
+            <h4>Сколько разных упражнений завершили участники</h4>
+            <dl id="analytics-exercise-counts" class="analytics-distribution"></dl>
+          </section>
+          <div class="analytics-secondary">
+            <section class="analytics-card" aria-labelledby="analytics-ratings-title">
+              <h3 id="analytics-ratings-title">Средние оценки по вопросам</h3>
+              <dl id="analytics-rating-rows" class="analytics-details"></dl>
+            </section>
+            <section class="analytics-card" aria-labelledby="analytics-duration-title">
+              <h3 id="analytics-duration-title">Среднее время на платформе</h3>
+              <p id="analytics-average-duration" class="analytics-value"></p>
+              <p id="analytics-duration-note" class="small-note"></p>
+            </section>
+            <section class="analytics-card" aria-labelledby="analytics-nps-title">
+              <h3 id="analytics-nps-title">NPS</h3>
+              <p id="analytics-nps" class="analytics-value"></p>
+              <p id="analytics-nps-note" class="small-note"></p>
+              <dl id="analytics-nps-groups" class="analytics-distribution"></dl>
+            </section>
+          </div>
+        </div>
+      </section>
       <section class="section-block" aria-labelledby="site-visits-title">
         <h2 id="site-visits-title">Посещаемость</h2>
         <p class="small-note">За всё время после последнего сброса. Учитывается время, когда вкладка тренажёра видима.</p>

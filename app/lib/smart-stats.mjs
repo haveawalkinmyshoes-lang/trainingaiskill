@@ -94,6 +94,10 @@ export class SmartStats{
       return {name:employee.fullName,lastAt,lastDuration,count,averageDuration};
     }).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   }
+  siteVisitSummary(period) {
+    return this.db.prepare(`SELECT COUNT(*) AS measuredVisits, AVG(active_ms) AS averageDuration
+      FROM site_visits WHERE started_at>=? AND last_seen_at>started_at`).get(periodStart(period));
+  }
   exportAndResetSiteVisits(requestId, buildWorkbook) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
@@ -285,10 +289,32 @@ export class SmartStats{
       group.lastAt=Math.max(group.lastAt,item.startedAt);if(item.usefulness!==null){group.ratings++;group.usefulness.push(item.usefulness);group.feedbackQuality.push(item.feedbackQuality);}
     }
     const ratings=items.filter(i=>i.usefulness!==null),employees=[...groups.values()].map(g=>({...g,usefulness:average(g.usefulness),feedbackQuality:average(g.feedbackQuality)})).sort((a,b)=>b.completed-a.completed||a.name.localeCompare(b.name,'ru'));
-    const recommendations=ratings.filter(i=>i.recommendation!==null);
-    const nps=recommendations.length ? Math.round(100*(recommendations.filter(i=>i.recommendation>=9).length
-      - recommendations.filter(i=>i.recommendation<=6).length)/recommendations.length) : null;
-    return {storage:this.storage(),period,totals:{employees:employees.length,opened:items.length,started:items.filter(i=>i.answers>0||i.status==='completed').length,completed:items.filter(i=>i.status==='completed').length,accepted:items.filter(i=>i.accepted&&i.status==='completed').length,ratings:ratings.length,usefulness:average(ratings.map(i=>i.usefulness)),feedbackQuality:average(ratings.map(i=>i.feedbackQuality)),nps,npsResponses:recommendations.length},employees,items:items.map(({employeeId,...i})=>i)};
+    const recommendations=ratings.map(i=>i.recommendation).filter(value=>value!==null);
+    const promoters = recommendations.filter(value=>value>=9).length;
+    const detractors = recommendations.filter(value=>value<=6).length;
+    const nps = recommendations.length ? Math.round(100*(promoters-detractors)/recommendations.length) : null;
+    const completionsByTopic = new Map(), topicsByEmployee = new Map();
+    let completed = 0;
+    for (const item of items) {
+      if (item.status!=='completed') continue;
+      completed++;
+      if (!completionsByTopic.has(item.topic)) completionsByTopic.set(item.topic,{completed:0,people:new Set()});
+      const topic = completionsByTopic.get(item.topic);
+      topic.completed++;
+      topic.people.add(item.employeeId);
+      if (!topicsByEmployee.has(item.employeeId)) topicsByEmployee.set(item.employeeId,new Set());
+      topicsByEmployee.get(item.employeeId).add(item.topic);
+    }
+    const byExerciseCount = {};
+    for (const topics of topicsByEmployee.values()) byExerciseCount[topics.size] = (byExerciseCount[topics.size] ?? 0)+1;
+    const analytics = {
+      completionsByTopic:Object.fromEntries([...completionsByTopic].map(([topic,row])=>[topic,{completed:row.completed,people:row.people.size}])),
+      byExerciseCount,
+      participants:topicsByEmployee.size,
+      recommendationAverage:average(recommendations),
+      npsGroups:{promoters,passives:recommendations.length-promoters-detractors,detractors}
+    };
+    return {storage:this.storage(),period,totals:{employees:employees.length,opened:items.length,started:items.filter(i=>i.answers>0||i.status==='completed').length,completed,accepted:items.filter(i=>i.accepted&&i.status==='completed').length,ratings:ratings.length,usefulness:average(ratings.map(i=>i.usefulness)),feedbackQuality:average(ratings.map(i=>i.feedbackQuality)),nps,npsResponses:recommendations.length},analytics,employees,items:items.map(({employeeId,...i})=>i)};
   }
   csv(period){
     const report=this.report(period),cell=value=>'"'+String(value??'').replaceAll('"','""').replace(/^[=+@\-\t\r]/,"'$&")+'"';

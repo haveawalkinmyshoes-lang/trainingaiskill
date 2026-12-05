@@ -607,6 +607,13 @@ try{
   assert.equal(await page.locator('#statistics-title').innerText(),'Статистика упражнений');
   await page.locator('#statistics-code').fill('wrong');await page.locator('#statistics-login button').click();await page.waitForFunction(()=>document.querySelector('#statistics-status').textContent.replace(/\u00a0/g,' ').includes('не подошел'));
   await page.locator('#statistics-code').fill(analyticsCode(secret));await page.locator('#statistics-login button').click();await page.locator('#statistics-content').waitFor({state:'visible'});
+  const overview=page.getByRole('region',{name:'Сводная аналитика'});
+  assert.equal(await overview.locator('#analytics-exercise-rows tr').count(),6);
+  assert.deepEqual(await overview.locator('#analytics-exercise-rows tr').first().locator('td').allTextContents(),['1','1']);
+  assert.deepEqual((await overview.locator('#analytics-rating-rows dd').allTextContents()).map(text=>text.replace(/\u00a0/g,' ')),['5 / 5','4 / 5','0 / 10']);
+  assert.match(await overview.locator('#analytics-nps').textContent(),/100$/);
+  assert.deepEqual(await overview.locator('#analytics-nps-groups dd').allTextContents(),['0','0','1']);
+  assert.equal(await overview.locator('.analytics-grid').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),1);
   const timing = page.locator('#exercise-time-table tbody');
   assert.match(await timing.locator('th[scope="rowgroup"]').innerText(),/Петров\sИван/);
   assert.equal(await timing.locator('tr').count(),7);

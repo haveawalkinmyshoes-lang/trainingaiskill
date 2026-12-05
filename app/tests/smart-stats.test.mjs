@@ -48,6 +48,37 @@ test('Ratings require two integer scores, completion and the same employee',()=>
     assert.throws(()=>store.rate('b',person,'o',{usefulness:5,feedbackQuality:5}),{status:409});assert.throws(()=>store.rating('a',{fullName:'Другой Человек'},'o'),{status:404});assert.equal(store.report().totals.ratings,0);
   }finally{store.close();}
 });
+test('Analytics counts repeats separately from people, uses distinct topics and applies the period to measured visits',()=>{
+  const store=new SmartStats(':memory:');
+  try {
+    const another={fullName:'Сидорова Анна'};
+    const now=Date.now()-60_000;
+    const old=now-10*86400000;
+    for (const [id,employee,createdAt] of [['first',person,now],['repeat',person,now],['other',another,old]]) {
+      store.capture(sample(id,{employee,createdAt,answers:1,complete:true,finishedByUser:true}));
+    }
+    store.capture(sample('draft',{employee:another,createdAt:now,answers:1}));
+    store.completeSkill({id:'feedback',topic:'feedback',employee:person,progressOwner:'same',createdAt:now});
+    store.rate('first',person,'same',{usefulness:5,feedbackQuality:3,recommendation:10});
+    store.rate('repeat',person,'same',{usefulness:4,feedbackQuality:4,recommendation:0});
+    store.rate('feedback',person,'same',{usefulness:3,feedbackQuality:5,recommendation:8},'skills');
+    const week=store.report('7');
+    assert.deepEqual(week.analytics.completionsByTopic,{feedback:{completed:1,people:1},smart:{completed:2,people:1}});
+    assert.deepEqual(week.analytics.byExerciseCount,{2:1});
+    assert.equal(week.analytics.participants,1);
+    assert.deepEqual(store.report().analytics.byExerciseCount,{1:1,2:1});
+    assert.deepEqual([week.totals.usefulness,week.totals.feedbackQuality,week.analytics.recommendationAverage],[4,4,6]);
+    assert.equal(week.totals.nps,0);
+    assert.deepEqual(week.analytics.npsGroups,{promoters:1,passives:1,detractors:1});
+    for (const [id,started,duration] of [['visit1',now,20_000],['visit2',now,10_000],['older',old,2_000],['unmeasured',now,null]]) {
+      store.recordSiteLogin(id,person,started);
+      if (duration!==null) store.recordSiteActivity(id,duration,started+duration);
+    }
+    const recent=store.siteVisitSummary('7');
+    assert.deepEqual({...recent},{measuredVisits:2,averageDuration:15_000});
+    assert.equal(store.siteVisitSummary('all').measuredVisits,3);
+  } finally {store.close();}
+});
 test('Three or more responses and green SMART criteria do not count as completion before finish',()=>{
   const store=new SmartStats(':memory:');try{const session=sample('manual',{answers:4,accepted:true});store.capture(session);assert.equal(store.report().totals.completed,0);assert.equal(store.report().totals.accepted,0);assert.throws(()=>store.rate('manual',person,'o',{usefulness:5,feedbackQuality:5}),{status:409});
     session.complete=true;session.finishedByUser=true;store.capture(session);assert.equal(store.report().totals.completed,1);assert.equal(store.report().totals.accepted,1);
