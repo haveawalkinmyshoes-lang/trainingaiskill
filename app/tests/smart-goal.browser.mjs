@@ -138,14 +138,10 @@ try{
   await anotherBrowser.locator('#login-submit').click();
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
   assert(await anotherBrowser.locator('#intro-tour').isHidden());
-  assert(await anotherBrowser.locator('#enter-delegation').isDisabled());
-  for (let index=0; index<2; index++) {
-    const employee={fullName:'Сидорова Анна'};
-    const {id,name}=app.stats.identity(employee,'test');
-    app.stats.db.prepare("INSERT INTO trainings(id,employee_id,name,started_at,status) VALUES(?,?,?,?,'completed')")
-      .run('intro-test-'+index,id,name,Date.now());
+  for (const topic of ['smart','feedback','time','goals','pdca','delegation']) {
+    const action = anotherBrowser.locator('#enter-'+topic);
+    assert(await action.isVisible() && await action.isEnabled());
   }
-  await anotherBrowser.reload();
   const delegationCard=anotherBrowser.locator('#delegation-card');
   const coverHeading=delegationCard.getByRole('heading',{name:'Делегирование'});
   await coverHeading.scrollIntoViewIfNeeded();
@@ -207,7 +203,6 @@ try{
   await anotherBrowser.reload();
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
   await anotherBrowser.close();
-  app.stats.db.prepare("DELETE FROM trainings WHERE id IN ('intro-test-0','intro-test-1')").run();
 
   const designPage=await browser.newPage();
   await designPage.goto(page.url());

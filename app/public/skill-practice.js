@@ -1,6 +1,5 @@
 import {readWorkbookFile} from '/composer-inputs.js';
 
-const unlockHint = 'Откроется после двух завершённых тренировок по постановке задач по SMART.';
 const topics = {
   feedback: {
     title: 'Обратная связь',
@@ -124,13 +123,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     progress = value;
     for (const id of Object.keys(topics)) {
       const card = $(id+'-card');
-      const item = progress?.[id];
-      card.hidden = !item;
-      if (!item) continue;
-      card.classList.toggle('skill-locked', !item.unlocked);
-      const note = $(id+'-unlock');
-      note.hidden = item.unlocked;
-      note.textContent = item.unlocked ? '' : `${unlockHint} Завершено ${item.completed} из ${progress.required}.`;
+      card.hidden = !progress?.[id];
     }
     syncButtons();
   }

@@ -246,7 +246,7 @@ export async function createApp(options={}){
             hasSmartTraining: stats.hasTraining(employee, owner),
             ...(employeeId ? {introTourKey:createHash('sha256').update(employeeId).digest('hex')} : {}),
             ...(employeeId && historySecret ? {historyCacheKey:createHmac('sha256',historySecret).update('neurotrainer:history-cache:v1:'+employeeId).digest('base64url')} : {}),
-            ...(feedbackInstruction ? {skillProgress:skillPractice.progress(access.current(owner), owner)} : {}),
+            ...(feedbackInstruction ? {skillProgress:skillPractice.progress()} : {}),
             statistics: {storage: statsStorage(), adminAuthorized: journal.authorized(owner), adminConfigured: Boolean(journal.adminCode) || journal.local}
           });
         }
@@ -325,7 +325,7 @@ export async function createApp(options={}){
             const result=finishing ? smartTrainer.finish(session) : await smartTrainer.turn(session,input.message,input.requestId);
             stats.capture(session);
             if (!finishing) return send(result);
-            if (feedbackInstruction) result.skillProgress=skillPractice.progress(session.employee,owner);
+            if (feedbackInstruction) result.skillProgress=skillPractice.progress();
             if (session.employee) result.historyEntry=historyEntry(session.id,session.employee);
             return send(result);
           }

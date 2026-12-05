@@ -2,9 +2,6 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { object } from './ai.mjs';
-import { isPilotEmployee } from './code-exceptions.mjs';
-
-export const unlockAfter = 2;
 const timeInstruction = readFileSync(new URL('../time-coach.txt', import.meta.url), 'utf8').trim();
 const builtInOkrInstruction = readFileSync(new URL('../okr-coach.txt', import.meta.url), 'utf8').trim();
 const builtInPdcaInstruction = readFileSync(new URL('../pdca-coach.txt', import.meta.url), 'utf8').trim();
@@ -123,7 +120,7 @@ export class SkillPractice {
   constructor(call, beforeTurn, stats, {
     feedbackInstruction, okrInstruction = builtInOkrInstruction, pdcaInstruction = builtInPdcaInstruction,
     delegationInstruction = builtInDelegationInstruction,
-    timeEnabled, isPilot = isPilotEmployee
+    timeEnabled
   }) {
     this.call = call;
     this.beforeTurn = beforeTurn;
@@ -133,15 +130,12 @@ export class SkillPractice {
     this.pdcaInstruction = pdcaInstruction;
     this.delegationInstruction = delegationInstruction;
     this.timeEnabled = timeEnabled;
-    this.isPilot = isPilot;
     this.sessions = new Map();
   }
 
-  progress(employee, progressOwner) {
-    const smart = this.stats.completedCount('smart', employee, progressOwner);
-    const access = {completed:smart, unlocked:this.isPilot(employee) || smart >= unlockAfter};
+  progress() {
+    const access = {unlocked:true};
     return {
-      required: unlockAfter,
       ...(this.feedbackInstruction ? {feedback:access} : {}),
       ...(this.timeEnabled ? {
         time:access,
@@ -159,9 +153,7 @@ export class SkillPractice {
   }
 
   start(topic, owner, employee, progressOwner, connection) {
-    const progress = this.progress(employee, progressOwner);
-    if (typeof topic !== 'string' || topic === 'required' || !Object.hasOwn(progress, topic)) throw fail('Тренировка не найдена', 404);
-    if (!progress[topic].unlocked) throw fail('Сначала заверши две тренировки по постановке задач по SMART.', 403);
+    if (typeof topic !== 'string' || !Object.hasOwn(this.progress(), topic)) throw fail('Тренировка не найдена', 404);
     if (!connection.key) throw fail('Тренер пока не подключён.', 503);
     this.sweep();
     if (this.sessions.size >= 200) throw fail('Сейчас слишком много тренировок. Попробуй позже.', 429);
@@ -307,7 +299,7 @@ export class SkillPractice {
     if (session.busy || !session.history.some(turn=>turn.review)) throw fail('Сначала получи разбор тренера.', 409);
     this.stats.completeSkill(session);
     session.complete = true;
-    return {...this.view(session), progress:this.progress(session.employee, session.progressOwner)};
+    return {...this.view(session), progress:this.progress()};
   }
 
   logout(owner) {

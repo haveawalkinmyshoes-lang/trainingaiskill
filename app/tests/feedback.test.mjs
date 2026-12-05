@@ -120,7 +120,7 @@ test('Сервер в режиме Render читает инструкции из
   await api('auth/login',employee);
   assert.equal((await api('account/history')).items.length,5);
   assert.equal((await api('account/history/smart-0')).result,null);
-  assert.deepEqual((await api('bootstrap')).skillProgress.feedback,{completed:5,unlocked:true});
+  assert.deepEqual((await api('bootstrap')).skillProgress.feedback,{unlocked:true});
   const session = await api('skills/sessions',{topic:'feedback'},201);
   const route = 'skills/sessions/'+session.id;
   const question = await api(route+'/prepare',{requestId:'context',message:'Отчёт задержался. Хочу договориться о предупреждении.'});
@@ -221,22 +221,15 @@ test('Сервер в режиме Render читает инструкции из
   assert.deepEqual((await api('account/history')).items,[]);
   await api('account/history/'+session.id,undefined,404);
   assert.deepEqual((await api('account/progress')).completed,{smart:0,feedback:0,time:0,goals:0,pdca:0,delegation:0});
+  for (const topic of ['delegation','pdca','goals','time','feedback']) {
+    assert.equal((await api('skills/sessions',{topic},201)).topic,topic);
+  }
 });
 
-test('Две завершённые тренировки по SMART открывают все блоки, пилот входит сразу', () => {
-  const pilot = {fullName:'Тестовый Пилот'};
+test('Для доступа к упражнениям не требуется история прохождений', () => {
   const employee = {fullName:'Тестовый Сотрудник'};
-  let smart = 0;
   const topics = ['feedback','time','goals','pdca','delegation'];
-  const practice = new SkillPractice(() => {}, () => {}, {
-    completedCount: topic => { assert.equal(topic,'smart'); return smart; }
-  }, {feedbackInstruction:instruction,timeEnabled:true,isPilot:person => person === pilot});
-
-  for (const topic of topics) assert.equal(practice.start(topic,'pilot',pilot,'pilot',{key:'test'}).topic,topic);
-  for (smart of [0,1]) {
-    for (const topic of topics) assert.throws(()=>practice.start(topic,'employee',employee,'employee',{key:'test'}),{status:403});
-  }
-  smart = 2;
+  const practice = new SkillPractice(() => {}, () => {}, {}, {feedbackInstruction:instruction,timeEnabled:true});
   for (const topic of [...topics].reverse()) {
     assert.equal(practice.start(topic,'employee',employee,'employee',{key:'test'}).topic,topic);
   }
