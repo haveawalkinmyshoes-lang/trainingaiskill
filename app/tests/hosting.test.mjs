@@ -17,7 +17,9 @@ test('Публичный сервер: healthcheck, HTTPS-cookie, закрыты
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>{if(previous===undefined)delete process.env.PUBLIC_URL;else process.env.PUBLIC_URL=previous;server.closeAllConnections();server.close();});
   const origin=`http://127.0.0.1:${server.address().port}`;
-  assert.equal((await fetch(origin+'/healthz')).status,200);
+  const health=await fetch(origin+'/healthz');
+  assert.equal(health.status,200);
+  assert.equal((await health.json()).statisticsEmptyAtStartup,true);
   assert.equal((await fetch(origin+'/api/bootstrap')).status,403);
   const r=await fetch(origin+'/api/bootstrap',{headers:{Host:'trainer.example'}});
   assert.equal(r.status,200);assert.match(r.headers.get('set-cookie'),/; Secure/);

@@ -73,6 +73,18 @@ export class SmartStats{
     }
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
+  isEmpty() {
+    return !this.db.prepare(`SELECT 1 FROM trainings
+      UNION ALL SELECT 1 FROM ratings
+      UNION ALL SELECT 1 FROM skill_attempts
+      UNION ALL SELECT 1 FROM skill_completions
+      UNION ALL SELECT 1 FROM skill_ratings
+      UNION ALL SELECT 1 FROM rating_alerts
+      UNION ALL SELECT 1 FROM intro_tour_visits
+      UNION ALL SELECT 1 FROM site_visits
+      UNION ALL SELECT 1 FROM site_visit_exports
+      LIMIT 1`).get();
+  }
   identity(employee,owner){const fullName=(employee?.fullName||'Локальный участник').normalize('NFKC').trim().replace(/\s+/g,' ');return {id:employee?.fullName?fullName.toLowerCase().replaceAll('ё','е'):'local:'+owner,name:fullName.split(' ').slice(0,2).join(' ')};}
   recordSiteLogin(visitId, employee, now=Date.now()) {
     this.db.prepare('INSERT INTO site_visits(id,employee_id,started_at,last_seen_at) VALUES (?,?,?,?)')
@@ -82,21 +94,6 @@ export class SmartStats{
     if (!Number.isInteger(elapsed) || elapsed<0 || elapsed>30_000) throw fail('Некорректная длительность посещения');
     this.db.prepare(`UPDATE site_visits SET active_ms=active_ms+MAX(0,MIN(?,?-last_seen_at)),
       last_seen_at=MAX(last_seen_at,?) WHERE id=?`).run(elapsed,now,now,visitId);
-  }
-  restoreSiteVisitSnapshot(visits) {
-    if (this.db.prepare('SELECT 1 FROM site_visits LIMIT 1').get()) return 0;
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const insert = this.db.prepare('INSERT INTO site_visits(id,employee_id,started_at,last_seen_at,active_ms) VALUES (?,?,?,?,?)');
-      for (const {id,employee,startedAt,duration} of visits) {
-        insert.run(id,this.identity(employee).id,startedAt,startedAt+duration,duration);
-      }
-      this.db.exec('COMMIT');
-      return visits.length;
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
   }
   siteVisits(people) {
     const rows = this.db.prepare(`WITH ranked AS (SELECT employee_id AS employeeId, started_at AS lastAt, active_ms AS lastDuration,
