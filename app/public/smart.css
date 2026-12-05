@@ -247,6 +247,20 @@ button, input, select, textarea, .rating-star, .otp-cell {
   min-width: 700px;
 }
 
+.site-visits > summary {
+  padding: 12px 0;
+  cursor: pointer;
+}
+
+.site-visits > summary h2 {
+  display: inline;
+  margin: 0;
+}
+
+.site-visits .site-visits-actions {
+  margin-top: 16px;
+}
+
 .analytics-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);

@@ -607,7 +607,7 @@ function resendCountdown(seconds=60){
 $('login-form').addEventListener('submit',async event=>{
   event.preventDefault();const button=$('login-submit');button.disabled=true;$('login-message').classList.remove('error');$('login-message').textContent=waitingForCode?'Проверяем код…':'Проверяем ФИО…';
   $('otp-entry').classList.remove('invalid');$('otp-entry').classList.toggle('verifying',waitingForCode);
-  try{const result=await api(waitingForCode?'auth/verify':'auth/login',waitingForCode?{code:$('login-code').value.trim()}:{fullName:$('login-full-name').value.trim()});if(result.verificationRequired){codeScreen(true);resendCountdown(result.resendAfter);$('login-message').textContent=result.message;return;}if(waitingForCode){$('otp-entry').classList.remove('verifying');$('otp-entry').classList.add('accepted');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,180));}state.csrf=result.csrf;sessionStorage.removeItem('nt-current-session');state.session=null;$('login-full-name').value='';codeScreen(false);await init();}
+  try{const result=await api(waitingForCode?'auth/verify':'auth/login',waitingForCode?{code:$('login-code').value.trim()}:{fullName:$('login-full-name').value.trim()});if(result.verificationRequired){codeScreen(true);resendCountdown(result.resendAfter);$('login-message').textContent=result.message;return;}if(waitingForCode){$('otp-entry').classList.remove('verifying');$('otp-entry').classList.add('accepted');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,180));}state.csrf=result.csrf;sessionStorage.removeItem('nt-current-session');state.session=null;$('login-full-name').value='';codeScreen(false);replaceNavigation('topics');await init();}
   catch(error){$('login-message').classList.add('error');$('login-message').textContent=error.message;if(waitingForCode)$('otp-entry').classList.add('invalid');}
   finally{button.disabled=false;$('otp-entry').classList.remove('verifying');}
 });
@@ -831,6 +831,7 @@ function renderAnalytics({totals,analytics,siteVisitSummary}) {
   ]);
 }
 async function openStatistics(record=true){if(state.busy&&record)return;showView('statistics',record);$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
+  $('site-visits').open=false;
   $('statistics-status').textContent='';
   if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}
   if(state.statistics.adminAuthorized)await loadStatistics();

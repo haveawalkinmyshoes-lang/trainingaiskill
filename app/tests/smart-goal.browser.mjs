@@ -184,10 +184,11 @@ try{
 
   const anotherBrowser=await browser.newPage();
   await anotherBrowser.goto('data:text/html,<title>Предыдущая страница</title>');
-  await anotherBrowser.goto(page.url());
+  await anotherBrowser.goto(new URL('/#/admin',page.url()).href);
   await anotherBrowser.locator('#login-full-name').fill('Сидорова Анна');
   await anotherBrowser.locator('#login-submit').click();
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
+  assert.equal(new URL(anotherBrowser.url()).hash,'#/skills');
   assert(await anotherBrowser.locator('#intro-tour').isHidden());
   for (const topic of ['smart','feedback','time','goals','pdca','delegation']) {
     const action = anotherBrowser.locator('#enter-'+topic);
@@ -608,6 +609,23 @@ try{
   await page.locator('#statistics-code').fill('wrong');await page.locator('#statistics-login button').click();await page.waitForFunction(()=>document.querySelector('#statistics-status').textContent.replace(/\u00a0/g,' ').includes('не подошел'));
   await page.locator('#statistics-code').fill(analyticsCode(secret));await page.locator('#statistics-login button').click();await page.locator('#statistics-content').waitFor({state:'visible'});
   const overview=page.getByRole('region',{name:'Сводная аналитика'});
+  const siteVisits=page.locator('#site-visits');
+  const visitsSummary=siteVisits.locator('summary');
+  const visits=siteVisits.locator('#site-visits-rows tr');
+  const visitsButton=siteVisits.locator('#site-visits-export-reset');
+  assert.equal(await siteVisits.evaluate(node=>node.open),false);
+  assert(await visitsButton.isHidden());
+  assert(await siteVisits.evaluate(node=>{
+    const metrics=document.getElementById('statistics-totals');
+    return Boolean(metrics.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING);
+  }));
+  await visitsSummary.click();
+  await visitsButton.waitFor();
+  assert(await siteVisits.evaluate(node=>{
+    const button=node.querySelector('#site-visits-export-reset').getBoundingClientRect();
+    const table=node.querySelector('.stats-table-wrap').getBoundingClientRect();
+    return button.top-table.bottom>=16;
+  }));
   assert.equal(await overview.locator('#analytics-exercise-rows tr').count(),6);
   assert.deepEqual(await overview.locator('#analytics-exercise-rows tr').first().locator('td').allTextContents(),['1','1']);
   assert.deepEqual((await overview.locator('#analytics-rating-rows dd').allTextContents()).map(text=>text.replace(/\u00a0/g,' ')),['5 / 5','4 / 5','0 / 10']);
@@ -632,17 +650,17 @@ try{
   await period.selectOption('7');
   assert(await positionsMatch());
   await period.selectOption('all');
+  assert.equal(await siteVisits.evaluate(node=>node.open),true);
   assert.match(await page.locator('#statistics-rows').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Петров Иван/);assert.equal(app.stats.report().totals.ratings,1);assert.equal(app.stats.report().totals.completed,1);
   assert.equal(await page.locator('.employee-suggestion-text').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),improvement);assert.equal(await page.locator('.employee-suggestion-text').locator('уточнения').count(),0);
   await auditTypography(page,'statistics');
   const download=page.waitForEvent('download');await page.locator('#statistics-excel').click();await (await download).saveAs('outputs/smart-goal-2026-12-02/statistics.xlsx');
-  const visits=page.locator('#site-visits-rows tr');
   assert.equal(await visits.count(),4);
   assert.equal(await visits.filter({hasText:'Зотов Максим'}).locator('td').last().innerText(),'0');
   assert.equal(await visits.filter({hasText:'Петров Иван Сергеевич'}).locator('td').last().innerText(),'1');
   const visitExport=page.waitForEvent('download');
   page.once('dialog',dialog=>dialog.accept());
-  await page.locator('#site-visits-export-reset').click();
+  await visitsButton.click();
   assert.equal((await visitExport).suggestedFilename(),'site-visits.xlsx');
   await page.getByText('Excel скачан. Статистика посещений сброшена.').waitFor();
   assert.deepEqual(await visits.locator('td:last-child').allTextContents(),['0','0','0','0']);
@@ -651,6 +669,7 @@ try{
   await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-desktop.png',fullPage:true,animations:'disabled'});
   await page.reload();
   await page.locator('#statistics-content').waitFor({state:'visible'});
+  assert(await visitsButton.isHidden());
   await page.goBack();
   await returnToSkills.click();
   await page.locator('#topics-view').waitFor({state:'visible'});

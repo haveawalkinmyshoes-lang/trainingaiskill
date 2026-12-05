@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=analytics-summary-1">
-  <script type="module" src="/app.js?v=analytics-summary-1"></script>
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/smart.css?v=analytics-visits-1">
+  <script type="module" src="/app.js?v=analytics-visits-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -500,21 +500,22 @@
           </div>
         </div>
       </section>
-      <section class="section-block" aria-labelledby="site-visits-title">
-        <h2 id="site-visits-title">Посещаемость</h2>
+      <div id="statistics-totals" class="statistics-totals" role="group" aria-label="Основные показатели"></div>
+      <details id="site-visits" class="section-block site-visits">
+        <summary><h2 id="site-visits-title">Посещаемость по сотрудникам</h2></summary>
         <p class="small-note">За всё время после последнего сброса. Учитывается время, когда вкладка тренажёра видима.</p>
         <div class="stats-table-wrap"><table class="stats-table site-visits-table">
           <thead><tr><th scope="col">ФИО</th><th scope="col">Последний вход</th><th scope="col">Среднее время на сайте</th><th scope="col">Время последнего посещения</th><th scope="col">Всего входов</th></tr></thead>
           <tbody id="site-visits-rows"></tbody>
         </table></div>
         <p id="site-visits-empty" hidden>Список допуска пуст.</p>
-        <div class="rating-actions"><button id="site-visits-export-reset" type="button" class="primary-button">Скачать и сбросить статистику</button></div>
+        <div class="rating-actions site-visits-actions"><button id="site-visits-export-reset" type="button" class="primary-button">Скачать и сбросить статистику</button></div>
         <p id="site-visits-status" role="status"></p>
-      </section>
+      </details>
       <p class="small-note" id="statistics-legend">Начато — получена хотя бы одна рекомендация тренера.<br>
         Завершено — сотрудник закончил тренировку.<br>
         Показатель «Цель корректна» относится к постановке задач.</p>
-      <div id="statistics-totals" class="statistics-totals"></div><div class="stats-table-wrap"><table class="stats-table"><caption>Прохождения и оценки сотрудников</caption><thead><tr><th scope="col">Фамилия Имя</th><th scope="col">Начато</th><th scope="col">Завершено</th><th scope="col">Цель корректна</th><th scope="col">Не завершено</th><th scope="col">Анкет</th><th scope="col">Средняя польза</th><th scope="col">Среднее качество ОС</th><th scope="col">Последняя попытка</th></tr></thead><tbody id="statistics-rows"></tbody></table></div><p id="statistics-empty" hidden>За выбранный период прохождений пока нет.</p>
+      <div class="stats-table-wrap"><table class="stats-table"><caption>Прохождения и оценки сотрудников</caption><thead><tr><th scope="col">Фамилия Имя</th><th scope="col">Начато</th><th scope="col">Завершено</th><th scope="col">Цель корректна</th><th scope="col">Не завершено</th><th scope="col">Анкет</th><th scope="col">Средняя польза</th><th scope="col">Среднее качество ОС</th><th scope="col">Последняя попытка</th></tr></thead><tbody id="statistics-rows"></tbody></table></div><p id="statistics-empty" hidden>За выбранный период прохождений пока нет.</p>
       <section class="section-block" aria-labelledby="exercise-time-title">
         <h2 id="exercise-time-title">Время на упражнения</h2>
         <p class="small-note">Время от открытия до завершения тренировки. Прочерк означает, что длительность не записана.</p>
