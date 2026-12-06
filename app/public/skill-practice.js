@@ -84,7 +84,7 @@ function readPlan(sheets) {
   return Object.fromEntries(Object.entries(tasks).map(([period, rows]) => [period, rows.join('\n')]));
 }
 
-export function createSkillPractice({api, $, el, show, enter, loading, isBusy, toast, messageRow, createTrainerPreview,renderCriteria, showSkillRating, onComplete,drafts,trainerRequest}) {
+export function createSkillPractice({api, $, el, show, enter, loading, isBusy, toast, messageRow, renderCriteria, showSkillRating, onComplete,drafts,trainerRequest}) {
   let session;
   let progress;
   let pending;
@@ -418,12 +418,8 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     error.hidden = true;
     setBusy(true);
     const scope=draftScope();
-    const preview=preparing ? null : createTrainerPreview($('skill-history'),'Твой Нейротренер · рекомендации',{kind:'feedback-review'});
     try {
-      const response = await trainerRequest(`skills/sessions/${session.id}/${step}`, {...input, requestId},preview?.update);
-      const finalTurn = response.history.at(-1);
-      await preview?.finish([finalTurn?.reply,finalTurn?.review].filter(Boolean).join('\n\n'));
-      session = response;
+      session = await trainerRequest(`skills/sessions/${session.id}/${step}`, {...input, requestId});
       drafts.clear(scope);
       pending = undefined;
       form.reset();
@@ -433,7 +429,6 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
       error.textContent = failure.message;
       error.hidden = false;
     } finally {
-      preview?.remove();
       setBusy(false);
       if (!$('skill-view').hidden) focusInput();
     }

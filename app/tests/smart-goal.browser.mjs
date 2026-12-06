@@ -83,8 +83,10 @@ await writeFile(smartPromptPath,fixtureMethodology,'utf8');
 await writeFile(feedbackInstructionFile,'Помоги подготовиться к рабочему разговору.','utf8');
 let calls=0;
 let imageCalls=0, voiceCalls=0;
-const firstReview = Promise.withResolvers();
-const delegationReview = Promise.withResolvers();
+const smartReviewStarted = Promise.withResolvers();
+const finishSmartReview = Promise.withResolvers();
+const delegationReviewStarted = Promise.withResolvers();
+const finishDelegationReview = Promise.withResolvers();
 const secret='browser-test-bridge-secret-long-enough';
 const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPath,feedbackInstructionFile,statsPath:':memory:',bridgeSettings:{token:secret},accessRequired:true,employeeAllowlist:[{fullName:'Петров Иван Сергеевич'},{fullName:'Сидорова Анна'},{fullName:'Грачев Антон'},{fullName:'Зотов Максим'}],connection:{key:'fixture-not-real'},transcribeSmartAudio:async(_connection,audio)=>{
   voiceCalls++;assert.equal(audio.mime,'audio/webm');assert(audio.bytes.length>4);
@@ -98,12 +100,11 @@ const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPat
   if(name==='trainer_delegation') {
     assert.equal(input.stage,'review');
     assert.match(input.initialExchange.question,/согласовать изменения/);
-    const result={onTopic:true,steps:Object.fromEntries(schema.properties.steps.required.map(key=>[
+    delegationReviewStarted.resolve();
+    await finishDelegationReview.promise;
+    return {onTopic:true,steps:Object.fromEntries(schema.properties.steps.required.map(key=>[
       key,{met:key!=='understanding',observation:'Договорённость обозначена.',improvement:key==='understanding'?'Попроси назвать первый шаг.':''}
     ])),priority:'Уточни первый шаг.'};
-    transport.onDelta('{"onTopic":true,"steps":{"outcome":'+JSON.stringify(result.steps.outcome)+',');
-    await delegationReview.promise;
-    return result;
   }
   if(name==='smart_image_goals'){
     imageCalls++;assert.match(transport.image,/^data:image\/png;base64,/);
@@ -126,12 +127,11 @@ const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPat
       : {onTopic:true,good:'Теперь понятны состав отчёта, его назначение и источник данных.',improve:'',recommendation:'Используй состав отчёта как чек-лист.',criteria:reportCompleteCriteria};
   }
   calls++;const accepted=input.history[0].text.includes('корректная');
-  const result=feedback(accepted);if(input.answerNumber>=2)result.criteria.M={met:true,reason:'В формулировке есть измеримый показатель.',recommendation:''};
   if(input.history.at(-1).text==='Хочу быстрее отвечать клиентам') {
-    transport.onDelta('{"onTopic":true,"good":'+JSON.stringify(result.good)+',');
-    await firstReview.promise;
+    smartReviewStarted.resolve();
+    await finishSmartReview.promise;
   }
-  return result;
+  const result=feedback(accepted);if(input.answerNumber>=2)result.criteria.M={met:true,reason:'В формулировке есть измеримый показатель.',recommendation:''};return result;
 }});
 app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
 await mkdir('outputs/smart-goal-2026-12-02',{recursive:true});
@@ -276,14 +276,13 @@ try{
   assert(await anotherBrowser.locator('#skill-finish').isHidden());
   assert.equal(await anotherBrowser.locator('#delegation-criteria .smart-met').count(),0);
   await anotherBrowser.locator('#skill-message').fill('Можешь самостоятельно согласовать мелкие правки.');
+  const delegationMessages = anotherBrowser.locator('#skill-history .message-row.character');
+  const countBeforeReview = await delegationMessages.count();
   await anotherBrowser.getByRole('button',{name:'Ответить коллеге'}).click();
-  const pendingDelegation=anotherBrowser.locator('#skill-history [data-trainer-preview]');
-  await pendingDelegation.waitFor();
-  await anotherBrowser.waitForFunction(()=>document.querySelector('#skill-history [data-trainer-preview] .message-text')?.textContent.includes('Результат:'));
-  assert.equal(await anotherBrowser.locator('#delegation-criteria .smart-met').count(),0);
-  delegationReview.resolve();
+  await delegationReviewStarted.promise;
+  assert.equal(await delegationMessages.count(),countBeforeReview);
+  finishDelegationReview.resolve();
   await anotherBrowser.locator('#delegation-criteria .smart-open').waitFor();
-  assert.equal(await pendingDelegation.count(),0);
   assert.equal(await anotherBrowser.locator('#delegation-criteria .smart-met').count(),4);
   await anotherBrowser.locator('#skill-finish').click();
   await anotherBrowser.locator('#rating-section').waitFor();
@@ -553,24 +552,12 @@ try{
   assert.equal(await page.locator('#messages .message-row').count(),0);
 
   async function send(text,answer){await page.locator('#message-input').fill(text);await page.locator('#send-message').click();await page.waitForFunction(n=>document.querySelector('#answer-count').textContent.replace(/\u00a0/g,' ')===`Ответы тренера: ${n}`,answer);}
-  await page.evaluate(()=>{
-    window.previewLengths=[];
-    const messages=document.getElementById('messages');
-    const observer=new MutationObserver(()=>{
-      const text=messages.querySelector('[data-trainer-preview] .message-text')?.textContent;
-      if (text) window.previewLengths.push(text.length);
-    });
-    observer.observe(messages,{childList:true,subtree:true});
-  });
-  const sendingFirstReview=send('Хочу быстрее отвечать клиентам',1);
-  const pendingReview=page.locator('#messages [data-trainer-preview]');
-  await pendingReview.waitFor();
-  await page.waitForFunction(()=>document.querySelector('#messages [data-trainer-preview] .message-text')?.textContent.includes('Привет!'));
-  assert(await page.evaluate(()=>new Set(window.previewLengths).size>=2));
-  assert.match(await page.locator('#answer-count').innerText(),/0$/);
-  firstReview.resolve();
-  await sendingFirstReview;
-  assert.equal(await pendingReview.count(),0);
+  await page.locator('#message-input').fill('Хочу быстрее отвечать клиентам');
+  await page.locator('#send-message').click();
+  await smartReviewStarted.promise;
+  assert.equal(await page.locator('#messages .message-row.character').count(),0);
+  finishSmartReview.resolve();
+  await page.locator('#messages .message-row.character').first().waitFor();
   await page.reload();await page.locator('#chat-view').waitFor({state:'visible'});assert.match(await page.locator('#messages').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Хочу быстрее отвечать клиентам/);
   assert.equal(await page.locator('.message-row.user .message-text').first().textContent(),'Хочу быстрее отвечать клиентам');
   assert((await page.locator('.message-row.character .message-text').first().evaluate(node=>node.textContent.replace(/\u00a0/g,' '))).startsWith('Привет! Давай без воды, по делу!'));assert.equal(await page.locator('.message-row.character .message-text strong').first().evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Привет!');

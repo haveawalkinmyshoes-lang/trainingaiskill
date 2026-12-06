@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { object } from './ai.mjs';
-import {reviewStream} from './response-stream.mjs';
 import {criterionStatus,levelSchema,resultScore,rubricInstruction} from './practice-feedback.mjs';
 const timeInstruction = readFileSync(new URL('../time-coach.txt', import.meta.url), 'utf8').trim();
 const builtInOkrInstruction = readFileSync(new URL('../okr-coach.txt', import.meta.url), 'utf8').trim();
@@ -41,15 +40,15 @@ const timeSchema = object({
   toolsReview:{type:'string'}, review:{type:'string'}, priority:{type:'string'}
 });
 
-function formatTimeReview(result, partial=false) {
+function formatTimeReview(result) {
   const sections = [];
   for (const [key,label] of Object.entries(periods)) {
     const text = result?.[key];
-    if (typeof text !== 'string' || !text.trim()) return partial ? sections.join('\n\n') : '';
+    if (typeof text !== 'string' || !text.trim()) return '';
     sections.push(label + ': ' + text.trim());
   }
   if (typeof result.toolsReview !== 'string' || !result.toolsReview.trim() ||
-      !timeTools.every(tool => typeof result.used?.[tool] === 'boolean')) return partial ? sections.join('\n\n') : '';
+      !timeTools.every(tool => typeof result.used?.[tool] === 'boolean')) return '';
   const count = timeTools.filter(tool => result.used[tool]).length;
   sections.push('Инструменты · применено ' + count + ', нужно минимум 3. ' + result.toolsReview.trim());
   return sections.join('\n\n');
@@ -97,24 +96,19 @@ export function goalReviewText(text) {
     .replace(/\bOKR\b/gi,'план');
 }
 
-function formatReview(result, headings, partial=false) {
-  const priority = typeof result?.priority === 'string' && result.priority.trim();
-  if (result?.onTopic !== true || (!partial && !priority)) return '';
+function formatReview(result, headings) {
+  if (result?.onTopic !== true || typeof result.priority !== 'string' || !result.priority.trim()) return '';
   const review = ['Хорошая работа, вот мои рекомендации:'];
   const criteria = {};
   for (const [key,label] of Object.entries(headings)) {
     const item = result.steps?.[key];
-    if (typeof item?.met !== 'boolean' || typeof item.observation !== 'string' || !item.observation.trim() || typeof item.improvement !== 'string') {
-      if (partial) break;
-      return '';
-    }
+    if (typeof item?.met !== 'boolean' || typeof item.observation !== 'string' || !item.observation.trim() || typeof item.improvement !== 'string') return '';
     const reason = reviewText(item.observation.trim());
     const recommendation = reviewText(item.improvement.trim());
     criteria[key] = {...criterionStatus(item.level,item.met), reason, recommendation};
     review.push(`${label}: ${sentenceContinuation(reason)}${recommendation ? ' ' + recommendation : ''}`);
   }
-  if (partial && review.length === 1) return '';
-  if (priority) review.push('Приоритет для доработки: ' + sentenceContinuation(reviewText(priority)));
+  review.push('Приоритет для доработки: ' + sentenceContinuation(reviewText(result.priority)));
   return {review:review.join('\n\n'), criteria};
 
   function reviewText(text) {
@@ -233,7 +227,7 @@ export class SkillPractice {
     }
   }
 
-  async turn(session, input, onPreview) {
+  async turn(session, input) {
     const { message, context, requestId } = input ?? {};
     if (typeof requestId !== 'string' || !requestId || requestId.length > 100) throw fail('Не задан идентификатор сообщения.');
     const previous = session.requests.get(requestId);
@@ -265,17 +259,12 @@ export class SkillPractice {
       };
       const instruction = instructions[session.topic]+(roleplay?'':'\n\n'+rubricInstruction+
         (!headings?'\nВ toolLevels оцени фактическое применение каждого инструмента. Учитывай минимум три применённых инструмента. В priority дай одну приоритетную правку плана.':''));
-      const progress = reviewStream(roleplay ? undefined : onPreview,fields=>{
-        if (fields.onTopic !== true) return '';
-        if (headings) return formatReview(fields,headings,true)?.review;
-        return formatTimeReview(fields,true);
-      });
       const result = await this.call(session.connection, instruction, {
         situation, ...(feedback ? {clarifications:session.clarifications} : {}),
         ...(delegation ? {stage:roleplay?'roleplay':'review',initialExchange:session.history[0] ?? null} : {}),
         history:session.history.slice(-6), message:message.trim()
       }, roleplay ? colleagueQuestionSchema : dialogueSchemas[session.topic] || timeSchema,
-      roleplay ? 'trainer_delegation_question' : 'trainer_' + session.topic, undefined, progress);
+      roleplay ? 'trainer_delegation_question' : 'trainer_' + session.topic);
       if (result?.onTopic === false) {
         const prompts = {
           feedback:'Напиши дословно, что ты скажешь собеседнику.',

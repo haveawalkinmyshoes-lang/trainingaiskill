@@ -1,5 +1,3 @@
-import {readProviderStream} from './response-stream.mjs';
-
 const string = {type:'string'};
 export const object = properties => ({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 const providerCodes=new Set(['credit_balance_exhausted','organization_spend_limit_exceeded','project_spend_limit_exceeded','organization_usage_limit_exceeded','insufficient_quota','billing_hard_limit_reached','billing_not_active','rate_limit_exceeded','slow_down','rate_limit_error']);
@@ -29,7 +27,6 @@ export async function structuredCall(connection, instruction, data, schema, name
   if(sol&&!['low','medium','high','xhigh','max'].includes(effort))throw apiFailure('Для gpt-6.1-sol укажите reasoning effort: low, medium, high, xhigh или max.','request');
   const body = chat ? {model:connection.model,messages,max_completion_tokens:outputLimit,response_format:{type:'json_schema',json_schema:{name,strict:true,schema}},...(sol?{reasoning_effort:effort}:{})} :
     {model:connection.model,input:messages,store:false,max_output_tokens:outputLimit,text:{format},...(sol?{reasoning:{effort}}:{})};
-  if (transport.onDelta) body.stream = true;
   let response;
   try {
     response = await fetchImpl(connection.base.replace(/\/$/,'')+(chat?'/chat/completions':'/responses'), {
@@ -61,9 +58,7 @@ export async function structuredCall(connection, instruction, data, schema, name
     const map={401:'API не принял ключ. Проверьте его в настройках.',403:'Нет доступа к выбранной модели или API.',429:'API сообщил о лимите запросов или баланса. Повторите позже.',400:'API не принял запрос. Проверьте модель и поддержку JSON Schema.',404:'Не найдена модель или адрес API.'};
     throw apiFailure(map[response.status] || `Ошибка сервиса ИИ (${response.status}). Ход не сохранен.`,({401:'authentication',403:'access',400:'request',404:'not_found'})[response.status]||'provider',response.status);
   }
-  const result=transport.onDelta && response.headers?.get('content-type')?.includes('text/event-stream')
-    ? await readProviderStream(response.body,chat,transport.onDelta)
-    : await response.json();
+  const result=await response.json();
   if(typeof transport.onUsage==='function'&&result.usage)transport.onUsage(result.usage);
   let raw;
   if (chat) {
