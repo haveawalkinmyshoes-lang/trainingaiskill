@@ -420,7 +420,10 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     const scope=draftScope();
     const preview=preparing ? null : createTrainerPreview($('skill-history'),'Твой Нейротренер · рекомендации',{kind:'feedback-review'});
     try {
-      session = await trainerRequest(`skills/sessions/${session.id}/${step}`, {...input, requestId},preview?.update);
+      const response = await trainerRequest(`skills/sessions/${session.id}/${step}`, {...input, requestId},preview?.update);
+      const finalTurn = response.history.at(-1);
+      await preview?.finish([finalTurn?.reply,finalTurn?.review].filter(Boolean).join('\n\n'));
+      session = response;
       drafts.clear(scope);
       pending = undefined;
       form.reset();

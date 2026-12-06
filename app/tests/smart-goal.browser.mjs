@@ -279,7 +279,7 @@ try{
   await anotherBrowser.getByRole('button',{name:'Ответить коллеге'}).click();
   const pendingDelegation=anotherBrowser.locator('#skill-history [data-trainer-preview]');
   await pendingDelegation.waitFor();
-  assert.match(await pendingDelegation.innerText(),/Результат:/);
+  await anotherBrowser.waitForFunction(()=>document.querySelector('#skill-history [data-trainer-preview] .message-text')?.textContent.includes('Результат:'));
   assert.equal(await anotherBrowser.locator('#delegation-criteria .smart-met').count(),0);
   delegationReview.resolve();
   await anotherBrowser.locator('#delegation-criteria .smart-open').waitFor();
@@ -553,10 +553,20 @@ try{
   assert.equal(await page.locator('#messages .message-row').count(),0);
 
   async function send(text,answer){await page.locator('#message-input').fill(text);await page.locator('#send-message').click();await page.waitForFunction(n=>document.querySelector('#answer-count').textContent.replace(/\u00a0/g,' ')===`Ответы тренера: ${n}`,answer);}
+  await page.evaluate(()=>{
+    window.previewLengths=[];
+    const messages=document.getElementById('messages');
+    const observer=new MutationObserver(()=>{
+      const text=messages.querySelector('[data-trainer-preview] .message-text')?.textContent;
+      if (text) window.previewLengths.push(text.length);
+    });
+    observer.observe(messages,{childList:true,subtree:true});
+  });
   const sendingFirstReview=send('Хочу быстрее отвечать клиентам',1);
   const pendingReview=page.locator('#messages [data-trainer-preview]');
   await pendingReview.waitFor();
-  assert.match(await pendingReview.innerText(),/Привет!/);
+  await page.waitForFunction(()=>document.querySelector('#messages [data-trainer-preview] .message-text')?.textContent.includes('Привет!'));
+  assert(await page.evaluate(()=>new Set(window.previewLengths).size>=2));
   assert.match(await page.locator('#answer-count').innerText(),/0$/);
   firstReview.resolve();
   await sendingFirstReview;

@@ -386,9 +386,22 @@ function messageRow(message, label) {
 }
 function createTrainerPreview(container, label, presentation) {
   let row;
-  return {
-    update(text) {
-      const message={role:'coach',text,...presentation};
+  let characters = [];
+  let visible = 0;
+  let timer;
+  let finishBy;
+  let onFinish;
+  const interval = 24;
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function showNextCharacters() {
+    timer = undefined;
+    const remaining = characters.length-visible;
+    if (remaining > 0) {
+      const ticks = finishBy ? Math.max(1,Math.ceil((finishBy-performance.now())/interval)) : 42;
+      const count = reduceMotion || document.hidden ? remaining : Math.ceil(remaining/ticks);
+      visible += count;
+      const message={role:'coach',text:characters.slice(0,visible).join(''),...presentation};
       if (row) row.querySelector('.message-text').replaceWith(messageText(message));
       else {
         row=messageRow(message,label);
@@ -396,8 +409,35 @@ function createTrainerPreview(container, label, presentation) {
         container.append(row);
         row.scrollIntoView({block:'nearest'});
       }
+    }
+    if (visible < characters.length) timer=setTimeout(showNextCharacters,interval);
+    else onFinish?.();
+  }
+
+  function update(text) {
+    const next = Array.from(text);
+    let unchanged = 0;
+    while (unchanged < visible && unchanged < next.length && characters[unchanged] === next[unchanged]) unchanged++;
+    visible = unchanged;
+    characters = next;
+    if (timer === undefined) showNextCharacters();
+  }
+
+  return {
+    update,
+    finish(text) {
+      if (!row || !text) return;
+      finishBy=performance.now()+650;
+      return new Promise(resolve=>{
+        onFinish=resolve;
+        update(text);
+      });
     },
-    remove() { row?.remove(); }
+    remove() {
+      clearTimeout(timer);
+      row?.remove();
+      onFinish?.();
+    }
   };
 }
 function renderChat(){
@@ -659,7 +699,7 @@ async function init(){
     historyCache = await makeHistoryCache(catalog.introTourKey,catalog.historyCacheKey).catch(()=>null);
     historyGeneration = catalog.statistics.generation;
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js?v=trainer-stream-1');
+      const {createSkillPractice} = await import('/skill-practice.js?v=trainer-typing-1');
       skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, createTrainerPreview,renderCriteria, showSkillRating, onComplete:rememberCompletion,drafts,trainerRequest});
     }
     skillUI?.updateProgress(catalog.skillProgress);
@@ -720,7 +760,12 @@ $('message-form').onsubmit=async event=>{
   const scope=smartDraftScope();
   const answer=state.session.answers+1;
   const preview=createTrainerPreview($('messages'),undefined,{answer});
-  try{acceptSession(await trainerRequest(`smart/sessions/${state.session.id}/turn`,{message,requestId},preview.update));drafts.clear(scope);state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();}
+  try{
+    const response=await trainerRequest(`smart/sessions/${state.session.id}/turn`,{message,requestId},preview.update);
+    await preview.finish(response.history.at(-1)?.text);
+    acceptSession(response);
+    drafts.clear(scope);state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();
+  }
   catch(error){$('message-error').textContent=error.message;$('message-error').hidden=false;toast(error.message);}
   finally{preview.remove();busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };
