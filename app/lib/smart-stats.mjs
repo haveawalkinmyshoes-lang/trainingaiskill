@@ -1,8 +1,11 @@
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
 import path from 'node:path';
+import {randomUUID} from 'node:crypto';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const average=values=>values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length*100)/100:null;
+const statisticsTables=['ratings','skill_ratings','rating_alerts','practice_checks','trainings','skill_attempts',
+  'skill_completions','intro_tour_visits','site_visits','site_visit_exports','performance_samples'];
 function periodStart(period) {
   if (!['7','30','90','all'].includes(period)) throw fail('Неизвестный период');
   return period === 'all' ? 0 : Date.now()-Number(period)*86400000;
@@ -67,7 +70,9 @@ export class SmartStats{
     );
     CREATE INDEX IF NOT EXISTS performance_samples_by_date ON performance_samples(recorded_at);
     CREATE INDEX IF NOT EXISTS skill_completions_by_employee ON skill_completions(employee_id, topic);
-    CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);`);
+    CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);
+    CREATE TABLE IF NOT EXISTS statistics_state (id INTEGER PRIMARY KEY CHECK(id=1), generation TEXT NOT NULL);`);
+    this.db.prepare('INSERT OR IGNORE INTO statistics_state(id,generation) VALUES (1,?)').run(randomUUID());
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
     for (const table of ['ratings','skill_ratings']) {
       if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some(column=>column.name==='recommendation')) {
@@ -84,18 +89,24 @@ export class SmartStats{
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
   isEmpty() {
-    return !this.db.prepare(`SELECT 1 FROM trainings
-      UNION ALL SELECT 1 FROM ratings
-      UNION ALL SELECT 1 FROM skill_attempts
-      UNION ALL SELECT 1 FROM skill_completions
-      UNION ALL SELECT 1 FROM skill_ratings
-      UNION ALL SELECT 1 FROM rating_alerts
-      UNION ALL SELECT 1 FROM intro_tour_visits
-      UNION ALL SELECT 1 FROM site_visits
-      UNION ALL SELECT 1 FROM site_visit_exports
-      UNION ALL SELECT 1 FROM practice_checks
-      UNION ALL SELECT 1 FROM performance_samples
-      LIMIT 1`).get();
+    return !this.db.prepare(statisticsTables.map(table=>'SELECT 1 FROM '+table).join(' UNION ALL ')+' LIMIT 1').get();
+  }
+  generation() {
+    return this.db.prepare('SELECT generation FROM statistics_state WHERE id=1').get().generation;
+  }
+  clearHistory(expectedGeneration) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      if (this.generation()!==expectedGeneration) throw fail('Статистика уже изменилась. Обнови страницу перед повтором.',409);
+      this.db.exec(statisticsTables.map(table=>'DELETE FROM '+table+';').join('\n'));
+      const generation=randomUUID();
+      this.db.prepare('UPDATE statistics_state SET generation=? WHERE id=1').run(generation);
+      this.db.exec('COMMIT');
+      return generation;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
   identity(employee,owner){const fullName=(employee?.fullName||'Локальный участник').normalize('NFKC').trim().replace(/\s+/g,' ');return {id:employee?.fullName?fullName.toLowerCase().replaceAll('ё','е'):'local:'+owner,name:fullName.split(' ').slice(0,2).join(' ')};}
   recordSiteLogin(visitId, employee, now=Date.now()) {

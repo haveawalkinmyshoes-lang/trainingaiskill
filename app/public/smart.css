@@ -247,6 +247,8 @@ button, input, select, textarea, .rating-star, .otp-cell {
   min-width: 700px;
 }
 
+#statistics-clear-status:empty { display: none; }
+
 .smart-guide-item.practice-partial,
 .time-tool-state.smart-open.practice-partial {
   background: #faf2df;

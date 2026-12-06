@@ -13,7 +13,7 @@ function fetch(url,options={}){
 test('Публичный сервер: healthcheck, HTTPS-cookie, закрытые настройки и изоляция сотрудников',async t=>{
   const previous=process.env.PUBLIC_URL;
   process.env.PUBLIC_URL='https://trainer.example';
-  const {server}=await createApp({statsPath:':memory:',hosted:true,accessRequired:false,connection:{key:'fixture-secret'}});
+  const {server,stats}=await createApp({statsPath:':memory:',hosted:true,accessRequired:false,connection:{key:'fixture-secret'}});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>{if(previous===undefined)delete process.env.PUBLIC_URL;else process.env.PUBLIC_URL=previous;server.closeAllConnections();server.close();});
   const origin=`http://127.0.0.1:${server.address().port}`;
@@ -32,7 +32,8 @@ test('Публичный сервер: healthcheck, HTTPS-cookie, закрыты
   const etag=asset.headers.get('etag');
   assert(etag);
   assert.equal((await fetch(origin+'/smart.css',{headers:{Host:'trainer.example','If-None-Match':etag}})).status,304);
-  assert.equal((await request('account/performance',{kind:'trainer-turn',milliseconds:500})).status,200);
+  assert.equal((await request('account/performance',{kind:'trainer-turn',milliseconds:500,generation:data.statistics.generation})).status,200);
+  assert.equal(stats.performanceSummary('all')['trainer-turn'].median,500);
   assert.equal((await request('account/performance',{kind:'unknown',milliseconds:500})).status,400);
   assert.equal((await request('settings',{})).status,403);
   assert.equal((await request('connection',{})).status,403);

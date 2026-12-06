@@ -8,12 +8,12 @@ const initialGoalPlaceholder = $('message-input').placeholder;
 let skillUI;
 const state={csrf:'',session:null,busy:false,employee:null,connection:null,pending:null,hosted:false};
 let firstScreenObserver,lcp,firstScreenSent=false;
-function performanceSample(kind,duration,csrf=state.csrf) {
+function performanceSample(kind,duration,generation=state.statisticsGeneration) {
   const milliseconds=Math.round(duration);
-  if (!csrf || !Number.isSafeInteger(milliseconds) || milliseconds<0 || milliseconds>180_000) return;
+  if (!state.csrf || !generation || !Number.isSafeInteger(milliseconds) || milliseconds<0 || milliseconds>180_000) return;
   void fetch('/api/account/performance',{
     method:'POST',keepalive:true,credentials:'same-origin',
-    headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({kind,milliseconds})
+    headers:{'Content-Type':'application/json','X-CSRF-Token':state.csrf},body:JSON.stringify({kind,milliseconds,generation})
   }).catch(()=>{});
 }
 if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes('largest-contentful-paint')) {
@@ -34,8 +34,9 @@ document.addEventListener('pointerdown',reportFirstScreen,{capture:true});
 document.addEventListener('keydown',reportFirstScreen,{capture:true});
 async function trainerRequest(path,data) {
   const started=performance.now();
+  const generation=state.statisticsGeneration;
   const result=await api(path,data);
-  performanceSample('trainer-turn',performance.now()-started);
+  performanceSample('trainer-turn',performance.now()-started,generation);
   return result;
 }
 let draftOwner;
@@ -100,6 +101,13 @@ const exerciseTitles = {
 };
 let adminContactEmail = '';
 let historyCache = null;
+let historyGeneration;
+function validateHistoryGeneration(remote) {
+  if (!remote?.generation || remote.generation===historyGeneration) return true;
+  historyCache=null;
+  historyGeneration=remote.generation;
+  return false;
+}
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 async function refreshPracticeCheckpoints() {
   const employee=state.employee;
@@ -262,7 +270,7 @@ async function loadExerciseHistory() {
     const cache = historyCache;
     const [remote,cached] = await Promise.allSettled([api('account/history'),cache?.list()]);
     if (!isCurrent()) return;
-    const entries = new Map((cached.value ?? []).map(item=>[item.id,item]));
+    const entries = new Map((validateHistoryGeneration(remote.value)?cached.value ?? []:[]).map(item=>[item.id,item]));
     for (const item of remote.value?.items ?? []) entries.set(item.id,item);
     if (remote.status==='rejected' && !entries.size) throw remote.reason;
     const sorted = [...entries.values()].sort((a,b)=>(b.finishedAt ?? 0)-(a.finishedAt ?? 0));
@@ -303,6 +311,8 @@ async function openExerciseResult(id,topic) {
     try {
       entry = await api('account/history/'+encodeURIComponent(id));
     } catch (error) {
+      const history=await api('account/history').catch(()=>null);
+      if (!validateHistoryGeneration(history)) throw error;
       entry = await cache?.get(id);
       if (!entry || cache!==historyCache) throw error;
     }
@@ -542,7 +552,7 @@ async function init(){
   document.body.classList.add('auth-checking');
   let showTour = false;
   try{
-    const access=await api('auth/status');state.csrf=access.csrf;state.employee=access.employee;configureLogin(access);
+    const access=await api('auth/status');state.csrf=access.csrf;state.statisticsGeneration=access.statisticsGeneration;state.employee=access.employee;configureLogin(access);
     trackVisibleVisit();
     if(access.required&&!access.employee){showLogin(access.configured?'':'Список сотрудников ещё не загружен. Обратись к организатору.');$('login-submit').disabled=!access.configured;return;}
     $('login-view').hidden=true;document.body.classList.remove('auth-locked');
@@ -551,6 +561,7 @@ async function init(){
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     draftOwner=catalog.introTourKey || (access.required?null:'local');
     historyCache = await makeHistoryCache(catalog.introTourKey,catalog.historyCacheKey).catch(()=>null);
+    historyGeneration = catalog.statistics.generation;
     if (catalog.skillProgress && !skillUI) {
       const {createSkillPractice} = await import('/skill-practice.js?v=practice-pilot-1');
       skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:rememberCompletion,drafts,trainerRequest});
@@ -1028,6 +1039,8 @@ async function loadStatistics(){
     $('statistics-status').textContent='';
     renderAnalytics(data);
     renderPerformance(data.performance);
+    state.statisticsGeneration=data.generation;
+    $('statistics-clear-history').disabled=false;
     const totals=$('statistics-totals');totals.replaceChildren();for(const [label,value]of [['Сотрудников',data.totals.employees],['Начато',data.totals.started],['Завершено',data.totals.completed],['Анкет',data.totals.ratings]]){const card=el('div','statistics-metric');card.append(el('span','',label),el('strong','',metric(value)));totals.append(card);}
     await Promise.all(statisticsSections.map(loadStatisticsSection));
   }catch(error){if (request===statisticsRequest) {$('statistics-status').textContent=error.message;$('statistics-content').hidden=true;}}
@@ -1062,6 +1075,34 @@ $('statistics-excel').onclick=async()=>{
     await downloadWorkbook(await fetch('/api/smart/statistics.xlsx?period='+statisticsPeriod.value),'training-statistics.xlsx');
   } catch (error) {
     $('statistics-status').textContent=error.message;
+  }
+};
+$('statistics-clear-history').onclick=async()=>{
+  const button=$('statistics-clear-history');
+  const status=$('statistics-clear-status');
+  const generation=state.statisticsGeneration;
+  if (!generation || !confirm('Удалить всю историю за всё время? Исчезнут тренировки, анкеты, результаты кейсов, посещения и замеры скорости. Действие необратимо.')) return;
+  button.disabled=true;
+  status.textContent='Очищаем историю…';
+  try {
+    const result=await api('smart/statistics/clear-history',{confirm:true,generation});
+    state.statisticsGeneration=result.generation;
+    validateHistoryGeneration(result);
+    state.session=null;
+    state.pending=null;
+    sessionStorage.removeItem('nt-current-session');
+    sessionStorage.removeItem('nt-site-visits-export');
+    skillUI?.clear();
+    activeRating=null;
+    if (resultDialog.open) resultDialog.close();
+    void loadExerciseHistory();
+    void refreshPracticeCheckpoints();
+    await loadStatistics();
+    status.textContent='Вся история и статистика очищены.';
+  } catch (error) {
+    status.textContent=error.message;
+  } finally {
+    button.disabled=false;
   }
 };
 $('site-visits-export-reset').onclick=async()=>{

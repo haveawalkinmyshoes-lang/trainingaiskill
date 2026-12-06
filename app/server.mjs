@@ -200,9 +200,10 @@ export async function createApp(options={}){
         }
         if(req.method!=='GET'&&req.headers['x-csrf-token']!==owners.get(owner))throw httpError('Обновите страницу: истек токен запроса',403);
         if (req.method==='POST' && url.pathname==='/api/account/performance') {
-          const {kind,milliseconds}=await body(req);
+          const {kind,milliseconds,generation}=await body(req);
           if (!['first-screen','login-to-skills','trainer-turn'].includes(kind) || !Number.isSafeInteger(milliseconds) ||
               milliseconds<0 || milliseconds>180_000) throw httpError('Некорректный замер');
+          if (generation!==stats.generation()) return send({ok:true});
           const count=performanceLimits.get(owner) || 0;
           if (count<120) {
             stats.recordPerformance(kind,milliseconds);
@@ -210,7 +211,7 @@ export async function createApp(options={}){
           }
           return send({ok:true});
         }
-        const accessStatus=()=>({required:access.required,configured:access.people.size>0,codeVerification,employee:access.current(owner),csrf:owners.get(owner)});
+        const accessStatus=()=>({required:access.required,configured:access.people.size>0,codeVerification,employee:access.current(owner),csrf:owners.get(owner),statisticsGeneration:stats.generation()});
         if(req.method==='GET'&&url.pathname==='/api/auth/status')return send(accessStatus());
         if(req.method==='POST'&&['/api/auth/login','/api/auth/verify'].includes(url.pathname)){
           const input=await body(req);let person;
@@ -275,7 +276,7 @@ export async function createApp(options={}){
           const employee = access.current(owner);
           if (!employee) throw httpError('Войдите, чтобы посмотреть историю тренировок.',401);
           const sessionId = historyMatch[1];
-          if (!sessionId) return send({items:stats.completedExercises(employee,owner)});
+          if (!sessionId) return send({items:stats.completedExercises(employee,owner),generation:stats.generation()});
           return send(historyEntry(sessionId,employee));
         }
         if (req.method === 'POST' && url.pathname === '/api/account/intro-tour') {
@@ -294,14 +295,15 @@ export async function createApp(options={}){
         if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
           const employee = access.current(owner);
           const employeeId = employee ? stats.identity(employee,owner).id : null;
+          const statisticsGeneration=stats.generation();
           return send({
             concept: 'smart-goal', guide: smartGuide, csrf: owners.get(owner),
             connection: safeConnection(connection), hosting: {managed: hosted},
             hasSmartTraining: stats.hasTraining(employee, owner),
             ...(employeeId ? {introTourKey:createHash('sha256').update(employeeId).digest('hex')} : {}),
-            ...(employeeId && historySecret ? {historyCacheKey:createHmac('sha256',historySecret).update('neurotrainer:history-cache:v1:'+employeeId).digest('base64url')} : {}),
+            ...(employeeId && historySecret ? {historyCacheKey:createHmac('sha256',historySecret).update('neurotrainer:history-cache:v2:'+statisticsGeneration+':'+employeeId).digest('base64url')} : {}),
             ...(feedbackInstruction ? {skillProgress:skillPractice.progress()} : {}),
-            statistics: {storage: statsStorage(), adminAuthorized: journal.authorized(owner), adminConfigured: Boolean(journal.adminCode) || journal.local}
+            statistics: {storage: statsStorage(), adminAuthorized: journal.authorized(owner), adminConfigured: Boolean(journal.adminCode) || journal.local,generation:statisticsGeneration}
           });
         }
         if (feedbackInstruction) {
@@ -318,6 +320,7 @@ export async function createApp(options={}){
             if (req.method === 'GET' && !skillMatch[2]) return send(skillPractice.view(session));
             if (req.method === 'POST' && skillMatch[2]) {
               const input = await body(req);
+              if (!skillPractice.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
               if (skillMatch[2] === 'finish') {
                 const finished=skillPractice.finish(session);
                 const comparison=stats.recordPracticeCheck(session,session.topic);
@@ -326,12 +329,25 @@ export async function createApp(options={}){
               }
               if (skillMatch[2] === 'prepare') return send(await skillPractice.prepare(session, input));
               const reviewed = await skillPractice.turn(session, input);
+              if (!skillPractice.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
               stats.captureSkillAttempt(session);
               return send(reviewed);
             }
           }
         }
         if(req.method==='POST'&&url.pathname==='/api/smart/admin/login'){const input=await body(req);return send(journal.loginAdmin(owner,input.code));}
+        if (req.method==='POST' && url.pathname==='/api/smart/statistics/clear-history') {
+          if (!journal.authorized(owner)) throw httpError('Для очистки статистики нужен код администратора',403);
+          const {confirm,generation}=await body(req);
+          if (confirm!==true || typeof generation!=='string') throw httpError('Подтверди полную очистку истории.');
+          const nextGeneration=stats.clearHistory(generation);
+          smartTrainer.sessions.clear();
+          skillPractice.sessions.clear();
+          journal.records.clear();
+          journal.reviews.clear();
+          performanceLimits.clear();
+          return send({ok:true,generation:nextGeneration});
+        }
         if (req.method==='POST' && url.pathname==='/api/smart/statistics/visits/export-and-reset') {
           if (!journal.authorized(owner)) throw httpError('Для просмотра статистики нужен код администратора',403);
           const {requestId} = await body(req);
@@ -347,7 +363,7 @@ export async function createApp(options={}){
           if (section==='visits') return send({siteVisits:stats.siteVisits(access.people.values())});
           if (section==='exercise-time') return send({exerciseTime:stats.exerciseTime(period)});
           const report=stats.report(period,{includeComments:section!=='overview'&&section!=='people'});report.storage=statsStorage();
-          if (section==='overview') return send({period,totals:report.totals,analytics:report.analytics,
+          if (section==='overview') return send({period,generation:stats.generation(),totals:report.totals,analytics:report.analytics,
             siteVisitSummary:stats.siteVisitSummary(period),performance:stats.performanceSummary(period)});
           if (section==='people') return send({employees:report.employees});
           if (section==='suggestions') return send({items:report.items.filter(item=>item.improvement?.trim())});
@@ -386,8 +402,10 @@ export async function createApp(options={}){
           }
           if(req.method==='POST'&&smartMatch[2]){
             const input=await body(req);
+            if (!smartTrainer.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
             const finishing=smartMatch[2]==='finish';
             const result=finishing ? smartTrainer.finish(session) : await smartTrainer.turn(session,input.message,input.requestId);
+            if (!smartTrainer.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
             stats.capture(session);
             if (!finishing) return send(result);
             const comparison=stats.recordPracticeCheck(session,'smart');
