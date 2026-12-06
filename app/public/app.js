@@ -211,8 +211,29 @@ function renderEmployeeProfile(employee) {
 }
 
 let progressRequest = 0;
+let profileOpenedByHover = false;
+const profileSummary = employeeProfile.querySelector('summary');
+profileSummary.addEventListener('pointerenter',event=>{
+  if (event.pointerType !== 'mouse' || employeeProfile.open) return;
+  profileOpenedByHover = true;
+  employeeProfile.open = true;
+});
+profileSummary.addEventListener('click',event=>{
+  if (!profileOpenedByHover || !employeeProfile.open || event.detail === 0) return;
+  event.preventDefault();
+  profileOpenedByHover = false;
+});
+employeeProfile.addEventListener('pointerleave',()=>{
+  if (!profileOpenedByHover) return;
+  profileOpenedByHover = false;
+  employeeProfile.open = false;
+});
 employeeProfile.addEventListener('toggle',async()=>{
-  if (!employeeProfile.open || !state.employee) return;
+  if (!employeeProfile.open) {
+    profileOpenedByHover = false;
+    return;
+  }
+  if (!state.employee) return;
   const employee = state.employee;
   const request = ++progressRequest;
   const counts = $('employee-progress-counts');
@@ -421,9 +442,9 @@ function renderCriteria(criteria, guide = $('chat-guide')) {
 const introTour = $('intro-tour');
 const introTourVeil = $('intro-tour-veil');
 const introSteps = [
-  {target:'#employee-profile > summary', title:'Где моя статистика?', description:'Нажми на своё имя справа вверху, чтобы увидеть, сколько тренировок ты завершил по каждому навыку.'},
+  {target:'#employee-profile > summary', title:'Где моя статистика?', description:'Наведи курсор на имя или аватар справа вверху. На телефоне нажми на них. В личном кабинете видно, сколько тренировок ты завершил. Чтобы задать вопрос, нажми «Написать администратору». Его e-mail скопируется.'},
   {target:'#enter-smart', title:'Как начать тренировку?', description:'Нажми на карточку «Постановка задач по SMART» или на кнопку «Поставить задачу».'},
-  {target:'#breadcrumb-topics', title:'Как выбрать другое упражнение?', description:'Внутри упражнения нажми «Выбор навыка» вверху страницы, чтобы вернуться к списку.'}
+  {target:'#breadcrumb-topics', title:'Как выбрать другое упражнение?', description:'Внутри упражнения нажми «Выбор навыка» вверху, чтобы вернуться к списку. Чтобы открыть историю тренировок, разверни боковую панель стрелкой. Нажми «Посмотреть результат», чтобы увидеть свой ответ и разбор тренера.'}
 ];
 let introStep = 0;
 let introTarget;
@@ -550,6 +571,7 @@ window.addEventListener('popstate',async()=>{
 
 async function init(){
   document.body.classList.add('auth-checking');
+  $('nav-statistics').hidden=true;
   let showTour = false;
   try{
     const access=await api('auth/status');state.csrf=access.csrf;state.statisticsGeneration=access.statisticsGeneration;state.employee=access.employee;configureLogin(access);
@@ -559,6 +581,7 @@ async function init(){
     $('signed-in-name').hidden = $('sign-out').hidden = !access.employee;
     renderEmployeeProfile(access.employee);
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
+    $('nav-statistics').hidden=!catalog.statistics.showMenu;
     draftOwner=catalog.introTourKey || (access.required?null:'local');
     historyCache = await makeHistoryCache(catalog.introTourKey,catalog.historyCacheKey).catch(()=>null);
     historyGeneration = catalog.statistics.generation;
@@ -692,6 +715,7 @@ $('test-connection').onclick=async()=>{const button=$('test-connection');button.
 function showLogin(message=''){
   activeSince = undefined;
   state.employee = null;
+  $('nav-statistics').hidden = true;
   draftOwner = null;
   $('practice-checkpoints').hidden=true;
   ratingMedia.reset();

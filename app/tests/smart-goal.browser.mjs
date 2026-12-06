@@ -115,7 +115,8 @@ app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
 await mkdir('outputs/smart-goal-2026-12-02',{recursive:true});
 const browser=await chromium.launch({headless:true,channel:'msedge',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 try{
-  const page=await browser.newPage({viewport:{width:1440,height:1050}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+  const context=await browser.newContext({viewport:{width:1440,height:1050}});
+  const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:'+app.server.address().port);await page.locator('#login-view').waitFor({state:'visible'});
   const loginCardAppearance=()=>page.locator('#login-form').evaluate(node=>{
     const {backgroundColor,opacity}=getComputedStyle(node);
@@ -140,6 +141,7 @@ try{
   assert.equal(await buttonBackground('#login-submit'),sampleColor);
   assert.equal(await page.locator('#login-submit').evaluate(node=>getComputedStyle(node).outlineStyle),'none');
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
+  assert.equal(await page.locator('#nav-statistics').isHidden(),true);
   const tour=page.getByRole('dialog',{name:'Где моя статистика?'});
   await tour.waitFor();
   const tourDialog=page.locator('#intro-tour');
@@ -147,6 +149,7 @@ try{
   const nextTour=tourDialog.getByRole('button',{name:'Далее'});
   assert(await skipTour.isVisible());
   assert(await page.locator('#employee-profile summary.intro-tour-target').isVisible());
+  assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Написать администратору/);
   await assertTourSpotlight(page);
   await nextTour.click();
   assert(await skipTour.isVisible());
@@ -158,6 +161,7 @@ try{
   assert(await skipTour.isVisible());
   assert(await tourDialog.locator('#intro-tour-example').isVisible());
   assert(await page.locator('#breadcrumb-topics.intro-tour-target').isVisible());
+  assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Посмотреть результат/);
   await assertTourSpotlight(page);
   await tourDialog.getByRole('button',{name:'Понятно'}).click();
   await tourDialog.waitFor({state:'hidden'});
@@ -264,9 +268,16 @@ try{
   const designPage=await browser.newPage();
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mMAAQAABQABoIJXOAAAAABJRU5ErkJggg==','base64');
   await designPage.goto(page.url());
-  await designPage.locator('#login-full-name').fill('Грачев Антон');
+  await designPage.locator('#login-full-name').fill('Антон Грачёв');
   await designPage.locator('#login-submit').click();
   await designPage.locator('#intro-tour-skip').click();
+  const statisticsLink = designPage.getByRole('button',{name:'Статистика',exact:true});
+  assert(await statisticsLink.evaluate(link => link.previousElementSibling.id === 'signed-in-name' &&
+    link.nextElementSibling.id === 'sign-out' && link.childElementCount === 0 &&
+    getComputedStyle(link).fontSize === getComputedStyle(link.nextElementSibling).fontSize));
+  await statisticsLink.click();
+  await designPage.getByRole('heading',{name:'Посмотреть успеваемость'}).waitFor();
+  await designPage.locator('#breadcrumb-topics').click();
   const smartComposer=await designPage.locator('#message-input').evaluate(composerAppearance);
   for (const topic of ['smart','feedback','time','goals','pdca','delegation']) {
     await designPage.locator('#enter-'+topic).click();
@@ -372,10 +383,6 @@ try{
   assert.doesNotMatch(await sidebarToggle.getAttribute('class'),/is-collapsed/);
   await sidebarToggle.click();
   assert.equal(await sidebarToggle.getAttribute('aria-expanded'),'false');
-  const statisticsLink = page.getByRole('button',{name:'Статистика',exact:true});
-  assert(await statisticsLink.evaluate(link => link.previousElementSibling.id === 'signed-in-name' &&
-    link.nextElementSibling.id === 'sign-out' && link.childElementCount === 0 &&
-    getComputedStyle(link).fontSize === getComputedStyle(link.nextElementSibling).fontSize));
   assert.equal(await page.locator('#breadcrumb-topics').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Выбор навыка');assert(await page.locator('#breadcrumb-current').isHidden());
   const smartCard = page.locator('#topics-view .topic-card.smart');
   assert(await page.locator('#chat-view').isHidden());assert.match(await smartCard.evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Постановка задач по SMART/);assert.equal(await page.locator('#enter-smart').evaluate(node=>node.tagName),'BUTTON');
@@ -400,6 +407,12 @@ try{
   assert.equal(await page.locator('#employee-top-name').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Петров Иван Сергеевич');
   assert.match(await page.locator('#employee-top-avatar img').getAttribute('src'),/male-/);
   const employeeProfile = page.locator('#employee-profile');
+  await employeeProfile.locator('summary').hover();
+  const contactAdministrator=employeeProfile.getByRole('button',{name:'Написать администратору'});
+  await contactAdministrator.hover();
+  assert(await contactAdministrator.isVisible());
+  await page.locator('#page-breadcrumb').hover();
+  await contactAdministrator.waitFor({state:'hidden'});
   await employeeProfile.locator('summary').click();
   assert(await employeeProfile.locator('.employee-progress').evaluate(menu=>
     menu.lastElementChild.id==='employee-contact' && !menu.querySelector('.exercise-history-panel')
@@ -408,7 +421,7 @@ try{
   await smartCount.waitFor();
   assert.equal(await smartCount.evaluate(node=>getComputedStyle(node).fontWeight),'400');
   await page.context().grantPermissions(['clipboard-read','clipboard-write']);
-  await employeeProfile.getByRole('button',{name:'Написать администратору'}).click();
+  await contactAdministrator.click();
   await page.locator('#toast').filter({hasText:'E-mail администратора скопирован.'}).waitFor();
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'admin@example.test');
   await page.keyboard.press('Escape');
@@ -602,17 +615,18 @@ try{
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-mobile.png',fullPage:true,animations:'disabled'});
   assert.equal(await page.locator('.sidebar').evaluate(n=>Math.round(n.getBoundingClientRect().width)),64);
-  assert(await statisticsLink.evaluate(link => getComputedStyle(link).fontSize === getComputedStyle(link.nextElementSibling).fontSize &&
-    link.getBoundingClientRect().right <= link.closest('.sidebar').getBoundingClientRect().right));
-  await statisticsLink.click();
-  await page.getByRole('heading',{name:'Посмотреть успеваемость'}).waitFor();
-  assert(await page.locator('#statistics-status').isHidden());
-  assert.equal(await page.locator('#statistics-login p').count(),0);
-  assert.equal(await page.locator('#statistics-title').innerText(),'Статистика упражнений');
-  await page.locator('#statistics-code').fill('wrong');await page.locator('#statistics-login button').click();await page.waitForFunction(()=>document.querySelector('#statistics-status').textContent.replace(/\u00a0/g,' ').includes('не подошел'));
-  await page.locator('#statistics-code').fill(analyticsCode(secret));await page.locator('#statistics-login button').click();await page.locator('#statistics-content').waitFor({state:'visible'});
-  const overview=page.getByRole('region',{name:'Сводная аналитика'});
-  const siteVisits=page.locator('#site-visits');
+  assert(await page.locator('#nav-statistics').isHidden());
+  const statisticsPage = await context.newPage();
+  await statisticsPage.setViewportSize({width:390,height:844});
+  await statisticsPage.goto(new URL('/#/admin',page.url()).href);
+  await statisticsPage.getByRole('heading',{name:'Посмотреть успеваемость'}).waitFor();
+  assert(await statisticsPage.locator('#statistics-status').isHidden());
+  assert.equal(await statisticsPage.locator('#statistics-login p').count(),0);
+  assert.equal(await statisticsPage.locator('#statistics-title').innerText(),'Статистика упражнений');
+  await statisticsPage.locator('#statistics-code').fill('wrong');await statisticsPage.locator('#statistics-login button').click();await statisticsPage.waitForFunction(()=>document.querySelector('#statistics-status').textContent.replace(/\u00a0/g,' ').includes('не подошел'));
+  await statisticsPage.locator('#statistics-code').fill(analyticsCode(secret));await statisticsPage.locator('#statistics-login button').click();await statisticsPage.locator('#statistics-content').waitFor({state:'visible'});
+  const overview=statisticsPage.getByRole('region',{name:'Сводная аналитика'});
+  const siteVisits=statisticsPage.locator('#site-visits');
   const visitsSummary=siteVisits.locator('summary');
   const visits=siteVisits.locator('#site-visits-rows tr');
   const visitsButton=siteVisits.locator('#site-visits-export-reset');
@@ -635,22 +649,22 @@ try{
   assert.match(await overview.locator('#analytics-nps').textContent(),/100$/);
   assert.deepEqual(await overview.locator('#analytics-nps-groups dd').allTextContents(),['0','0','1']);
   assert.equal(await overview.locator('.analytics-grid').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),1);
-  assert.equal(await page.locator('#performance-rows tr').count(),3);
-  assert(Number(await page.locator('#performance-rows tr').last().locator('td').last().innerText())>0);
+  assert.equal(await statisticsPage.locator('#performance-rows tr').count(),3);
+  assert(Number(await statisticsPage.locator('#performance-rows tr').last().locator('td').last().innerText())>0);
   for(const name of ['exercise-time','people','suggestions']) {
-    const details=page.locator(`[data-statistics-section="${name}"]`);
+    const details=statisticsPage.locator(`[data-statistics-section="${name}"]`);
     assert.equal(await details.locator('tbody tr, .employee-suggestion').count(),0);
     await details.locator('summary').click();
     await details.locator('[data-statistics-data]').waitFor();
   }
-  const timing = page.locator('#exercise-time-table tbody');
+  const timing = statisticsPage.locator('#exercise-time-table tbody');
   assert.match(await timing.locator('th[scope="rowgroup"]').innerText(),/Петров\sИван/);
   assert.equal(await timing.locator('tr').count(),7);
   assert.deepEqual((await timing.locator('th[scope="row"]').allTextContents()).map(title=>title.replace(/\u00a0/g,' ')),[
     'Постановка задач','Обратная связь','Управление временем','Целеполагание','Улучшение рабочих процессов','Делегирование','Всего'
   ]);
   assert.match(await timing.locator('td').first().innerText(),/\d+\sс$/);
-  const period=page.locator('#statistics-period');
+  const period=statisticsPage.locator('#statistics-period');
   const positionsMatch=()=>period.evaluate(select=>{
     const text=select.parentElement.querySelector('#statistics-period-text').getBoundingClientRect();
     const arrow=select.parentElement.querySelector('.period-select-arrow').getBoundingClientRect();
@@ -661,30 +675,31 @@ try{
   await period.selectOption('7');
   assert(await positionsMatch());
   await period.selectOption('all');
-  await page.locator('[data-statistics-section="people"] [data-statistics-data]').waitFor();
-  await page.locator('[data-statistics-section="suggestions"] [data-statistics-data]').waitFor();
+  await statisticsPage.locator('[data-statistics-section="people"] [data-statistics-data]').waitFor();
+  await statisticsPage.locator('[data-statistics-section="suggestions"] [data-statistics-data]').waitFor();
   await visitsButton.waitFor();
   assert.equal(await siteVisits.evaluate(node=>node.open),true);
-  assert.match(await page.locator('#statistics-rows').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Петров Иван/);assert.equal(app.stats.report().totals.ratings,1);assert.equal(app.stats.report().totals.completed,1);
-  assert.equal(await page.locator('.employee-suggestion-text').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),improvement);assert.equal(await page.locator('.employee-suggestion-text').locator('уточнения').count(),0);
-  await auditTypography(page,'statistics');
-  const download=page.waitForEvent('download');await page.locator('#statistics-excel').click();await (await download).saveAs('outputs/smart-goal-2026-12-02/statistics.xlsx');
+  assert.match(await statisticsPage.locator('#statistics-rows').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Петров Иван/);assert.equal(app.stats.report().totals.ratings,1);assert.equal(app.stats.report().totals.completed,1);
+  assert.equal(await statisticsPage.locator('.employee-suggestion-text').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),improvement);assert.equal(await statisticsPage.locator('.employee-suggestion-text').locator('уточнения').count(),0);
+  await auditTypography(statisticsPage,'statistics');
+  const download=statisticsPage.waitForEvent('download');await statisticsPage.locator('#statistics-excel').click();await (await download).saveAs('outputs/smart-goal-2026-12-02/statistics.xlsx');
   assert.equal(await visits.count(),4);
   assert.equal(await visits.filter({hasText:'Зотов Максим'}).locator('td').last().innerText(),'0');
   assert.equal(await visits.filter({hasText:'Петров Иван Сергеевич'}).locator('td').last().innerText(),'1');
-  const visitExport=page.waitForEvent('download');
-  page.once('dialog',dialog=>dialog.accept());
+  const visitExport=statisticsPage.waitForEvent('download');
+  statisticsPage.once('dialog',dialog=>dialog.accept());
   await visitsButton.click();
   assert.equal((await visitExport).suggestedFilename(),'site-visits.xlsx');
-  await page.getByText('Excel скачан. Статистика посещений сброшена.').waitFor();
+  await statisticsPage.getByText('Excel скачан. Статистика посещений сброшена.').waitFor();
   assert.deepEqual(await visits.locator('td:last-child').allTextContents(),['0','0','0','0']);
   assert.equal(app.stats.report().totals.ratings,1);
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-mobile.png',fullPage:true,animations:'disabled'});
-  await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-desktop.png',fullPage:true,animations:'disabled'});
-  await page.reload();
-  await page.locator('#statistics-content').waitFor({state:'visible'});
+  assert.equal(await statisticsPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await statisticsPage.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-mobile.png',fullPage:true,animations:'disabled'});
+  await statisticsPage.setViewportSize({width:1440,height:1050});await statisticsPage.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-desktop.png',fullPage:true,animations:'disabled'});
+  await statisticsPage.reload();
+  await statisticsPage.locator('#statistics-content').waitFor({state:'visible'});
   assert(await visitsButton.isHidden());
-  await page.goBack();
+  await statisticsPage.close();
+  await page.setViewportSize({width:1440,height:1050});
   await returnToSkills.click();
   await page.locator('#topics-view').waitFor({state:'visible'});
   await page.locator('#enter-smart').click();

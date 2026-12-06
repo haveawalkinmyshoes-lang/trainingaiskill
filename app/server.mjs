@@ -9,7 +9,7 @@ import {SmartStats} from './lib/smart-stats.mjs';
 import {goalReviewText,loadDelegationInstruction,loadOkrInstruction,loadPdcaInstruction,SkillPractice} from './lib/skill-practice.mjs';
 import {readSmartMedia,extractImageGoals,transcribeSmartAudio} from './lib/smart-media.mjs';
 import {siteVisitsXlsx,statisticsXlsx} from './lib/statistics-xlsx.mjs';
-import {EmployeeAccess,loadEmployeeAllowlist} from './lib/access.mjs';
+import {EmployeeAccess,loadEmployeeAllowlist,normalizeFullName} from './lib/access.mjs';
 import {LoginCodes} from './lib/login-code.mjs';
 import {BitrixMcp,createBitrixLoginSender} from './lib/bitrix-mcp.mjs';
 import {codeException,exemptBitrixId} from './lib/code-exceptions.mjs';
@@ -56,6 +56,7 @@ export async function createApp(options={}){
   const historySecret=process.env.TRAINER_HISTORY_KEY || adminConfig.token || process.env.MCP_AUTH_TOKEN;
   const records=options.employeeAllowlist??await loadEmployeeAllowlist();
   const access=new EmployeeAccess(await withStoredRoles(records,adminConfig.token),{required:options.accessRequired??hosted});
+  const statisticsProfiles=access.nameIndex.get(normalizeFullName('Грачев Антон'));
   const authMode=options.authMode??process.env.AUTH_MODE??'allowlist';
   if(!['allowlist','bitrix'].includes(authMode))throw new Error('AUTH_MODE должен быть allowlist или bitrix');
   const codeVerification=options.codeVerification??(authMode==='bitrix');
@@ -303,7 +304,11 @@ export async function createApp(options={}){
             ...(employeeId ? {introTourKey:createHash('sha256').update(employeeId).digest('hex')} : {}),
             ...(employeeId && historySecret ? {historyCacheKey:createHmac('sha256',historySecret).update('neurotrainer:history-cache:v2:'+statisticsGeneration+':'+employeeId).digest('base64url')} : {}),
             ...(feedbackInstruction ? {skillProgress:skillPractice.progress()} : {}),
-            statistics: {storage: statsStorage(), adminAuthorized: journal.authorized(owner), adminConfigured: Boolean(journal.adminCode) || journal.local,generation:statisticsGeneration}
+            statistics: {
+              storage: statsStorage(), adminAuthorized: journal.authorized(owner),
+              adminConfigured: Boolean(journal.adminCode) || journal.local, generation:statisticsGeneration,
+              showMenu: Boolean(employee && statisticsProfiles?.size === 1 && statisticsProfiles.has(normalizeFullName(employee.fullName)))
+            }
           });
         }
         if (feedbackInstruction) {
