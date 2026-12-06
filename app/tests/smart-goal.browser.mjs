@@ -12,6 +12,15 @@ import {feedback} from './smart-fixtures.mjs';
 import {auditTypography} from './typography-layout.mjs';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1201-1055-0_26.1201.1055.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
+async function assertProfileAligned(page) {
+  const {top,right}=await page.locator('.employee-progress').evaluate(panel=>{
+    const header=panel.closest('.topbar');
+    const avatar=header.querySelector('#employee-top-avatar');
+    const bounds=panel.getBoundingClientRect();
+    return {top:bounds.top-header.getBoundingClientRect().bottom,right:bounds.right-avatar.getBoundingClientRect().right};
+  });
+  assert(Math.abs(top) < 1 && Math.abs(right) < 1,`Profile alignment: ${top}px vertical, ${right}px horizontal`);
+}
 async function assertTourSpotlight(page,centered=true,extraTarget=null) {
   const {outside,targetVisible,centeredVertically,bounds}=await page.evaluate(extraSelector=>{
     const veil=document.getElementById('intro-tour-veil');
@@ -158,6 +167,7 @@ try{
   assert(await page.locator('#employee-profile summary.intro-tour-target').isVisible());
   assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Написать администратору/);
   await page.locator('#copy-admin-email').waitFor();
+  await assertProfileAligned(page);
   await assertTourSpotlight(page,true,'.employee-progress');
   await nextTour.click();
   assert(await page.locator('.employee-progress').isHidden());
@@ -198,6 +208,7 @@ try{
   await mobileTour.waitFor();
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await mobile.locator('#copy-admin-email').waitFor();
+  await assertProfileAligned(mobile);
   await assertTourSpotlight(mobile,null,'.employee-progress');
   await mobileTour.getByRole('button',{name:'Далее'}).click();
   assert(await mobile.locator('.topic-card.smart.intro-tour-target').isVisible());
@@ -438,6 +449,7 @@ try{
   const contactAdministrator=employeeProfile.getByRole('button',{name:'Написать администратору'});
   await contactAdministrator.hover();
   assert(await contactAdministrator.isVisible());
+  await assertProfileAligned(page);
   await page.locator('#page-breadcrumb').hover();
   await contactAdministrator.waitFor({state:'hidden'});
   await employeeProfile.locator('summary').click();

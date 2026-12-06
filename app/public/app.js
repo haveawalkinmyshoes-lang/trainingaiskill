@@ -212,6 +212,7 @@ function renderEmployeeProfile(employee) {
 
 let progressRequest = 0;
 let profileOpenedByHover = false;
+let profileCloseTimer;
 const profileSummary = employeeProfile.querySelector('summary');
 profileSummary.addEventListener('pointerenter',event=>{
   if (event.pointerType !== 'mouse' || employeeProfile.open) return;
@@ -225,11 +226,14 @@ profileSummary.addEventListener('click',event=>{
 });
 employeeProfile.addEventListener('pointerleave',()=>{
   if (!profileOpenedByHover) return;
-  profileOpenedByHover = false;
-  employeeProfile.open = false;
+  profileCloseTimer = setTimeout(()=>{
+    if (profileOpenedByHover) employeeProfile.open = false;
+  },200);
 });
+employeeProfile.addEventListener('pointerenter',()=>clearTimeout(profileCloseTimer));
 employeeProfile.addEventListener('toggle',async()=>{
   if (!employeeProfile.open) {
+    clearTimeout(profileCloseTimer);
     profileOpenedByHover = false;
     return;
   }

@@ -545,8 +545,8 @@ main:has(> #skill-view:not([hidden])) {
 .employee-progress {
   position: absolute;
   z-index: 70;
-  inset-block-start: calc(100% + 10px);
-  inset-inline-end: 0;
+  inset-block-start: calc(100% + 1px);
+  inset-inline-end: var(--topbar-inline-padding);
   width: min(320px, calc(100vw - 32px));
   max-height: calc(100dvh - 100px);
   overflow: auto;
@@ -560,12 +560,6 @@ main:has(> #skill-view:not([hidden])) {
 .employee-progress h2 {
   margin: 0 0 12px;
   font-size: 16px;
-}
-
-@media (hover: hover) {
-  .employee-progress {
-    inset-block-start: 100%;
-  }
 }
 
 .employee-progress dl {
@@ -864,8 +858,25 @@ body.intro-tour-active :is(.sidebar, main, #sidebar-toggle) {
   margin-top: 0;
 }
 
-.topbar .topbar-right {
+.topbar {
+  --topbar-inline-padding: 38px;
   position: relative;
+  padding-inline: var(--topbar-inline-padding);
+}
+
+@media (max-width: 1150px) {
+  .topbar {
+    --topbar-inline-padding: 30px;
+  }
+}
+
+@media (max-width: 960px) {
+  .topbar {
+    --topbar-inline-padding: 20px;
+  }
+}
+
+.topbar .topbar-right {
   min-width: 0;
   max-width: 100%;
 }
