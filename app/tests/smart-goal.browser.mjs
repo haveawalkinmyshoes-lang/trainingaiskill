@@ -153,9 +153,9 @@ try{
   await assertTourSpotlight(page);
   await nextTour.click();
   assert(await skipTour.isVisible());
-  const tourButton=page.locator('#enter-smart.intro-tour-target');
-  assert(await tourButton.isVisible());
-  assert.equal(await tourButton.evaluate(node=>getComputedStyle(node).outlineStyle),'none');
+  const tourCard=page.locator('.topic-card.smart.intro-tour-target');
+  assert(await tourCard.isVisible());
+  assert(await tourCard.locator('#enter-smart').isVisible());
   await assertTourSpotlight(page,false);
   await nextTour.click();
   assert(await skipTour.isVisible());
@@ -180,6 +180,7 @@ try{
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await assertTourSpotlight(mobile);
   await mobileTour.getByRole('button',{name:'Далее'}).click();
+  assert(await mobile.locator('.topic-card.smart.intro-tour-target').isVisible());
   await assertTourSpotlight(mobile,false);
   await mobileTour.getByRole('button',{name:'Пропустить'}).click();
   await mobileTour.waitFor({state:'hidden'});
