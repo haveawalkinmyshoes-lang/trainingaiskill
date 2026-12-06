@@ -1,4 +1,4 @@
-import {createApi} from '/api.js';
+import {createApi} from '/api.js?v=trainer-stream-1';
 import {startTypography} from '/typography.js';
 import {accountPortrait,alternatePortrait,avatarGender,portraitFiles} from '/avatars.js';
 import {createAdditionalMedia,createComposerInputs} from '/composer-inputs.js';
@@ -32,10 +32,10 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)reportFirst
 window.addEventListener('pagehide',reportFirstScreen);
 document.addEventListener('pointerdown',reportFirstScreen,{capture:true});
 document.addEventListener('keydown',reportFirstScreen,{capture:true});
-async function trainerRequest(path,data) {
+async function trainerRequest(path,data,onPreview) {
   const started=performance.now();
   const generation=state.statisticsGeneration;
-  const result=await api(path,data);
+  const result=await api(path,data,onPreview);
   performanceSample('trainer-turn',performance.now()-started,generation);
   return result;
 }
@@ -384,6 +384,22 @@ function messageRow(message, label) {
   row.append(avatar,content);
   return row;
 }
+function createTrainerPreview(container, label, presentation) {
+  let row;
+  return {
+    update(text) {
+      const message={role:'coach',text,...presentation};
+      if (row) row.querySelector('.message-text').replaceWith(messageText(message));
+      else {
+        row=messageRow(message,label);
+        row.dataset.trainerPreview='';
+        container.append(row);
+        row.scrollIntoView({block:'nearest'});
+      }
+    },
+    remove() { row?.remove(); }
+  };
+}
 function renderChat(){
   const session=state.session ?? {answers:0,history:[]};
   $('answer-count').textContent=`Ответы тренера: ${session.answers}`;
@@ -643,8 +659,8 @@ async function init(){
     historyCache = await makeHistoryCache(catalog.introTourKey,catalog.historyCacheKey).catch(()=>null);
     historyGeneration = catalog.statistics.generation;
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js?v=practice-pilot-1');
-      skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:rememberCompletion,drafts,trainerRequest});
+      const {createSkillPractice} = await import('/skill-practice.js?v=trainer-stream-1');
+      skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, createTrainerPreview,renderCriteria, showSkillRating, onComplete:rememberCompletion,drafts,trainerRequest});
     }
     skillUI?.updateProgress(catalog.skillProgress);
     void refreshPracticeCheckpoints();
@@ -702,9 +718,11 @@ $('message-form').onsubmit=async event=>{
   event.preventDefault();if(state.busy||!state.session||composerInputs.isPending())return;const message=$('message-input').value.trim();if(!message)return;
   const requestId=state.pending?.message===message?state.pending.requestId:crypto.randomUUID();state.pending={message,requestId};busy(true);$('message-error').hidden=true;
   const scope=smartDraftScope();
-  try{acceptSession(await trainerRequest(`smart/sessions/${state.session.id}/turn`,{message,requestId}));drafts.clear(scope);state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();}
+  const answer=state.session.answers+1;
+  const preview=createTrainerPreview($('messages'),undefined,{answer});
+  try{acceptSession(await trainerRequest(`smart/sessions/${state.session.id}/turn`,{message,requestId},preview.update));drafts.clear(scope);state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();}
   catch(error){$('message-error').textContent=error.message;$('message-error').hidden=false;toast(error.message);}
-  finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
+  finally{preview.remove();busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };
 $('message-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form').requestSubmit();}};
 $('insert-last-answer').onclick = () => {

@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {object} from './ai.mjs';
+import {reviewStream} from './response-stream.mjs';
 import {criterionStatus,levelSchema,resultScore,rubricInstruction} from './practice-feedback.mjs';
 
 export const smartGuide=[
@@ -107,7 +108,7 @@ export class SmartTrainer{
     s.complete=true;s.finishedByUser=true;return this.view(s);
   }
   logout(owner){for(const [id,s] of this.sessions)if(s.owner===owner)this.sessions.delete(id);}
-  async turn(s,message,requestId){
+  async turn(s,message,requestId,onPreview){
     if(typeof requestId!=='string'||!requestId||requestId.length>100)throw fail('Не задан идентификатор сообщения');
     if(s.seen.has(requestId)){const saved=s.seen.get(requestId);if(saved.message!==message)throw fail('Повторный идентификатор с другим текстом',409);return saved.result;}
     if(s.busy)throw fail('Дождитесь ответа тренера',409);
@@ -120,7 +121,15 @@ export class SmartTrainer{
       const instruction=this.instruction+'\n\n'+rubricInstruction+
         '\nВ improve опиши главный пробел. В recommendation предложи ровно одну доработку этого пробела.'+
         (s.practiceCase?'\nСотрудник решает учебный кейс. Оцени его формулировку по SMART с учётом условий кейса.':'');
-      const result=await this.call(s.connection,instruction,{answerNumber:number,history,...(s.practiceCase?{case:s.practiceCase}:{})},schema,'trainer_smart');
+      const openingText=good=>number===1?`${greeting} ${good.replace(/\n+/g,' ')}`:`${feedbackHeadings.good}\n${good}`;
+      const progress=reviewStream(onPreview,fields=>{
+        if (fields.onTopic !== true || !fields.good) return '';
+        const sections = [openingText(withoutAppCopy(fields.good))];
+        if (fields.improve) sections.push(`${feedbackHeadings.improve}\n${withoutAppCopy(fields.improve)}`);
+        if (fields.recommendation) sections.push(`${feedbackHeadings.recommendation}\n${withoutAppCopy(fields.recommendation)}`);
+        return sections.join('\n\n').replace(/[–—]/g,'-');
+      });
+      const result=await this.call(s.connection,instruction,{answerNumber:number,history,...(s.practiceCase?{case:s.practiceCase}:{})},schema,'trainer_smart',undefined,progress);
       if (result?.onTopic === false) throw fail('Здесь можно проверить рабочую цель по SMART. Напиши свою цель или уточни её формулировку.',422);
       if(result?.onTopic!==true||feedbackFields.some(k=>typeof result[k]!=='string'||result[k].length>4000))throw fail('Ответ тренера не прошёл проверку. Попробуй отправить сообщение ещё раз.',502);
       const {good,improve,recommendation}=Object.fromEntries(feedbackFields.map(key=>[key,withoutAppCopy(result[key])]));
@@ -129,7 +138,7 @@ export class SmartTrainer{
       if(!good||!recommendation||(!accepted&&!improve))throw fail('Ответ тренера не прошёл проверку. Попробуй отправить сообщение ещё раз.',502);
       const alreadyAccepted=accepted && s.history.some(entry=>entry.role==='assistant' && entry.text.endsWith(acceptedConclusion));
       const conclusion=accepted?(alreadyAccepted?'':acceptedConclusion):revisionConclusion;
-      const opening=number===1?`${greeting} ${good.replace(/\n+/g,' ')}`:`${feedbackHeadings.good}\n${good}`;
+      const opening=openingText(good);
       const text=[opening,!accepted?`${feedbackHeadings.improve}\n${improve}`:'',`${feedbackHeadings.recommendation}\n${recommendation}`,conclusion].filter(Boolean).join('\n\n');
       s.history=[...history,{role:'assistant',text:text.replace(/[–—]/g,'-'),answer:number,criteria}];s.answers=number;s.criteria=criteria;s.accepted=accepted;
       s.firstScore ??= resultScore(criteria);

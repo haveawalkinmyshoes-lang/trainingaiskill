@@ -178,6 +178,22 @@ export async function createApp(options={}){
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Frame-Options','DENY');
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const send=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
+    let trainerStreamStarted = false;
+    async function sendTrainerTurn(run) {
+      const wantsStream = req.headers.accept?.includes('application/x-ndjson');
+      const preview = wantsStream ? text => {
+        if (res.destroyed) return;
+        if (!trainerStreamStarted) {
+          res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8'});
+          trainerStreamStarted = true;
+        }
+        res.write(JSON.stringify({preview:text})+'\n');
+      } : undefined;
+      const result = await run(preview);
+      if (res.destroyed) return;
+      if (trainerStreamStarted) return res.end(JSON.stringify({result})+'\n');
+      return send(result);
+    }
     try{
       if(req.method==='GET'&&req.url==='/healthz')return send({
         ok:true, revision:process.env.RENDER_GIT_COMMIT||'local',
@@ -338,10 +354,12 @@ export async function createApp(options={}){
                 return send(employee ? {...finished,historyEntry:historyEntry(session.id,employee)} : finished);
               }
               if (skillMatch[2] === 'prepare') return send(await skillPractice.prepare(session, input));
-              const reviewed = await skillPractice.turn(session, input);
-              if (!skillPractice.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
-              stats.captureSkillAttempt(session);
-              return send(reviewed);
+              return await sendTrainerTurn(async preview => {
+                const reviewed = await skillPractice.turn(session,input,preview);
+                if (!skillPractice.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
+                stats.captureSkillAttempt(session);
+                return reviewed;
+              });
             }
           }
         }
@@ -413,11 +431,15 @@ export async function createApp(options={}){
           if(req.method==='POST'&&smartMatch[2]){
             const input=await body(req);
             if (!smartTrainer.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
-            const finishing=smartMatch[2]==='finish';
-            const result=finishing ? smartTrainer.finish(session) : await smartTrainer.turn(session,input.message,input.requestId);
+            if (smartMatch[2]==='turn') return await sendTrainerTurn(async preview => {
+              const reviewed=await smartTrainer.turn(session,input.message,input.requestId,preview);
+              if (!smartTrainer.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
+              stats.capture(session);
+              return reviewed;
+            });
+            const result=smartTrainer.finish(session);
             if (!smartTrainer.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
             stats.capture(session);
-            if (!finishing) return send(result);
             const comparison=stats.recordPracticeCheck(session,'smart');
             if (comparison) session.comparison=result.comparison=comparison;
             if (feedbackInstruction) result.skillProgress=skillPractice.progress();
@@ -481,7 +503,15 @@ export async function createApp(options={}){
         }
       }
       res.writeHead(200,{'Content-Type':asset[1]+'; charset=utf-8'});res.end(req.method==='HEAD'?undefined:resource.content);
-    }catch(error){bridge.recordError(error,req);if(!res.headersSent)send({error:error.message||'Не удалось обработать запрос'},error.status||400);else res.end();}
+    }catch(error){
+      bridge.recordError(error,req);
+      if (res.destroyed) return;
+      const failure={error:error.message||'Не удалось обработать запрос'};
+      if (!res.headersSent) send(failure,error.status||400);
+      else if (trainerStreamStarted) {
+        res.end(JSON.stringify({...failure,status:error.status||400})+'\n');
+      } else res.end();
+    }
   });
   const alertTimer=sendRatingAlert ? setInterval(deliverRatingAlerts,60_000).unref() : null;
   if (sendRatingAlert) server.once('listening',deliverRatingAlerts);
