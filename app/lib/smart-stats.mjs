@@ -49,7 +49,7 @@ export class SmartStats{
       PRIMARY KEY (scope, session_id)
     );
     CREATE TABLE IF NOT EXISTS intro_tour_visits (
-      employee_id TEXT PRIMARY KEY
+      employee_id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 1
     );
     CREATE TABLE IF NOT EXISTS site_visits (
       id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, started_at INTEGER NOT NULL,
@@ -85,6 +85,9 @@ export class SmartStats{
     }
     if (!this.db.prepare('PRAGMA table_info(trainings)').all().some(column=>column.name==='result')) {
       this.db.exec('ALTER TABLE trainings ADD COLUMN result TEXT');
+    }
+    if (!this.db.prepare('PRAGMA table_info(intro_tour_visits)').all().some(column=>column.name==='revision')) {
+      this.db.exec('ALTER TABLE intro_tour_visits ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');
     }
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
@@ -170,9 +173,11 @@ export class SmartStats{
       throw error;
     }
   }
-  recordIntroTourVisit(employee,owner){
+  recordIntroTourVisit(employee,owner,revision){
     const {id} = this.identity(employee,owner);
-    return this.db.prepare('INSERT INTO intro_tour_visits(employee_id) VALUES (?) ON CONFLICT DO NOTHING').run(id).changes === 1;
+    return this.db.prepare(`INSERT INTO intro_tour_visits(employee_id,revision) VALUES (?,?)
+      ON CONFLICT(employee_id) DO UPDATE SET revision=excluded.revision
+      WHERE intro_tour_visits.revision < excluded.revision`).run(id,revision).changes === 1;
   }
   hasTraining(employee, owner) {
     const {id} = this.identity(employee, owner);

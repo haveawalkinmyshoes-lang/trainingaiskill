@@ -1,4 +1,5 @@
 import {createRequire} from 'node:module';
+import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -140,6 +141,10 @@ try{
   await page.locator('#login-submit').hover();
   assert.equal(await buttonBackground('#login-submit'),sampleColor);
   assert.equal(await page.locator('#login-submit').evaluate(node=>getComputedStyle(node).outlineStyle),'none');
+  const returningEmployee = {fullName:'Петров Иван Сергеевич'};
+  assert.equal(app.stats.recordIntroTourVisit(returningEmployee,null,1),true);
+  const legacyTourKey = 'nt-intro-tour:' + createHash('sha256').update(app.stats.identity(returningEmployee).id).digest('hex');
+  await page.evaluate(key=>localStorage.setItem(key,'1'),legacyTourKey);
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
   assert.equal(await page.locator('#nav-statistics').isHidden(),true);
   const tour=page.getByRole('dialog',{name:'Где моя статистика?'});

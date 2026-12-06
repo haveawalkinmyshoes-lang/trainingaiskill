@@ -517,12 +517,12 @@ introTour.addEventListener('close',()=>{
   $('enter-smart').focus({preventScroll:true});
 });
 
-async function claimIntroTour(key) {
-  const storageKey = 'nt-intro-tour:'+key;
+async function claimIntroTour(key,revision) {
+  const storageKey = `nt-intro-tour:${revision}:${key}`;
   let seenInBrowser = false;
   try { seenInBrowser = localStorage.getItem(storageKey) === '1'; } catch {}
   try {
-    const {show} = await api('account/intro-tour',{seenInBrowser});
+    const {show} = await api('account/intro-tour',{revision,seenInBrowser});
     try { localStorage.setItem(storageKey,'1'); } catch {}
     return show;
   } catch {
@@ -604,7 +604,7 @@ async function init(){
       showView('topics',false);
     }
     if (catalog.introTourKey && !state.session && !$('topics-view').hidden) {
-      showTour = await claimIntroTour(catalog.introTourKey);
+      showTour = await claimIntroTour(catalog.introTourKey,catalog.introTourRevision);
     }
   }catch(error){showLogin(error.message);}
   finally{$('access-loading').hidden=true;document.body.classList.remove('auth-checking');}

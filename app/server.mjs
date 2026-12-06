@@ -19,6 +19,7 @@ import {withStoredRoles} from './lib/stored-roles.mjs';
 import {transferCases} from './lib/practice-feedback.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
+const introTourRevision = 2;
 function httpError(message,status=400){return Object.assign(new Error(message),{status});}
 const siteVisitId = owner => createHash('sha256').update('site-visit:'+owner).digest('hex');
 function sendWorkbook(res,filename,workbook) {
@@ -284,8 +285,9 @@ export async function createApp(options={}){
           const employee = access.current(owner);
           if (!employee) throw httpError('Войдите, чтобы пройти экскурсию.',401);
           const input = await body(req);
-          const firstVisit = stats.recordIntroTourVisit(employee,owner);
-          return send({show:firstVisit && input?.seenInBrowser !== true});
+          if (input?.revision !== introTourRevision) return send({show:false});
+          const firstVisit = stats.recordIntroTourVisit(employee,owner,introTourRevision);
+          return send({show:firstVisit && input.seenInBrowser !== true});
         }
         if (req.method === 'GET' && url.pathname === '/api/account/progress') {
           const employee = access.current(owner);
@@ -301,7 +303,7 @@ export async function createApp(options={}){
             concept: 'smart-goal', guide: smartGuide, csrf: owners.get(owner),
             connection: safeConnection(connection), hosting: {managed: hosted},
             hasSmartTraining: stats.hasTraining(employee, owner),
-            ...(employeeId ? {introTourKey:createHash('sha256').update(employeeId).digest('hex')} : {}),
+            ...(employeeId ? {introTourKey:createHash('sha256').update(employeeId).digest('hex'),introTourRevision} : {}),
             ...(employeeId && historySecret ? {historyCacheKey:createHmac('sha256',historySecret).update('neurotrainer:history-cache:v2:'+statisticsGeneration+':'+employeeId).digest('base64url')} : {}),
             ...(feedbackInstruction ? {skillProgress:skillPractice.progress()} : {}),
             statistics: {
