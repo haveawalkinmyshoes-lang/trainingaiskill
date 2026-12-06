@@ -15,7 +15,7 @@ body #sidebar-toggle,.sidebar-collapsed #sidebar-toggle{position:fixed;top:29px;
 /* Keep the previous desktop rules; only override the mobile sidebar display. */
 @media(max-width:960px){body.auth-checking>.sidebar,body.auth-locked>.sidebar{display:none!important}}
 
-.sidebar-collapsed:not(.sidebar-mobile-open) .sidebar .nav-item {
+.sidebar:has(#sidebar-toggle[aria-expanded="false"]) .nav-item {
   aspect-ratio: 1;
   flex-shrink: 0;
   min-height: 0;
