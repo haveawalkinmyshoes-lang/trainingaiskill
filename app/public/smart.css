@@ -807,6 +807,11 @@ body.intro-tour-active :is(.sidebar, main, #sidebar-toggle) {
   transition: none;
 }
 
+.sidebar.intro-tour-target .exercise-history-panel {
+  flex-shrink: 1;
+  overflow: auto;
+}
+
 #intro-tour {
   position: fixed;
   inset: 0;
@@ -816,7 +821,7 @@ body.intro-tour-active :is(.sidebar, main, #sidebar-toggle) {
   max-height: calc(100dvh - 32px);
   border-radius: 0;
   box-shadow: 0 8px 36px #23313532;
-  translate: 0 var(--intro-dialog-offset, 0px);
+  translate: var(--intro-dialog-horizontal-offset, 0px) var(--intro-dialog-offset, 0px);
 }
 
 #intro-tour::backdrop {

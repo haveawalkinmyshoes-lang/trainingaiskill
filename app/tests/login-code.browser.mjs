@@ -36,14 +36,14 @@ try{
   await page.locator('#login-submit').click();
   await page.locator('#topics-view').waitFor({state:'visible'});
   await page.locator('#intro-tour-skip').click();
-  const signedInName=()=>page.locator('#signed-in-name').evaluate(node=>node.textContent.replace(/\u00a0/g,' '));
-  assert.equal(await signedInName(),'Тестов Тест');
+  const signedInName=()=>page.locator('#employee-top-name').evaluate(node=>node.textContent.replace(/\u00a0/g,' '));
+  assert.equal(await signedInName(),'Тестов Тест Тестович');
   assert.equal(await page.locator('#position-input,#difficulty').count(),0);
   await page.screenshot({path:'../.work/ui/17-two-step-setup.png',fullPage:true});
   await page.locator('#enter-smart').click();await page.locator('#chat-view').waitFor({state:'visible'});
   await page.locator('#message-input').fill('До пятницы подготовить отчёт по обучению');await page.locator('#send-message').click();await page.locator('.message-row.character').waitFor();
   await page.screenshot({path:'../.work/ui/14-personal-name.png',fullPage:true});
-  await page.reload();await page.locator('#employee-top-name').waitFor({state:'visible'});assert.equal(await signedInName(),'Тестов Тест');
+  await page.reload();await page.locator('#employee-top-name').waitFor({state:'visible'});assert.equal(await signedInName(),'Тестов Тест Тестович');
   await page.locator('#sign-out').click();await page.locator('#login-view').waitFor({state:'visible'});
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:'../.work/ui/15-bitrix-mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);
   console.log('Passed: three login steps, code gate, mailbox recipient from roster, personalized dialogue, reload, logout, mobile.');

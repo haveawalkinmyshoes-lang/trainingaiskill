@@ -186,9 +186,11 @@ try{
   assert(await skipTour.isVisible());
   assert.match(await tourDialog.locator('#intro-tour-step').innerText(),/Шаг 4 из\s4/);
   assert(await tourDialog.locator('#intro-tour-example').isHidden());
+  assert.equal((await page.locator('.sidebar .employee-account').innerText()).trim(),'Выйти');
   assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Посмотреть результат/);
+  assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/«Выйти»/);
   assert.equal(await page.locator('#sidebar-toggle').getAttribute('aria-expanded'),'true');
-  await page.locator('#exercise-history.intro-tour-target').waitFor();
+  await page.locator('.sidebar.intro-tour-target').waitFor();
   await assertTourSpotlight(page,true,'#sidebar-toggle');
   await tourDialog.getByRole('button',{name:'Понятно'}).click();
   await tourDialog.waitFor({state:'hidden'});
@@ -216,7 +218,14 @@ try{
   await mobileTour.getByRole('button',{name:'Далее'}).click();
   await mobileTour.getByRole('button',{name:'Далее'}).click();
   assert.equal(await mobile.locator('#sidebar-toggle').getAttribute('aria-expanded'),'true');
-  await assertTourSpotlight(mobile,null,'#sidebar-toggle');
+  assert(await mobile.locator('.sidebar.intro-tour-target').evaluate(sidebar=>{
+    const opening=document.getElementById('intro-tour-veil').getBoundingClientRect();
+    const bounds=sidebar.getBoundingClientRect();
+    const dialog=document.getElementById('intro-tour').getBoundingClientRect();
+    const signOut=document.getElementById('sign-out').getBoundingClientRect();
+    return opening.left<=bounds.left && opening.right>=bounds.right &&
+      opening.top<=bounds.top && opening.bottom>=bounds.bottom && dialog.bottom<=signOut.top;
+  }));
   await mobileTour.getByRole('button',{name:'Пропустить'}).click();
   await mobileTour.waitFor({state:'hidden'});
   await mobile.locator('#intro-tour-veil').waitFor({state:'hidden'});
@@ -310,7 +319,7 @@ try{
   await designPage.locator('#intro-tour-skip').click();
   assert(await designPage.locator('.employee-progress').isHidden());
   const statisticsLink = designPage.getByRole('button',{name:'Статистика',exact:true});
-  assert(await statisticsLink.evaluate(link => link.previousElementSibling.id === 'signed-in-name' &&
+  assert(await statisticsLink.evaluate(link => link.previousElementSibling === null &&
     link.nextElementSibling.id === 'sign-out' && link.childElementCount === 0 &&
     getComputedStyle(link).fontSize === getComputedStyle(link.nextElementSibling).fontSize));
   await statisticsLink.click();

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {createApp} from '../server.mjs';
 const require=createRequire(import.meta.url);
-const {chromium}=require('C:/Users/kadry/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
-const app=await createApp({accessRequired:true,employeeAllowlist:['Тестов Тест Тестович'],connection:{key:''}});
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/kadry/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const app=await createApp({statsPath:':memory:',accessRequired:true,employeeAllowlist:['Тестов Тест Тестович'],connection:{key:''}});
 app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
 const browser=await chromium.launch({headless:true,channel:'msedge'});
 try{
@@ -19,8 +19,9 @@ try{
   await page.waitForFunction(()=>document.querySelector('#login-message').textContent.includes('Доступ не найден'));
   await page.locator('#login-full-name').fill(' ТЕСТОВ  ТЕСТ ТЕСТОВИЧ ');await page.locator('#login-submit').click();
   await page.locator('#login-view').waitFor({state:'hidden'});assert(await page.locator('main').isVisible());
-  assert.equal(await page.locator('#signed-in-name').textContent(),'Тестов Тест Тестович');
-  await page.reload();await page.locator('#employee-account').waitFor({state:'visible'});
+  await page.locator('#intro-tour-skip').click();
+  assert.equal((await page.locator('#employee-top-name').textContent()).replace(/\u00a0/g,' '),'Тестов Тест Тестович');
+  await page.reload();await page.locator('#employee-top-name').waitFor({state:'visible'});
   await page.locator('#sign-out').click();await page.locator('#login-view').waitFor({state:'visible'});assert(await page.locator('main').isHidden());
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:'../.work/ui/11-access-mobile.png',fullPage:true});

@@ -201,7 +201,6 @@ function renderEmployeeProfile(employee) {
   adminContactEmail = '';
   const fullName = employee?.fullName?.trim() || '';
   const name = fullName ? fullName.split(/\s+/).slice(0,2) : [];
-  $('signed-in-name').textContent = name.join(' ');
   $('employee-top-name').textContent = fullName;
   employeeProfile.querySelector('summary').setAttribute('aria-label',fullName ? 'Личный кабинет. '+fullName : 'Личный кабинет');
   const avatar = $('employee-top-avatar');
@@ -449,7 +448,7 @@ const introSteps = [
   {target:'#employee-profile > summary', extra:'.employee-progress', preview:'profile', title:'Где моя статистика?', description:'При нажатии на имя или аватар справа вверху откроется личный кабинет пользователя. Там видно, сколько тренировок ты завершил. Задать вопрос можно, нажав «Написать администратору». Его e-mail скопируется.'},
   {target:'.topic-card.smart', title:'Как начать тренировку?', description:'Нажми на карточку «Постановка задач по SMART» или на кнопку «Поставить задачу».'},
   {target:'#breadcrumb-topics', example:true, title:'Как выбрать другое упражнение?', description:'Внутри любой тренировки нажми «Выбор навыка» вверху, чтобы вернуться к выбору упражнений.'},
-  {target:'#exercise-history', extra:'#sidebar-toggle', preview:'history', title:'Где история тренировок?', description:'Чтобы открыть историю тренировок, разверни боковую панель стрелкой. Нажми «Посмотреть результат», чтобы увидеть свой ответ и разбор тренера.'}
+  {target:'.sidebar', extra:'#sidebar-toggle', preview:'history', title:'Где история тренировок?', description:'Чтобы открыть историю тренировок, разверни боковую панель стрелкой. Нажми «Посмотреть результат», чтобы увидеть свой ответ и разбор тренера. Чтобы выйти из Нейротренера, нажми «Выйти» внизу панели.'}
 ];
 let introStep = 0;
 let introTarget;
@@ -478,7 +477,19 @@ function positionIntroSpotlight() {
   const overlapsCenter = left < innerWidth-dialogLeft+padding && right > dialogLeft-padding &&
     top < centeredTop+dialogHeight+padding && bottom > centeredTop-padding;
   let offset = 0;
-  if (introStep === 1 || overlapsCenter) {
+  let horizontalOffset = 0;
+  if (introPreview === 'history' && overlapsCenter) {
+    const gap = 16;
+    const nextLeft = right+gap;
+    if (nextLeft+introTour.offsetWidth <= innerWidth-gap) {
+      horizontalOffset = nextLeft-dialogLeft;
+    } else {
+      const historyBottom = $('exercise-history-title').getBoundingClientRect().bottom;
+      const signOutTop = $('sign-out').getBoundingClientRect().top;
+      const lastTop = Math.max(4,signOutTop-dialogHeight-gap);
+      offset = Math.min(Math.max(centeredTop,historyBottom+gap),lastTop)-centeredTop;
+    }
+  } else if (introStep === 1 || overlapsCenter) {
     const gap = 16;
     const above = Math.min(centeredTop-48,top-gap-dialogHeight);
     const below = Math.max(centeredTop+48,bottom+gap);
@@ -493,6 +504,7 @@ function positionIntroSpotlight() {
       offset = (top > innerHeight-bottom ? 4 : Math.max(0,innerHeight-dialogHeight-4))-centeredTop;
     }
   }
+  introTour.style.setProperty('--intro-dialog-horizontal-offset',`${horizontalOffset}px`);
   introTour.style.setProperty('--intro-dialog-offset',`${offset}px`);
 }
 
@@ -623,7 +635,7 @@ async function init(){
     trackVisibleVisit();
     if(access.required&&!access.employee){showLogin(access.configured?'':'Список сотрудников ещё не загружен. Обратись к организатору.');$('login-submit').disabled=!access.configured;return;}
     $('login-view').hidden=true;document.body.classList.remove('auth-locked');
-    $('signed-in-name').hidden = $('sign-out').hidden = !access.employee;
+    $('sign-out').hidden = !access.employee;
     renderEmployeeProfile(access.employee);
     const catalog=await api('bootstrap');state.csrf=catalog.csrf;state.connection=catalog.connection;state.hosted=Boolean(catalog.hosting.managed);state.statistics=catalog.statistics;renderGuide(catalog.guide);
     $('nav-statistics').hidden=!catalog.statistics.showMenu;
