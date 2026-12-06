@@ -819,7 +819,28 @@ try{
   await page.locator('#practice-comparison').waitFor();
   assert.equal(app.stats.practiceCheckpoints(member,'browser').time.completed,true);
 
+  const resetPage=await context.newPage();
+  await resetPage.goto(new URL('/#/admin',page.url()).href);
+  const clearHistory=resetPage.getByRole('button',{name:'Очистить историю'});
+  await clearHistory.waitFor();
+  const previousTourReset=app.stats.introTourReset();
+  resetPage.once('dialog',dialog=>dialog.dismiss());
+  await clearHistory.click();
+  assert.equal(app.stats.introTourReset(),previousTourReset);
+  resetPage.once('dialog',dialog=>dialog.accept());
+  await clearHistory.click();
+  await resetPage.getByText('Вся история и статистика очищены.').waitFor();
+  assert.notEqual(app.stats.introTourReset(),previousTourReset);
+  await resetPage.close();
   await page.locator('#sign-out').click();await page.locator('#login-view').waitFor({state:'visible'});assert.equal(app.smartTrainer.sessions.size,0);
+  await page.locator('#login-full-name').fill('Иван Петров');
+  await page.locator('#login-submit').click();
+  await tourDialog.waitFor();
+  assert.match(await tourDialog.locator('#intro-tour-step').innerText(),/Шаг 1 из\s4/);
+  await skipTour.click();
+  await page.reload();
+  await page.locator('#topics-view').waitFor();
+  assert(await tourDialog.isHidden());
   assert.deepEqual(errors,[]);const result={desktop:true,mobile:true,topicSelection:true,independentCriteriaColors:true,choicesAfterTwo:true,moreThanThreeAnswers:true,explicitFinish:true,earlyCompletion:true,reload:true,loginWithoutJobProfile:true,logout:true,oldBlocksAbsent:true,starsSaved:true,freeAnswerSaved:true,freeAnswerInAdmin:true,adminGate:true,excelDownload:true,canonicalName:true,errors,paidApiCalls:0};
   await writeFile('outputs/smart-goal-2026-12-02/browser-verification.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
 }finally{await browser.close();app.server.closeAllConnections();await new Promise(r=>app.server.close(r));await rm(promptDirectory,{recursive:true,force:true});}

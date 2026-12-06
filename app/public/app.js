@@ -562,11 +562,13 @@ introTour.addEventListener('close',()=>{
 
 async function claimIntroTour(key,revision) {
   const storageKey = `nt-intro-tour:${revision}:${key}`;
-  let seenInBrowser = false;
-  try { seenInBrowser = localStorage.getItem(storageKey) === '1'; } catch {}
+  let seenReset = null;
+  try { seenReset = localStorage.getItem(storageKey); } catch {}
   try {
-    const {show} = await api('account/intro-tour',{revision,seenInBrowser});
-    try { localStorage.setItem(storageKey,'1'); } catch {}
+    const {show,reset} = await api('account/intro-tour',{revision,seenReset});
+    if (typeof reset === 'string') {
+      try { localStorage.setItem(storageKey,reset); } catch {}
+    }
     return show;
   } catch {
     return false;
@@ -1153,7 +1155,7 @@ $('statistics-clear-history').onclick=async()=>{
   const button=$('statistics-clear-history');
   const status=$('statistics-clear-status');
   const generation=state.statisticsGeneration;
-  if (!generation || !confirm('Удалить всю историю за всё время? Исчезнут тренировки, анкеты, результаты кейсов, посещения и замеры скорости. Действие необратимо.')) return;
+  if (!generation || !confirm('Удалить всю историю за всё время? Исчезнут тренировки, анкеты, результаты кейсов, посещения и замеры скорости. При следующем входе участники снова увидят инструкцию. Действие необратимо.')) return;
   button.disabled=true;
   status.textContent='Очищаем историю…';
   try {

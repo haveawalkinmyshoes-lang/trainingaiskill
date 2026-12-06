@@ -71,7 +71,9 @@ export class SmartStats{
     CREATE INDEX IF NOT EXISTS performance_samples_by_date ON performance_samples(recorded_at);
     CREATE INDEX IF NOT EXISTS skill_completions_by_employee ON skill_completions(employee_id, topic);
     CREATE INDEX IF NOT EXISTS smart_trainings_by_employee ON trainings(employee_id, status);
-    CREATE TABLE IF NOT EXISTS statistics_state (id INTEGER PRIMARY KEY CHECK(id=1), generation TEXT NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS statistics_state (
+      id INTEGER PRIMARY KEY CHECK(id=1), generation TEXT NOT NULL, intro_tour_reset TEXT NOT NULL DEFAULT '1'
+    );`);
     this.db.prepare('INSERT OR IGNORE INTO statistics_state(id,generation) VALUES (1,?)').run(randomUUID());
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
     for (const table of ['ratings','skill_ratings']) {
@@ -89,6 +91,9 @@ export class SmartStats{
     if (!this.db.prepare('PRAGMA table_info(intro_tour_visits)').all().some(column=>column.name==='revision')) {
       this.db.exec('ALTER TABLE intro_tour_visits ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');
     }
+    if (!this.db.prepare('PRAGMA table_info(statistics_state)').all().some(column=>column.name==='intro_tour_reset')) {
+      this.db.exec("ALTER TABLE statistics_state ADD COLUMN intro_tour_reset TEXT NOT NULL DEFAULT '1'");
+    }
   }
   storage(){return {kind:'sqlite',persistent:this.persistent};}
   isEmpty() {
@@ -97,13 +102,16 @@ export class SmartStats{
   generation() {
     return this.db.prepare('SELECT generation FROM statistics_state WHERE id=1').get().generation;
   }
+  introTourReset() {
+    return this.db.prepare('SELECT intro_tour_reset FROM statistics_state WHERE id=1').get().intro_tour_reset;
+  }
   clearHistory(expectedGeneration) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       if (this.generation()!==expectedGeneration) throw fail('Статистика уже изменилась. Обнови страницу перед повтором.',409);
       this.db.exec(statisticsTables.map(table=>'DELETE FROM '+table+';').join('\n'));
       const generation=randomUUID();
-      this.db.prepare('UPDATE statistics_state SET generation=? WHERE id=1').run(generation);
+      this.db.prepare('UPDATE statistics_state SET generation=?,intro_tour_reset=? WHERE id=1').run(generation,generation);
       this.db.exec('COMMIT');
       return generation;
     } catch (error) {

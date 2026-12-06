@@ -286,8 +286,11 @@ export async function createApp(options={}){
           if (!employee) throw httpError('Войдите, чтобы пройти экскурсию.',401);
           const input = await body(req);
           if (input?.revision !== introTourRevision) return send({show:false});
+          const reset = stats.introTourReset();
           const firstVisit = stats.recordIntroTourVisit(employee,owner,introTourRevision);
-          return send({show:firstVisit && input.seenInBrowser !== true});
+          const seenReset = input.seenReset ?? (input.seenInBrowser === true ? '1' : null);
+          const alreadySeen = reset === '1' ? typeof seenReset === 'string' && seenReset.length > 0 : seenReset === reset;
+          return send({show:firstVisit && !alreadySeen,reset});
         }
         if (req.method === 'GET' && url.pathname === '/api/account/progress') {
           const employee = access.current(owner);
