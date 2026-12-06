@@ -109,36 +109,6 @@ function validateHistoryGeneration(remote) {
   return false;
 }
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
-async function refreshPracticeCheckpoints() {
-  const employee=state.employee;
-  try {
-    const checkpoints=await api('account/practice-checkpoints');
-    if (employee!==state.employee) return;
-    const items=Object.entries(exerciseTitles).flatMap(([topic,title])=>{
-      const checkpoint=checkpoints[topic];
-      if (!checkpoint) return [];
-      const item=el('li');
-      item.append(el('span','',title));
-      if (checkpoint.completed) {
-        item.append(el('span','small-note','Кейс пройден'));
-      } else if (checkpoint.ready) {
-        const button=el('button','secondary-button','Открыть новый кейс');
-        button.type='button';
-        button.setAttribute('aria-label',button.textContent+' — '+title);
-        button.onclick=()=>topic==='smart'?openSmart(true):skillUI?.start(topic,true);
-        item.append(button);
-      } else {
-        const date=new Intl.DateTimeFormat('ru',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(checkpoint.availableAt);
-        item.append(el('span','small-note','Откроется '+date));
-      }
-      return [item];
-    });
-    $('practice-checkpoint-list').replaceChildren(...items);
-    $('practice-checkpoints').hidden=!items.length;
-  } catch {
-    if (employee===state.employee) $('practice-checkpoints').hidden=true;
-  }
-}
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
 const trainerRoutes = {topics:'#/skills',chat:'#/smart',skill:'#/exercise',statistics:'#/admin'};
 function replaceNavigation(view,depth=0) {
@@ -317,7 +287,6 @@ async function loadExerciseHistory() {
 async function rememberCompletion(entry) {
   if (entry?.result) await historyCache?.save(entry);
   void loadExerciseHistory();
-  void refreshPracticeCheckpoints();
 }
 
 let resultRequest = 0;
@@ -703,7 +672,6 @@ async function init(){
       skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, createTrainerPreview,renderCriteria, showSkillRating, onComplete:rememberCompletion,drafts,trainerRequest});
     }
     skillUI?.updateProgress(catalog.skillProgress);
-    void refreshPracticeCheckpoints();
     $('settings-open').hidden=state.hosted;$('connection-caption').textContent=state.connection.configured?'Подключено':'Нужен ключ';
     const notice = $('smart-connection-notice');
     notice.hidden = state.connection.configured;
@@ -842,7 +810,6 @@ function showLogin(message=''){
   state.employee = null;
   $('nav-statistics').hidden = true;
   draftOwner = null;
-  $('practice-checkpoints').hidden=true;
   ratingMedia.reset();
   workspaceUI?.lock();
   renderEmployeeProfile(null);
@@ -1245,7 +1212,6 @@ $('statistics-clear-history').onclick=async()=>{
     activeRating=null;
     if (resultDialog.open) resultDialog.close();
     void loadExerciseHistory();
-    void refreshPracticeCheckpoints();
     await loadStatistics();
     status.textContent='Вся история и статистика очищены.';
   } catch (error) {

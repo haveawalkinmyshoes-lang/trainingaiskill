@@ -840,7 +840,25 @@ try{
     .run(Date.now()-4*86400000,app.stats.identity(member,'browser').id);
   await page.reload();
   await page.getByRole('button',{name:'Выбор навыка'}).click();
-  await page.getByRole('button',{name:'Открыть новый кейс — Постановка задач по SMART'}).click();
+  assert.equal(app.stats.practiceCheckpoints(member,'browser').smart.ready,true);
+  assert.equal(await page.locator('#practice-checkpoints').count(),0);
+  const restoreTransfer = async topic => {
+    await page.evaluate(async topic=>{
+      const {csrf}=await fetch('/api/auth/status').then(response=>response.json());
+      const smart=topic==='smart';
+      const endpoint=smart?'/api/smart/sessions':'/api/skills/sessions';
+      const response=await fetch(endpoint,{
+        method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
+        body:JSON.stringify({topic,transfer:true})
+      });
+      if (!response.ok) throw new Error('Не удалось создать тестовый кейс');
+      const {id}=await response.json();
+      sessionStorage.setItem(smart?'nt-current-session':'nt-current-skill',id);
+      history.pushState({trainerView:smart?'chat':'skill',trainerDepth:1},'',smart?'#/smart':'#/exercise/'+topic);
+    },topic);
+    await page.reload();
+  };
+  await restoreTransfer('smart');
   await page.locator('#smart-practice-case').waitFor();
   assert(await page.locator('#chat-guide').isHidden());
   await send('Обработать заявки быстрее к пятнице.',1);
@@ -852,7 +870,7 @@ try{
   assert.match((await page.locator('#practice-comparison').innerText()).replace(/\u00a0/g,' '),/Первая попытка на новом кейсе/);
   assert.equal(app.stats.practiceCheckpoints(member,'browser').smart.completed,true);
   await page.getByRole('button',{name:'Выбор навыка'}).click();
-  await page.getByRole('button',{name:'Открыть новый кейс — Управление временем'}).click();
+  await restoreTransfer('time');
   await page.locator('#skill-practice-case').waitFor();
   assert(await page.locator('#time-guide').isHidden());
   await page.locator('#skill-message').fill('День: ответить на заявку. Неделя: согласовать договор. Месяц: проверить запуск процесса.');
