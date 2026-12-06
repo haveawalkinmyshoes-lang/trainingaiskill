@@ -617,7 +617,8 @@ try{
     const training=document.getElementById('new-training');
     const [shortcutBounds,trainingBounds]=[shortcut,training].map(button=>button.getBoundingClientRect());
     const [shortcutStyle,trainingStyle]=[shortcut,training].map(button=>getComputedStyle(button));
-    return shortcutBounds.width===trainingBounds.width && shortcutBounds.height===trainingBounds.height &&
+    return shortcutBounds.width===shortcutBounds.height &&
+      shortcutBounds.width===trainingBounds.width && shortcutBounds.height===trainingBounds.height &&
       shortcutStyle.backgroundColor===trainingStyle.backgroundColor && shortcutStyle.borderRadius===trainingStyle.borderRadius;
   }));
   await historyShortcut.click();
@@ -627,6 +628,10 @@ try{
   assert.match(await historyItem.innerText(),/ПРОЙДЕНО[\s\S]*Посмотреть результат/);
   await page.setViewportSize({width:390,height:844});
   await historyPanel.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>['new-training','history-shortcut'].every(id=>{
+    const {width,height}=document.getElementById(id).getBoundingClientRect();
+    return width>0 && width===height;
+  }));
   await historyShortcut.click();
   assert(await historyShortcut.isHidden());
   assert(await historyPanel.evaluate(node=>{
