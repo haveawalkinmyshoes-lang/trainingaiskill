@@ -809,6 +809,10 @@ body :is(#nav-statistics, #sign-out, #copy-admin-email, #breadcrumb-topics, #int
   box-shadow: none;
 }
 
+body.intro-tour-active :is(.sidebar, main, #sidebar-toggle) {
+  transition: none;
+}
+
 #intro-tour {
   position: fixed;
   inset: 0;

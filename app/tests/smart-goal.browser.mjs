@@ -12,26 +12,28 @@ import {feedback} from './smart-fixtures.mjs';
 import {auditTypography} from './typography-layout.mjs';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1201-1055-0_26.1201.1055.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
-async function assertTourSpotlight(page,centered=true) {
-  const {outside,targetVisible,centeredVertically}=await page.evaluate(()=>{
+async function assertTourSpotlight(page,centered=true,extraTarget=null) {
+  const {outside,targetVisible,centeredVertically,bounds}=await page.evaluate(extraSelector=>{
     const veil=document.getElementById('intro-tour-veil');
     const opening=veil.getBoundingClientRect();
-    const target=document.querySelector('.intro-tour-target').getBoundingClientRect();
+    const targets=[document.querySelector('.intro-tour-target')];
+    if(extraSelector)targets.push(document.querySelector(extraSelector));
     const dialog=document.getElementById('intro-tour').getBoundingClientRect();
     const style=getComputedStyle(veil);
     return {
       outside:style.boxShadow.includes('rgba(0, 0, 0, 0.32)') &&
         style.backgroundColor==='rgba(0, 0, 0, 0)' && !veil.hidden,
-      targetVisible:opening.left<=target.left && opening.top<=target.top &&
+      targetVisible:targets.map(node=>node.getBoundingClientRect()).every(target=>opening.left<=target.left && opening.top<=target.top &&
         opening.right>=target.right && opening.bottom>=target.bottom &&
         (dialog.right<=target.left || dialog.left>=target.right ||
-          dialog.bottom<=target.top || dialog.top>=target.bottom),
-      centeredVertically:Math.abs((dialog.top+dialog.bottom-innerHeight)/2)<1
+          dialog.bottom<=target.top || dialog.top>=target.bottom)),
+      centeredVertically:Math.abs((dialog.top+dialog.bottom-innerHeight)/2)<1,
+      bounds:{opening,dialog,targets:targets.map(node=>node.getBoundingClientRect())}
     };
-  });
+  },extraTarget);
   assert(outside);
-  assert(targetVisible);
-  assert.equal(centeredVertically,centered);
+  assert(targetVisible,JSON.stringify(bounds));
+  if(centered!==null)assert.equal(centeredVertically,centered);
 }
 const composerAppearance=field=>{
   const editor=field.closest('.composer-editor');
@@ -155,8 +157,10 @@ try{
   assert(await skipTour.isVisible());
   assert(await page.locator('#employee-profile summary.intro-tour-target').isVisible());
   assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Написать администратору/);
-  await assertTourSpotlight(page);
+  await page.locator('#copy-admin-email').waitFor();
+  await assertTourSpotlight(page,true,'.employee-progress');
   await nextTour.click();
+  assert(await page.locator('.employee-progress').isHidden());
   assert(await skipTour.isVisible());
   const tourCard=page.locator('.topic-card.smart.intro-tour-target');
   assert(await tourCard.isVisible());
@@ -166,11 +170,21 @@ try{
   assert(await skipTour.isVisible());
   assert(await tourDialog.locator('#intro-tour-example').isVisible());
   assert(await page.locator('#breadcrumb-topics.intro-tour-target').isVisible());
-  assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Посмотреть результат/);
+  assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/вернуться к\sвыбору\sупражнений/);
   await assertTourSpotlight(page);
+  await nextTour.click();
+  assert(await skipTour.isVisible());
+  assert.match(await tourDialog.locator('#intro-tour-step').innerText(),/Шаг 4 из\s4/);
+  assert(await tourDialog.locator('#intro-tour-example').isHidden());
+  assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Посмотреть результат/);
+  assert.equal(await page.locator('#sidebar-toggle').getAttribute('aria-expanded'),'true');
+  await page.locator('#exercise-history.intro-tour-target').waitFor();
+  await assertTourSpotlight(page,true,'#sidebar-toggle');
   await tourDialog.getByRole('button',{name:'Понятно'}).click();
   await tourDialog.waitFor({state:'hidden'});
   await page.locator('#intro-tour-veil').waitFor({state:'hidden'});
+  assert(await page.locator('#exercise-history').isHidden());
+  assert.equal(await page.locator('#sidebar-toggle').getAttribute('aria-expanded'),'false');
   assert.equal(app.smartTrainer.sessions.size,0);
   await page.reload();
   await page.locator('#topics-view').waitFor({state:'visible'});
@@ -183,13 +197,19 @@ try{
   const mobileTour=mobile.locator('#intro-tour');
   await mobileTour.waitFor();
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  await assertTourSpotlight(mobile);
+  await mobile.locator('#copy-admin-email').waitFor();
+  await assertTourSpotlight(mobile,null,'.employee-progress');
   await mobileTour.getByRole('button',{name:'Далее'}).click();
   assert(await mobile.locator('.topic-card.smart.intro-tour-target').isVisible());
   await assertTourSpotlight(mobile,false);
+  await mobileTour.getByRole('button',{name:'Далее'}).click();
+  await mobileTour.getByRole('button',{name:'Далее'}).click();
+  assert.equal(await mobile.locator('#sidebar-toggle').getAttribute('aria-expanded'),'true');
+  await assertTourSpotlight(mobile,null,'#sidebar-toggle');
   await mobileTour.getByRole('button',{name:'Пропустить'}).click();
   await mobileTour.waitFor({state:'hidden'});
   await mobile.locator('#intro-tour-veil').waitFor({state:'hidden'});
+  assert(await mobile.locator('#exercise-history').isHidden());
   await mobile.close();
 
   const anotherBrowser=await browser.newPage();
@@ -277,6 +297,7 @@ try{
   await designPage.locator('#login-full-name').fill('Антон Грачёв');
   await designPage.locator('#login-submit').click();
   await designPage.locator('#intro-tour-skip').click();
+  assert(await designPage.locator('.employee-progress').isHidden());
   const statisticsLink = designPage.getByRole('button',{name:'Статистика',exact:true});
   assert(await statisticsLink.evaluate(link => link.previousElementSibling.id === 'signed-in-name' &&
     link.nextElementSibling.id === 'sign-out' && link.childElementCount === 0 &&

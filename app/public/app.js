@@ -442,16 +442,27 @@ function renderCriteria(criteria, guide = $('chat-guide')) {
 const introTour = $('intro-tour');
 const introTourVeil = $('intro-tour-veil');
 const introSteps = [
-  {target:'#employee-profile > summary', title:'Где моя статистика?', description:'При нажатии на имя или аватар справа вверху откроется личный кабинет пользователя. Там видно, сколько тренировок ты завершил. Задать вопрос можно, нажав «Написать администратору». Его e-mail скопируется.'},
+  {target:'#employee-profile > summary', extra:'.employee-progress', preview:'profile', title:'Где моя статистика?', description:'При нажатии на имя или аватар справа вверху откроется личный кабинет пользователя. Там видно, сколько тренировок ты завершил. Задать вопрос можно, нажав «Написать администратору». Его e-mail скопируется.'},
   {target:'.topic-card.smart', title:'Как начать тренировку?', description:'Нажми на карточку «Постановка задач по SMART» или на кнопку «Поставить задачу».'},
-  {target:'#breadcrumb-topics', title:'Как выбрать другое упражнение?', description:'Внутри любой тренировки нажми «Выбор навыка» вверху, чтобы вернуться к выбору упражнений. Чтобы открыть историю тренировок, разверни боковую панель стрелкой. Нажми «Посмотреть результат», чтобы увидеть свой ответ и разбор тренера.'}
+  {target:'#breadcrumb-topics', example:true, title:'Как выбрать другое упражнение?', description:'Внутри любой тренировки нажми «Выбор навыка» вверху, чтобы вернуться к выбору упражнений.'},
+  {target:'#exercise-history', extra:'#sidebar-toggle', preview:'history', title:'Где история тренировок?', description:'Чтобы открыть историю тренировок, разверни боковую панель стрелкой. Нажми «Посмотреть результат», чтобы увидеть свой ответ и разбор тренера.'}
 ];
 let introStep = 0;
 let introTarget;
+let introExtra;
+let introPreview;
+const introSpotlightObserver = new ResizeObserver(positionIntroSpotlight);
 
 function positionIntroSpotlight() {
   if (!introTour.open || !introTarget) return;
-  const {left,top,right,bottom}=introTarget.getBoundingClientRect();
+  let {left,top,right,bottom}=introTarget.getBoundingClientRect();
+  if (introExtra) {
+    const extra = introExtra.getBoundingClientRect();
+    left = Math.min(left,extra.left);
+    top = Math.min(top,extra.top);
+    right = Math.max(right,extra.right);
+    bottom = Math.max(bottom,extra.bottom);
+  }
   const padding = 8;
   for (const [edge,value] of Object.entries({
     left:Math.max(0,left-padding), top:Math.max(0,top-padding),
@@ -459,8 +470,11 @@ function positionIntroSpotlight() {
   })) introTourVeil.style.setProperty('--intro-'+edge,`${value}px`);
   const dialogHeight = introTour.offsetHeight;
   const centeredTop = (innerHeight-dialogHeight)/2;
+  const dialogLeft = (innerWidth-introTour.offsetWidth)/2;
+  const overlapsCenter = left < innerWidth-dialogLeft+padding && right > dialogLeft-padding &&
+    top < centeredTop+dialogHeight+padding && bottom > centeredTop-padding;
   let offset = 0;
-  if (introStep === 1) {
+  if (introStep === 1 || overlapsCenter) {
     const gap = 16;
     const above = Math.min(centeredTop-48,top-gap-dialogHeight);
     const below = Math.max(centeredTop+48,bottom+gap);
@@ -472,29 +486,54 @@ function positionIntroSpotlight() {
     } else if (canPlaceBelow) {
       offset = below-centeredTop;
     } else {
-      offset = (top > innerHeight-bottom ? gap : Math.max(gap,lastTop))-centeredTop;
+      offset = (top > innerHeight-bottom ? 4 : Math.max(0,innerHeight-dialogHeight-4))-centeredTop;
     }
   }
   introTour.style.setProperty('--intro-dialog-offset',`${offset}px`);
 }
 
-function showIntroStep() {
+function setIntroSidebar(expanded) {
+  const classes = document.body.classList;
+  classes.toggle('sidebar-collapsed',!expanded || narrowSidebar.matches);
+  classes.toggle('sidebar-mobile-open',expanded && narrowSidebar.matches);
+  syncSidebarToggle();
+}
+
+function closeIntroPreview() {
+  introSpotlightObserver.disconnect();
   introTarget?.classList.remove('intro-tour-target');
-  const {target,title,description} = introSteps[introStep];
+  if (introPreview === 'profile') employeeProfile.open = false;
+  if (introPreview === 'history') setIntroSidebar(false);
+  introTarget = introExtra = introPreview = null;
+}
+
+function showIntroStep() {
+  closeIntroPreview();
+  const {target,extra,preview,example,title,description} = introSteps[introStep];
   const last = introStep === introSteps.length - 1;
+  document.body.classList.add('intro-tour-active');
+  introPreview = preview;
+  if (preview === 'profile') {
+    profileOpenedByHover = false;
+    employeeProfile.open = true;
+  }
+  if (preview === 'history') setIntroSidebar(true);
   introTarget = document.querySelector(target);
+  introExtra = extra ? document.querySelector(extra) : null;
   introTarget.classList.add('intro-tour-target');
   introTarget.scrollIntoView({block:'nearest',behavior:'instant'});
   $('intro-tour-step').textContent = `Шаг ${introStep + 1} из ${introSteps.length}`;
   $('intro-tour-title').textContent = title;
   $('intro-tour-description').textContent = description;
-  $('intro-tour-example').hidden = !last;
+  $('intro-tour-example').hidden = !example;
   $('intro-tour-next').textContent = last ? 'Понятно' : 'Далее';
   if (!introTour.open) {
     introTour.showModal();
     window.addEventListener('scroll',positionIntroSpotlight,{passive:true});
     window.addEventListener('resize',positionIntroSpotlight);
   }
+  introSpotlightObserver.observe(introTarget);
+  if (introExtra) introSpotlightObserver.observe(introExtra);
   positionIntroSpotlight();
   introTourVeil.hidden = false;
   $('intro-tour-title').focus({preventScroll:true});
@@ -512,8 +551,8 @@ introTour.addEventListener('close',()=>{
   introTourVeil.hidden = true;
   window.removeEventListener('scroll',positionIntroSpotlight);
   window.removeEventListener('resize',positionIntroSpotlight);
-  introTarget?.classList.remove('intro-tour-target');
-  introTarget = null;
+  closeIntroPreview();
+  document.body.classList.remove('intro-tour-active');
   $('enter-smart').focus({preventScroll:true});
 });
 
@@ -704,6 +743,11 @@ $('sidebar-toggle').onclick=()=>{
   syncSidebarToggle();
 };
 narrowSidebar.addEventListener('change',()=>{
+  if (introPreview === 'history') {
+    setIntroSidebar(true);
+    positionIntroSpotlight();
+    return;
+  }
   document.body.classList.remove('sidebar-mobile-open');
   syncSidebarToggle();
 });
