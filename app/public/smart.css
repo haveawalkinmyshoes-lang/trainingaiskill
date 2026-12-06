@@ -885,6 +885,10 @@ body.intro-tour-active :is(.sidebar, main, #sidebar-toggle) {
   margin: 16px 12px;
 }
 
+.sidebar #history-shortcut[hidden] {
+  display: none !important;
+}
+
 .exercise-history-panel h2 {
   margin: 0 0 10px;
   font-size: 15px;

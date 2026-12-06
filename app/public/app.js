@@ -94,6 +94,7 @@ const narrowSidebar=matchMedia('(max-width:960px)');
 const employeeProfile = $('employee-profile');
 const employeeContact = $('employee-contact');
 const exerciseHistory = $('exercise-history');
+const historyShortcut = $('history-shortcut');
 const resultDialog = $('exercise-result');
 const exerciseTitles = {
   smart:'Постановка задач по SMART', feedback:'Обратная связь', time:'Управление временем',
@@ -163,6 +164,7 @@ function renderEmployeeProfile(employee) {
   employeeProfile.hidden = !employee;
   historyCache = null;
   exerciseHistory.hidden = true;
+  historyShortcut.hidden = true;
   $('exercise-history-items').replaceChildren();
   if (resultDialog.open) resultDialog.close();
   $('topbar-brand').hidden = Boolean(employee);
@@ -251,15 +253,16 @@ document.addEventListener('keydown',event=>{
 });
 let historyRequest = 0;
 async function loadExerciseHistory() {
-  if (exerciseHistory.hidden || !state.employee) return;
+  if (!state.employee) return;
   const request = ++historyRequest;
   const employee = state.employee;
   const items = $('exercise-history-items');
   const status = $('exercise-history-status');
-  const isCurrent = () => employee === state.employee && request === historyRequest && !exerciseHistory.hidden;
-  items.replaceChildren();
-  status.hidden = false;
-  status.textContent = 'Загружаем историю…';
+  const isCurrent = () => employee === state.employee && request === historyRequest;
+  if (!items.childElementCount) {
+    status.hidden = false;
+    status.textContent = 'Загружаем историю…';
+  }
   try {
     const cache = historyCache;
     const [remote,cached] = await Promise.allSettled([api('account/history'),cache?.list()]);
@@ -268,6 +271,7 @@ async function loadExerciseHistory() {
     for (const item of remote.value?.items ?? []) entries.set(item.id,item);
     if (remote.status==='rejected' && !entries.size) throw remote.reason;
     const sorted = [...entries.values()].sort((a,b)=>(b.finishedAt ?? 0)-(a.finishedAt ?? 0));
+    items.replaceChildren();
     for (const {id,topic} of sorted) {
       if (!Object.hasOwn(exerciseTitles,topic)) continue;
       const item = el('li');
@@ -280,8 +284,12 @@ async function loadExerciseHistory() {
     }
     status.hidden = Boolean(items.children.length);
     status.textContent = status.hidden ? '' : 'Завершённых тренировок пока нет.';
+    syncSidebarToggle();
   } catch (error) {
-    if (isCurrent()) status.textContent = error.message;
+    if (isCurrent()) {
+      status.hidden = false;
+      status.textContent = error.message;
+    }
   }
 }
 async function rememberCompletion(entry) {
@@ -477,7 +485,7 @@ function positionIntroSpotlight() {
   introTour.style.setProperty('--intro-dialog-offset',`${offset}px`);
 }
 
-function setIntroSidebar(expanded) {
+function setSidebarExpanded(expanded) {
   const classes = document.body.classList;
   classes.toggle('sidebar-collapsed',!expanded || narrowSidebar.matches);
   classes.toggle('sidebar-mobile-open',expanded && narrowSidebar.matches);
@@ -488,7 +496,7 @@ function closeIntroPreview() {
   introSpotlightObserver.disconnect();
   introTarget?.classList.remove('intro-tour-target');
   if (introPreview === 'profile') employeeProfile.open = false;
-  if (introPreview === 'history') setIntroSidebar(false);
+  if (introPreview === 'history') setSidebarExpanded(false);
   introTarget = introExtra = introPreview = null;
 }
 
@@ -502,7 +510,7 @@ function showIntroStep() {
     profileOpenedByHover = false;
     employeeProfile.open = true;
   }
-  if (preview === 'history') setIntroSidebar(true);
+  if (preview === 'history') setSidebarExpanded(true);
   introTarget = document.querySelector(target);
   introExtra = extra ? document.querySelector(extra) : null;
   introTarget.classList.add('intro-tour-target');
@@ -624,6 +632,7 @@ async function init(){
     const view = entry?.trainerView || (location.hash===trainerRoutes.statistics ? 'statistics' : 'topics');
     if (!entry?.trainerView) replaceNavigation('topics');
     showView('topics',false);
+    if (exerciseHistory.hidden) void loadExerciseHistory();
     if (!await restoreTrainerView(view,!entry?.trainerView)) {
       replaceNavigation('topics',history.state?.trainerDepth);
       showView('topics',false);
@@ -719,6 +728,7 @@ function syncSidebarToggle() {
   toggle.setAttribute('aria-label',label);
   toggle.title = label;
   const showHistory = expanded && !employeeProfile.hidden;
+  historyShortcut.hidden = expanded || employeeProfile.hidden || !$('exercise-history-items').childElementCount;
   if (exerciseHistory.hidden === showHistory) {
     exerciseHistory.hidden = !showHistory;
     if (showHistory) void loadExerciseHistory();
@@ -728,9 +738,13 @@ $('sidebar-toggle').onclick=()=>{
   document.body.classList.toggle(narrowSidebar.matches ? 'sidebar-mobile-open' : 'sidebar-collapsed');
   syncSidebarToggle();
 };
+historyShortcut.onclick=()=>{
+  setSidebarExpanded(true);
+  $('sidebar-toggle').focus();
+};
 narrowSidebar.addEventListener('change',()=>{
   if (introPreview === 'history') {
-    setIntroSidebar(true);
+    setSidebarExpanded(true);
     positionIntroSpotlight();
     return;
   }

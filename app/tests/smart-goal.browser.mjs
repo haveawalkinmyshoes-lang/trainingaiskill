@@ -168,6 +168,7 @@ try{
   await page.evaluate(key=>localStorage.setItem(key,'1'),legacyTourKey);
   await page.locator('#login-full-name').fill('Иван Петров');await page.locator('#login-submit').click();await page.locator('#topics-view').waitFor({state:'visible'});
   assert.equal(await page.locator('#nav-statistics').isHidden(),true);
+  assert(await page.locator('#history-shortcut').isHidden());
   const tour=page.getByRole('dialog',{name:'Где моя статистика?'});
   await tour.waitFor();
   const tourDialog=page.locator('#intro-tour');
@@ -218,6 +219,7 @@ try{
   await mobile.locator('#login-submit').click();
   const mobileTour=mobile.locator('#intro-tour');
   await mobileTour.waitFor();
+  assert(await mobile.locator('#history-shortcut').isHidden());
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await mobile.locator('#copy-admin-email').waitFor();
   await assertProfileAligned(mobile);
@@ -607,14 +609,26 @@ try{
   await send('Проверять новые обращения каждый час',4);
   assert.equal(await page.locator('#chat-complete').count(),0);assert(await page.locator('#rating-section').isHidden());assert.equal(app.stats.report().totals.completed,0);await page.locator('#finish-conversation').click();
   const historyPanel=page.locator('.sidebar #exercise-history');
+  const historyShortcut=page.getByRole('button',{name:'История тренировок',exact:true});
   assert(await historyPanel.isHidden());
-  await sidebarToggle.click();
+  await historyShortcut.waitFor();
+  assert.equal(await historyShortcut.innerText(),'!');
+  assert(await historyShortcut.evaluate(shortcut=>{
+    const training=document.getElementById('new-training');
+    const [shortcutBounds,trainingBounds]=[shortcut,training].map(button=>button.getBoundingClientRect());
+    const [shortcutStyle,trainingStyle]=[shortcut,training].map(button=>getComputedStyle(button));
+    return shortcutBounds.width===trainingBounds.width && shortcutBounds.height===trainingBounds.height &&
+      shortcutStyle.backgroundColor===trainingStyle.backgroundColor && shortcutStyle.borderRadius===trainingStyle.borderRadius;
+  }));
+  await historyShortcut.click();
+  assert(await historyShortcut.isHidden());
   const historyItem=historyPanel.locator('.exercise-history-item').filter({hasText:'Постановка задач по SMART'});
   await historyItem.waitFor();
   assert.match(await historyItem.innerText(),/ПРОЙДЕНО[\s\S]*Посмотреть результат/);
   await page.setViewportSize({width:390,height:844});
   await historyPanel.waitFor({state:'hidden'});
-  await sidebarToggle.click();
+  await historyShortcut.click();
+  assert(await historyShortcut.isHidden());
   assert(await historyPanel.evaluate(node=>{
     const box=node.getBoundingClientRect();
     return box.left>=0 && box.right<=innerWidth;
@@ -627,6 +641,7 @@ try{
   await savedResult.waitFor({state:'hidden'});
   await sidebarToggle.click();
   assert(await historyPanel.isHidden());
+  assert(await historyShortcut.isVisible());
   await page.setViewportSize({width:1440,height:1050});
   await page.locator('#rating-section').waitFor({state:'visible'});assert(await page.locator('#message-form').isHidden());assert.equal(calls,4);
   const localRecords=await page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('nt-history-v1:')).map(([,value])=>value));
@@ -637,7 +652,7 @@ try{
   await page.route('**/api/account/history/*',missingResult);
   await page.reload();
   await page.locator('#rating-section').waitFor({state:'visible'});
-  await sidebarToggle.click();
+  await historyShortcut.click();
   await historyItem.click();
   await savedResult.getByRole('heading',{name:'Рекомендации тренера'}).waitFor();
   assert.match(await savedResult.innerText(),/Проверять новые обращения каждый\sчас/);
@@ -885,6 +900,7 @@ try{
   await page.locator('#login-submit').click();
   await tourDialog.waitFor();
   assert.match(await tourDialog.locator('#intro-tour-step').innerText(),/Шаг 1 из\s4/);
+  assert(await page.locator('#history-shortcut').isHidden());
   await skipTour.click();
   await page.reload();
   await page.locator('#topics-view').waitFor();
