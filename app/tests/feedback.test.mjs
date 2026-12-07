@@ -55,13 +55,13 @@ test('Сервер в режиме Render читает инструкции из
   const prompt = path.join(temp,'feedback.txt');
   await writeFile(prompt,instruction);
   const pdcaPrompt = path.join(temp,'pdca-coach.txt');
-  const pdcaInstruction = 'Ты — тренер по PDCA. Это тестовая инструкция из файла.';
+  const pdcaInstruction = 'Ты - тренер по PDCA. Это тестовая инструкция из файла.';
   assert.equal((await loadPdcaInstruction(pdcaPrompt)).source,'built-in');
   await writeFile(pdcaPrompt,'\n  \n');
   assert.equal((await loadPdcaInstruction(pdcaPrompt)).source,'built-in');
   await writeFile(pdcaPrompt,pdcaInstruction);
   const delegationPrompt = path.join(temp,'delegation-coach.txt');
-  const delegationInstruction = 'Ты — тренер по делегированию. Это тестовая инструкция из файла.';
+  const delegationInstruction = 'Ты - тренер по делегированию. Это тестовая инструкция из файла.';
   assert.equal((await loadDelegationInstruction(delegationPrompt)).source,'built-in');
   await writeFile(delegationPrompt,delegationInstruction);
   const employee = {fullName:'Тестовый Сотрудник'};
@@ -177,7 +177,7 @@ test('Сервер в режиме Render читает инструкции из
   ]);
   assert.match(review,/Приоритет для доработки/);
   const survey = 'skills/ratings/'+session.id;
-  const answers = {usefulness:5,feedbackQuality:4,recommendation:9,improvement:'Больше примеров.'};
+  const answers = {usefulness:5,feedbackQuality:4,recommendation:9,satisfaction:4,ease:5,improvement:'Больше примеров.'};
   await api(survey,answers,404);
   assert.equal((await api(route+'/finish',{})).complete,true);
   assert((await api('account/history')).items.some(item=>item.id===session.id&&item.topic==='feedback'));

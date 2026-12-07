@@ -243,6 +243,27 @@ button, input, select, textarea, .rating-star, .otp-cell {
   outline-offset: 2px;
 }
 
+#insight-metrics small {
+  display: block;
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+#insight-metrics .insight-responses {
+  margin-top: auto;
+}
+
+@media (max-width: 760px) {
+  #insight-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#recovered-draft {
+  padding-block: 16px 0;
+}
+
 .site-visits-table {
   min-width: 700px;
 }

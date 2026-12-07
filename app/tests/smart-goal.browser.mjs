@@ -300,6 +300,8 @@ try{
   await anotherBrowser.locator('label[for="usefulness-5"]').click();
   await anotherBrowser.locator('label[for="feedbackQuality-5"]').click();
   await anotherBrowser.locator('#recommendation-scores label').nth(9).click();
+  await anotherBrowser.locator('#satisfaction-scores label').last().click();
+  await anotherBrowser.locator('#ease-scores label').last().click();
   await anotherBrowser.locator('#rating-improvement').fill('Всё устроило.');
   await anotherBrowser.locator('#save-rating').click();
   await anotherBrowser.getByText('Спасибо! Ответы сохранены.',{exact:true}).waitFor();
@@ -432,6 +434,8 @@ try{
       const {id}=await (await completed).json();
       assert.equal(await guidePanel.locator('.criterion-status:visible').count(),7);
       await designPage.locator('#recommendation-scores label').last().click();
+      await designPage.locator('#satisfaction-scores label').last().click();
+      await designPage.locator('#ease-scores label').last().click();
       await designPage.locator('label[for="usefulness-5"]').click();
       await designPage.locator('label[for="feedbackQuality-5"]').click();
       await designPage.locator('#save-rating').click();
@@ -738,6 +742,8 @@ try{
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   assert.equal(app.stats.report().totals.ratings,0);
   await page.locator('#recommendation-scores label').first().click();
+  await page.locator('#satisfaction-scores label').nth(3).click();
+  await page.locator('#ease-scores label').last().click();
   await ratingText.fill(improvement);
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await page.route('**/api/smart/ratings/*',route=>route.fulfill({status:503,json:{error:'Временная ошибка сохранения.'}}),{times:1});
@@ -753,6 +759,8 @@ try{
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await page.reload();await page.locator('label[for="usefulness-5"].selected').waitFor();assert.equal(await page.locator('#feedbackQuality-4').isChecked(),true);assert.equal(await page.locator('#rating-improvement').inputValue(),improvement);
   assert(await page.locator('input[name="recommendation"][value="0"]').isChecked());
+  assert(await page.locator('input[name="satisfaction"][value="4"]').isChecked());
+  assert(await page.locator('input[name="ease"][value="5"]').isChecked());
   assert(await anotherGoal.isVisible() && await returnToSkills.isVisible());
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-desktop.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -852,6 +860,8 @@ try{
   assert.equal(await page.locator('#chat-guide .smart-met').count(),5);assert(await messageInput.isVisible());await page.locator('#finish-conversation').click();await page.locator('#rating-section').waitFor({state:'visible'});assert.equal(await page.locator('#chat-complete').count(),0);
   await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-5"]').click();
   await page.locator('#recommendation-scores label').last().click();
+  await page.locator('#satisfaction-scores label').last().click();
+  await page.locator('#ease-scores label').last().click();
   await saveRating.click();
   await anotherGoal.click();await messageInput.waitFor({state:'visible'});
   assert(await steps.isVisible());assert.equal(calls,5);

@@ -47,6 +47,7 @@ jobs:
                   return content if url.endswith('.webp') else content.replace(b'\r\n', b'\n')
 
           expected = {route: get(f'https://raw.githubusercontent.com/{repository}/{revision}/{path}') for route, path in assets.items()}
+          expected['/'] = expected['/'].replace(b'content="__TRAINER_REVISION__"', f'content="{revision}"'.encode())
           deadline = time.monotonic() + 300
           attempt = 0
           while time.monotonic() < deadline:

@@ -77,8 +77,9 @@ export class SmartStats{
     this.db.prepare('INSERT OR IGNORE INTO statistics_state(id,generation) VALUES (1,?)').run(randomUUID());
     if(!this.db.prepare('PRAGMA table_info(ratings)').all().some(column=>column.name==='improvement'))this.db.exec("ALTER TABLE ratings ADD COLUMN improvement TEXT NOT NULL DEFAULT ''");
     for (const table of ['ratings','skill_ratings']) {
-      if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some(column=>column.name==='recommendation')) {
-        this.db.exec(`ALTER TABLE ${table} ADD COLUMN recommendation INTEGER CHECK(recommendation BETWEEN 0 AND 10)`);
+      const columns=new Set(this.db.prepare(`PRAGMA table_info(${table})`).all().map(column=>column.name));
+      for (const [column,min,max] of [['recommendation',0,10],['satisfaction',1,5],['ease',1,5]]) {
+        if (!columns.has(column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER CHECK(${column} BETWEEN ${min} AND ${max})`);
       }
     }
     const completionColumns = new Set(this.db.prepare('PRAGMA table_info(skill_completions)').all().map(column=>column.name));
@@ -310,12 +311,16 @@ export class SmartStats{
   rating(id,employee,owner,scope){
     this.own(id,employee,owner,scope);
     const table = scope === 'skills' ? 'skill_ratings' : 'ratings';
-    return this.db.prepare(`SELECT usefulness,feedback_quality AS feedbackQuality,recommendation,improvement,saved_at AS savedAt FROM ${table} WHERE session_id=?`).get(id)||null;
+    return this.db.prepare(`SELECT usefulness,feedback_quality AS feedbackQuality,recommendation,satisfaction,ease,improvement,saved_at AS savedAt FROM ${table} WHERE session_id=?`).get(id)||null;
   }
   rate(id,employee,owner,input,scope='smart'){
     const record=this.own(id,employee,owner,scope);
     if(record.status!=='completed')throw fail('Оцени тренажёр после завершения тренировки',409);
     if(['usefulness','feedbackQuality'].some(k=>!Number.isInteger(input?.[k])||input[k]<1||input[k]>5))throw fail('Выбери оценку от 1 до 5 для каждого вопроса');
+    const {satisfaction,ease}=input;
+    if ([satisfaction,ease].some(value=>value!==undefined && (!Number.isInteger(value)||value<1||value>5))) {
+      throw fail('Выбери оценки от 1 до 5 для удовлетворённости и лёгкости прохождения.');
+    }
     const recommendation = input.recommendation;
     if (!Number.isInteger(recommendation) || recommendation<0 || recommendation>10) {
       throw fail('Выбери оценку от 0 до 10 в вопросе о рекомендации тренажёра.');
@@ -328,10 +333,11 @@ export class SmartStats{
     const savedAt=Date.now();
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      this.db.prepare(`INSERT INTO ${table}(session_id,usefulness,feedback_quality,recommendation,improvement,saved_at) VALUES(?,?,?,?,?,?)
+      this.db.prepare(`INSERT INTO ${table}(session_id,usefulness,feedback_quality,recommendation,satisfaction,ease,improvement,saved_at) VALUES(?,?,?,?,?,?,?,?)
         ON CONFLICT(session_id) DO UPDATE SET usefulness=excluded.usefulness,feedback_quality=excluded.feedback_quality,
-          recommendation=excluded.recommendation,improvement=excluded.improvement,saved_at=excluded.saved_at`)
-        .run(id,input.usefulness,input.feedbackQuality,recommendation,improvement.trim(),savedAt);
+          recommendation=excluded.recommendation,satisfaction=COALESCE(excluded.satisfaction,satisfaction),
+          ease=COALESCE(excluded.ease,ease),improvement=excluded.improvement,saved_at=excluded.saved_at`)
+        .run(id,input.usefulness,input.feedbackQuality,recommendation,satisfaction??null,ease??null,improvement.trim(),savedAt);
       if (Math.min(input.usefulness,input.feedbackQuality)<=3) {
         this.db.prepare(`INSERT INTO rating_alerts(scope,session_id,topic,usefulness,feedback_quality,next_attempt_at)
           VALUES(?,?,?,?,?,?) ON CONFLICT(scope,session_id) DO NOTHING`)
@@ -365,12 +371,12 @@ export class SmartStats{
       FROM skill_completions c WHERE NOT EXISTS (SELECT 1 FROM skill_attempts a WHERE a.id=c.id)
     )
     SELECT t.id,t.name,t.employee_id AS employeeId,'smart' AS topic,t.started_at AS startedAt,t.answers,t.status,t.accepted,t.finished_at AS finishedAt,
-      r.usefulness,r.feedback_quality AS feedbackQuality,r.recommendation,${comment} AS improvement,r.saved_at AS ratedAt
+      r.usefulness,r.feedback_quality AS feedbackQuality,r.recommendation,r.satisfaction,r.ease,${comment} AS improvement,r.saved_at AS ratedAt
     FROM trainings t LEFT JOIN ratings r ON r.session_id=t.id WHERE t.started_at>=?
     UNION ALL
     SELECT a.id,a.name,a.employee_id,a.topic,a.started_at,a.answers,
       CASE WHEN c.id IS NOT NULL THEN 'completed' WHEN a.answers>0 THEN 'in_progress' ELSE 'opened' END,
-      NULL,c.finished_at,r.usefulness,r.feedback_quality,r.recommendation,${comment},r.saved_at
+      NULL,c.finished_at,r.usefulness,r.feedback_quality,r.recommendation,r.satisfaction,r.ease,${comment},r.saved_at
     FROM other_attempts a LEFT JOIN skill_completions c ON c.id=a.id LEFT JOIN skill_ratings r ON r.session_id=a.id
     WHERE a.started_at>=? ORDER BY startedAt DESC,id`).all(after,after);
     const groups=new Map();
@@ -380,6 +386,8 @@ export class SmartStats{
     }
     const ratings=items.filter(i=>i.usefulness!==null),employees=[...groups.values()].map(g=>({...g,usefulness:average(g.usefulness),feedbackQuality:average(g.feedbackQuality)})).sort((a,b)=>b.completed-a.completed||a.name.localeCompare(b.name,'ru'));
     const recommendations=ratings.map(i=>i.recommendation).filter(value=>value!==null);
+    const satisfaction=ratings.map(i=>i.satisfaction).filter(value=>value!==null);
+    const ease=ratings.map(i=>i.ease).filter(value=>value!==null);
     const promoters = recommendations.filter(value=>value>=9).length;
     const detractors = recommendations.filter(value=>value<=6).length;
     const nps = recommendations.length ? Math.round(100*(promoters-detractors)/recommendations.length) : null;
@@ -402,6 +410,10 @@ export class SmartStats{
       byExerciseCount,
       participants:topicsByEmployee.size,
       recommendationAverage:average(recommendations),
+      csi:satisfaction.length ? Math.round(100*satisfaction.reduce((total,value)=>total+value,0)/(5*satisfaction.length)) : null,
+      csiResponses:satisfaction.length,
+      ces:average(ease),
+      cesResponses:ease.length,
       npsGroups:{promoters,passives:recommendations.length-promoters-detractors,detractors}
     };
     return {storage:this.storage(),period,totals:{employees:employees.length,opened:items.length,started:items.filter(i=>i.answers>0||i.status==='completed').length,completed,accepted:items.filter(i=>i.accepted&&i.status==='completed').length,ratings:ratings.length,usefulness:average(ratings.map(i=>i.usefulness)),feedbackQuality:average(ratings.map(i=>i.feedbackQuality)),nps,npsResponses:recommendations.length},analytics,employees,items:items.map(({employeeId,...i})=>i)};

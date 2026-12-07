@@ -37,6 +37,7 @@ const timeToolNames = {
 };
 const timeTools = Object.keys(timeToolNames);
 const timeCriteria = {...periods,...timeToolNames};
+const coachText = text => text.replaceAll('\u2014','-');
 const timeSchema = object({
   onTopic: {type:'boolean'},
   day:{type:'string'}, week:{type:'string'}, month:{type:'string'},
@@ -48,7 +49,7 @@ const timeSchema = object({
 function formatTimeReview(result, focused) {
   if (focused) {
     const text = Object.hasOwn(periods,focused) ? result[focused] : result.toolsReview;
-    return typeof text === 'string' && text.trim() ? timeCriteria[focused] + ': ' + text.trim() : '';
+    return typeof text === 'string' && text.trim() ? timeCriteria[focused] + ': ' + coachText(text.trim()) : '';
   }
   const sections = [];
   for (const [key,label] of Object.entries(periods)) {
@@ -60,7 +61,7 @@ function formatTimeReview(result, focused) {
       !timeTools.every(tool => typeof result.used?.[tool] === 'boolean')) return '';
   const count = timeTools.filter(tool => result.used[tool]).length;
   sections.push('Инструменты · применено ' + count + ', нужно минимум 3. ' + result.toolsReview.trim());
-  return sections.join('\n\n');
+  return coachText(sections.join('\n\n'));
 }
 const steps = {
   specifics:'Конкретика', impact:'Влияние', solution:'Решение'
@@ -127,6 +128,7 @@ function formatReview(result, headings, focused, previousCriteria, request) {
   return {review:review.join('\n\n'), criteria};
 
   function reviewText(text) {
+    text = coachText(text);
     if (headings === okrCriteria) return goalReviewText(text);
     return headings === pdcaCriteria ? text.replace(/(цикл[а-яё]*\s+)PDCA\b/giu,'$1улучшений').replace(/\bPDCA\b/gi,'цикл улучшений') : text;
   }
@@ -225,7 +227,7 @@ export class SkillPractice {
       const result = await this.call(session.connection, this.feedbackInstruction + '\n\n' + preparationProtocol,
         {context, clarifications, previousStage:session.preparationStage}, preparationSchema, 'trainer_feedback_preparation');
       const stage = result?.stage;
-      const text = typeof result?.text === 'string' ? result.text.trim() : '';
+      const text = typeof result?.text === 'string' ? coachText(result.text.trim()) : '';
       if (stage === 'unrelated') throw fail('Опиши свой предстоящий разговор или ответь на вопрос тренера.', 422);
       if (stage === 'ready' ? session.preparationStage !== 'confirm' : !['clarify','confirm'].includes(stage) || !text || text.length > 1000) {
         throw fail('Ответ тренера не прошёл проверку. Попробуй отправить сообщение ещё раз.', 502);
@@ -275,7 +277,7 @@ export class SkillPractice {
       Если ответ не относится к планированию, верни onTopic=false. Иначе верни onTopic=true и заполни все поля схемы, даже для неполного плана.`
       };
       const instruction = instructions[session.topic]+(roleplay?'':'\n\n'+rubricInstruction+
-        (!headings?'\nВ toolLevels оцени фактическое применение каждого инструмента. Учитывай минимум три применённых инструмента. В priority дай одну приоритетную правку плана. При точечной правке периода дай разбор в поле этого периода, а при правке инструмента — в toolsReview. Оценки инструментов обновляй только при запросе правки конкретного инструмента.':'')+
+        (!headings?'\nВ toolLevels оцени фактическое применение каждого инструмента. Учитывай минимум три применённых инструмента. В priority дай одну приоритетную правку плана. При точечной правке периода дай разбор в поле этого периода, а при правке инструмента - в toolsReview. Оценки инструментов обновляй только при запросе правки конкретного инструмента.':'')+
         '\n'+revisionInstruction);
       const result = await this.call(session.connection, instruction, {
         situation, ...(feedback ? {clarifications:session.clarifications} : {}),
@@ -294,7 +296,7 @@ export class SkillPractice {
         throw fail(prompts[session.topic],422);
       }
       if (roleplay) {
-        const question = typeof result?.question==='string' ? result.question.trim() : '';
+        const question = typeof result?.question==='string' ? coachText(result.question.trim()) : '';
         if (result?.onTopic!==true || question.length>400 || !/^[^?]+\?$/u.test(question)) {
           throw fail('Тренер не смог сформулировать вопрос. Попробуй отправить реплику ещё раз.',502);
         }
@@ -310,7 +312,7 @@ export class SkillPractice {
       const assessment = headings ? formatReview(result,headings,focused,previousTurn?.criteria,request) : null;
       const priority = typeof result?.priority==='string' && result.priority.trim();
       const review = headings ? assessment?.review : typeof result?.review === 'string' ?
-        [result.review.trim(),priority && 'Приоритет для доработки: '+sentenceContinuation(priority),request].filter(Boolean).join('\n\n') : '';
+        coachText([result.review.trim(),priority && 'Приоритет для доработки: '+sentenceContinuation(priority),request].filter(Boolean).join('\n\n')) : '';
       const tools = headings ? null : Object.fromEntries(timeTools.map(tool=>[
         tool, focused && tool!==focused
           ? criterionStatus(previousTurn.toolLevels?.[tool],previousTurn.used?.[tool])

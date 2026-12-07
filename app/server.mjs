@@ -58,6 +58,7 @@ async function envFile(){
 }
 export async function createApp(options={}){
   const hosted=options.hosted??process.env.NODE_ENV==='production';
+  const revision = /^[a-f0-9]{7,64}$/i.test(process.env.RENDER_GIT_COMMIT ?? '') ? process.env.RENDER_GIT_COMMIT : 'local';
   const adminConfig=options.bridgeSettings??await bridgeSettings();
   const historySecret=process.env.TRAINER_HISTORY_KEY || adminConfig.token || process.env.MCP_AUTH_TOKEN;
   const records=options.employeeAllowlist??await loadEmployeeAllowlist();
@@ -170,7 +171,7 @@ export async function createApp(options={}){
     return {text:await runModel(() => transcribe(session.connection, media))};
   }
   const bridge=createAdminBridge({settings:adminConfig,
-    status:()=>({ok:true,revision:process.env.RENDER_GIT_COMMIT||'local',hosting:hosted?'production':'local',
+    status:()=>({ok:true,revision,hosting:hosted?'production':'local',
       topics:feedbackInstruction ? [alertTopics.smart,alertTopics.feedback,'Управление временем',alertTopics.goals,alertTopics.pdca,alertTopics.delegation] : [alertTopics.smart],
       ai:{configured:Boolean(connection.key),model:connection.model,style:connection.style,callsInCurrentWindow:aiCalls,windowStartedAt:new Date(usageStart).toISOString(),limitPerDay:Number(process.env.MAX_AI_CALLS_PER_DAY||200),lastFailure:lastAIFailure,lastSuccessAt:lastAISuccessAt},
       access:{required:access.required,allowlistConfigured:access.people.size>0,codeVerification,bitrixConfigured:Boolean(sendCode)},
@@ -185,7 +186,7 @@ export async function createApp(options={}){
     const send=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
     try{
       if(req.method==='GET'&&req.url==='/healthz')return send({
-        ok:true, revision:process.env.RENDER_GIT_COMMIT||'local',
+        ok:true, revision,
         pdcaInstructionSource, delegationInstructionSource, statisticsEmptyAtStartup
       });
       const host=req.headers.host||'';
@@ -473,7 +474,10 @@ export async function createApp(options={}){
       const asset=assets[url.pathname];if(!asset)throw httpError('Файл не найден',404);
       let resource=staticCache.get(asset[0]);
       if (!resource) {
-        const content=await readFile(path.join(here,'public',asset[0]));
+        let content=await readFile(path.join(here,'public',asset[0]));
+        if (asset[1]==='text/html') {
+          content=Buffer.from(content.toString('utf8').replace('content="__TRAINER_REVISION__"',`content="${revision}"`));
+        }
         resource={content,etag:'"'+createHash('sha256').update(content).digest('base64url')+'"'};
         if (hosted) staticCache.set(asset[0],resource);
       }

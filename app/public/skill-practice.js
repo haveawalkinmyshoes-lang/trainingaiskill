@@ -459,6 +459,8 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     start,
     updateProgress,
     syncButtons,
+    canUpdate:()=>!fileJob && !media.isPending(),
+    saveDraftForUpdate:()=>drafts.save(draftScope(),draftFields,true),
     syncMedia(active) {
       if (active) media.sync();
       else resetAttachment();

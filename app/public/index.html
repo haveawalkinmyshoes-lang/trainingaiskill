@@ -2,10 +2,11 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="trainer-revision" content="__TRAINER_REVISION__">
   <title>Твой Нейротренер</title>
   <link id="app-favicon" rel="icon" href="/avatars/male-01-favicon.webp" type="image/webp" sizes="64x64"><link rel="stylesheet" href="/styles.css?v=intro-tour-sidebar">
   <link rel="stylesheet" href="/workspace.css?v=square-sidebar-buttons-2"><link rel="stylesheet" href="/smart.css?v=history-shortcut-1">
-  <script type="module" src="/app.js?v=history-shortcut-1"></script>
+  <script type="module" src="/app.js?v=deploy-refresh-survey-1"></script>
 </head>
 <body class="auth-checking sidebar-collapsed">
   <p id="access-loading" class="access-loading" role="status">Проверяем доступ…</p>
@@ -58,6 +59,13 @@
         </details>
       </div>
     </header>
+    <div id="recovered-draft" class="view" hidden>
+      <details class="aside-card">
+        <summary>Сохранённый черновик</summary>
+        <p>Скопируй текст из черновика в поле нужного упражнения.</p>
+        <div id="recovered-draft-fields"></div>
+      </details>
+    </div>
     <section id="topics-view" class="view"><div class="intro"><div><div class="eyebrow">РАБОЧИЕ НАВЫКИ</div><h1>Выбери тему для проработки</h1><p>Выбери какой навык ты хочешь прокачать сегодня.</p></div></div>
       <div class="topic-grid">
         <article class="topic-card smart">
@@ -161,7 +169,7 @@
                 <option value="day">День</option>
                 <option value="week">Неделя</option>
                 <option value="month">Месяц</option>
-                <option value="all">Все периоды — день, неделя и месяц</option>
+                <option value="all">Все периоды - день, неделя и месяц</option>
               </select>
               <button id="attach-time-file" type="button" class="send-button" aria-describedby="time-file-hint">Прикрепить файл</button>
               <p id="time-file-hint" class="small-note">Excel, CSV или TXT до 5 МБ.</p>
@@ -433,7 +441,7 @@
       <section id="rating-section" class="aside-card rating-section" hidden aria-labelledby="rating-title">
         <h2 id="rating-title" tabindex="-1">Поделись впечатлениями</h2>
         <p id="practice-comparison" hidden></p>
-        <p>Поставь три оценки. Комментарий можно добавить по желанию.</p>
+        <p>Поставь пять оценок. Комментарий можно добавить по желанию.</p>
         <p id="rating-scale"><span class="scale-value">1 - совсем не понравилось,</span> <span class="scale-value">2 - скорее не понравилось,</span> <span class="scale-value">3 - удовлетворительно,</span> <span class="scale-value">4 - хорошо,</span> <span class="scale-value">5 - прекрасно.</span></p>
         <form id="rating-form">
           <fieldset><legend>Оцени пользу тренажера от 1 до 5.</legend><div id="usefulness-stars" class="rating-stars"></div></fieldset>
@@ -441,7 +449,17 @@
           <fieldset>
             <legend>Насколько вероятно, что ты посоветуешь коллеге потренировать рабочие навыки в «Твоём Нейротренере»?</legend>
             <div id="recommendation-scores" class="recommendation-scores"></div>
-            <p id="recommendation-scale" class="small-note">0 — точно не посоветую, 10 — точно посоветую.</p>
+            <p id="recommendation-scale" class="small-note">0 - точно не посоветую, 10 - точно посоветую.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Насколько ты доволен этим упражнением?</legend>
+            <div id="satisfaction-scores" class="recommendation-scores"></div>
+            <p id="satisfaction-scale" class="small-note">1 - совсем не доволен, 5 - полностью доволен.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Насколько легко тебе было пройти это упражнение?</legend>
+            <div id="ease-scores" class="recommendation-scores"></div>
+            <p id="ease-scale" class="small-note">1 - очень сложно, 5 - очень легко.</p>
           </fieldset>
           <label for="rating-improvement"><strong>Что стоит улучшить, на твой взгляд, в работе Твоего Нейротренера?</strong></label>
           <textarea id="rating-improvement" name="improvement" rows="4" maxlength="3000" aria-describedby="improvement-hint" placeholder="Поделись предложениями, если есть."></textarea>
@@ -462,6 +480,14 @@
       <p id="statistics-status" role="status"></p>
       <div id="statistics-content" hidden><div class="statistics-controls"><label for="statistics-period">Период<span class="period-select"><select id="statistics-period"><option value="all">Всё время</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select><span id="statistics-period-text" aria-hidden="true">Всё время</span><span class="period-select-arrow" aria-hidden="true"></span></span></label><button id="statistics-excel" class="primary-button" type="button">Скачать Excel</button><button id="statistics-clear-history" class="primary-button" type="button" disabled>Очистить историю</button></div>
       <p id="statistics-clear-status" class="small-note" role="status"></p>
+      <section class="section-block" aria-labelledby="insights-title">
+        <h2 id="insights-title">Аналитика - ключевые выводы</h2>
+        <div class="statistics-totals" id="insight-metrics">
+          <div class="statistics-metric"><span>NPS</span><strong id="insight-nps"></strong><small>Net Promoter Score - готовность рекомендовать. Доля сторонников минус доля критиков, от −100 до +100.</small><small id="insight-nps-responses" class="insight-responses"></small></div>
+          <div class="statistics-metric"><span>CSI</span><strong id="insight-csi"></strong><small>Customer Satisfaction Index - удовлетворённость упражнением. Средняя оценка в процентах от максимума.</small><small id="insight-csi-responses" class="insight-responses"></small></div>
+          <div class="statistics-metric"><span>CES</span><strong id="insight-ces"></strong><small>Customer Effort Score - лёгкость прохождения. Средняя оценка от 1 до 5, где 5 - очень легко.</small><small id="insight-ces-responses" class="insight-responses"></small></div>
+        </div>
+      </section>
       <section class="section-block" aria-labelledby="analytics-title">
         <h2 id="analytics-title">Сводная аналитика</h2>
         <div class="analytics-grid">
@@ -520,8 +546,8 @@
       <summary><h2>Прохождения и оценки сотрудников</h2></summary>
       <p data-statistics-status role="status" hidden></p>
       <div data-statistics-data hidden>
-      <p class="small-note" id="statistics-legend">Начато — получена хотя бы одна рекомендация тренера.<br>
-        Завершено — сотрудник закончил тренировку.<br>
+      <p class="small-note" id="statistics-legend">Начато - получена хотя бы одна рекомендация тренера.<br>
+        Завершено - сотрудник закончил тренировку.<br>
         Показатель «Цель корректна» относится к постановке задач.</p>
       <div class="stats-table-wrap"><table class="stats-table"><caption class="sr-only">Прохождения и оценки сотрудников</caption><thead><tr><th scope="col">Фамилия Имя</th><th scope="col">Начато</th><th scope="col">Завершено</th><th scope="col">Цель корректна</th><th scope="col">Не завершено</th><th scope="col">Анкет</th><th scope="col">Средняя польза</th><th scope="col">Среднее качество ОС</th><th scope="col">Последняя попытка</th></tr></thead><tbody id="statistics-rows"></tbody></table></div><p id="statistics-empty" hidden>За выбранный период прохождений пока нет.</p>
       </div>

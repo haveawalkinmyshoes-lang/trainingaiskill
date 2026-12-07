@@ -57,7 +57,7 @@ export class PracticeJournal{
   }
   feedback(person,scenario,input){
     if(!Number.isInteger(input.rating)||input.rating<1||input.rating>5)throw fail('Выберите полезность от 1 до 5');
-    if(typeof input.text!=='string'||input.text.length>2000)throw fail('Отзыв — до 2000 символов');
+    if(typeof input.text!=='string'||input.text.length>2000)throw fail('Отзыв - до 2000 символов');
     if(!['Впечатление','Ошибка','Непонятное условие','Предложение'].includes(input.category))throw fail('Выберите тип отзыва');
     const key=person.id+':'+scenario.id,previous=this.reviews.get(key);
     if(previous&&this.now()-previous.at<10000)throw fail('Отзыв уже сохранен. Изменить его можно через 10 секунд.',429);

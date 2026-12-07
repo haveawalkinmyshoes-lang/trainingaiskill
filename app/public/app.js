@@ -41,20 +41,65 @@ async function trainerRequest(path,data) {
 }
 let draftOwner;
 const draftKey = scope => 'nt-draft-v1:'+draftOwner+':'+scope;
-const drafts = {
-  save(scope,fields) {
-    if (!draftOwner || !scope) return;
-    const values=Object.fromEntries(fields.filter(field=>!field.closest('[hidden]')&&field.value).map(field=>[field.id,field.value]));
+const recoveryKey = () => 'nt-update-draft:'+draftOwner;
+const draftLabels = {
+  'message-input':'Ответ по SMART', 'skill-context':'Рабочая ситуация', 'skill-message':'Ответ на упражнение',
+  'time-day':'План на день', 'time-week':'План на неделю', 'time-month':'План на месяц'
+};
+function renderRecoveredDraft() {
+  const panel=$('recovered-draft');
+  const container=$('recovered-draft-fields');
+  const recovered=[];
+  if (draftOwner) {
     try {
-      if (Object.keys(values).length) sessionStorage.setItem(draftKey(scope),JSON.stringify(values));
-      else sessionStorage.removeItem(draftKey(scope));
+      const scopes=JSON.parse(sessionStorage.getItem(recoveryKey())) || [];
+      for (const scope of scopes) {
+        const values=JSON.parse(sessionStorage.getItem(draftKey(scope)));
+        for (const [fieldId,value] of Object.entries(values || {})) {
+          if (!Object.hasOwn(draftLabels,fieldId) || typeof value!=='string' || !value) continue;
+          const field=el('textarea');
+          field.readOnly=true;
+          field.rows=3;
+          field.value=value;
+          const label=el('label','',draftLabels[fieldId]);
+          label.append(field);
+          recovered.push(label);
+        }
+      }
     } catch {}
+  }
+  container.replaceChildren(...recovered);
+  if (panel.hidden && recovered.length) panel.firstElementChild.open=true;
+  panel.hidden=!recovered.length;
+  if (panel.hidden) panel.firstElementChild.open=false;
+}
+const drafts = {
+  save(scope,fields,keepForRecovery=false) {
+    const values=Object.fromEntries(fields.filter(field=>!field.closest('[hidden]')&&field.value).map(field=>[field.id,field.value]));
+    const hasText=Object.keys(values).length>0;
+    if (!draftOwner || !scope) return !hasText;
+    try {
+      if (hasText) sessionStorage.setItem(draftKey(scope),JSON.stringify(values));
+      else sessionStorage.removeItem(draftKey(scope));
+      if (keepForRecovery && hasText) {
+        const scopes=JSON.parse(sessionStorage.getItem(recoveryKey())) || [];
+        if (!scopes.includes(scope)) sessionStorage.setItem(recoveryKey(),JSON.stringify([...scopes,scope]));
+      }
+      return true;
+    } catch {
+      return !hasText;
+    }
   },
   restore(scope,fields) {
     if (!draftOwner || !scope) return;
     try {
       const values=JSON.parse(sessionStorage.getItem(draftKey(scope)));
       for (const field of fields) if (typeof values?.[field.id]==='string'&&!field.value) field.value=values[field.id].slice(0,field.maxLength);
+      const scopes=JSON.parse(sessionStorage.getItem(recoveryKey())) || [];
+      if (scopes.includes(scope)) {
+        sessionStorage.setItem(recoveryKey(),JSON.stringify(scopes.filter(saved=>saved!==scope)));
+        renderRecoveredDraft();
+      }
     } catch {}
   },
   clear(scope) {
@@ -65,6 +110,11 @@ const drafts = {
 const smartFields=[$('message-input')];
 const smartDraftScope=()=>state.session && (state.session.answers===0 ? 'smart:first:'+Boolean(state.session.practiceCase) : 'smart:'+state.session.id+':'+state.session.answers);
 smartFields[0].addEventListener('input',()=>drafts.save(smartDraftScope(),smartFields));
+function saveDraftForUpdate() {
+  if (!$('chat-view').hidden) return drafts.save(smartDraftScope(),smartFields,true);
+  if (!$('skill-view').hidden && skillUI) return skillUI.saveDraftForUpdate();
+  return true;
+}
 let activeSince;
 function trackVisibleVisit() {
   activeSince = state.employee && !document.hidden ? performance.now() : undefined;
@@ -137,6 +187,7 @@ function showView(name,record=true){
   employeeProfile.open=false;
   document.querySelector('main').dataset.view=name;
   for (const id of ['topics','chat','statistics','skill']) $(id+'-view').hidden=name!==id;
+  if (name==='topics') renderRecoveredDraft();
   $('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');
   $('new-training').classList.toggle('active',name!=='statistics');
   const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';
@@ -153,6 +204,7 @@ function showView(name,record=true){
 }
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;skillUI?.clear();sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
+  saveDraftForUpdate();
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;replaceNavigation('topics',history.state?.trainerDepth);showView('topics',false);}toast(message);
 }});
 const composerInputs = createComposerInputs({api, activeSession:() =>
@@ -624,7 +676,7 @@ async function init(){
     historyCache = await makeHistoryCache(catalog.introTourKey,catalog.historyCacheKey).catch(()=>null);
     historyGeneration = catalog.statistics.generation;
     if (catalog.skillProgress && !skillUI) {
-      const {createSkillPractice} = await import('/skill-practice.js?v=trainer-complete-1');
+      const {createSkillPractice} = await import('/skill-practice.js?v=deploy-refresh-1');
       skillUI = createSkillPractice({api, $, el, show:showView, enter:enterTrainerView, loading:busy, isBusy:()=>state.busy, toast, messageRow, renderCriteria, showSkillRating, onComplete:rememberCompletion,drafts,trainerRequest});
     }
     skillUI?.updateProgress(catalog.skillProgress);
@@ -842,16 +894,19 @@ const ratingForm = $('rating-form');
 const ratingImprovement = $('rating-improvement');
 const ratingStatus = $('rating-status');
 let activeRating;
-for (let value=0;value<=10;value++) {
-  const option = el('label');
-  const input = el('input');
-  input.type = 'radio';
-  input.name = 'recommendation';
-  input.value = String(value);
-  input.required = true;
-  input.setAttribute('aria-describedby','recommendation-scale');
-  option.append(input,el('span','',String(value)));
-  $('recommendation-scores').append(option);
+const ratingScores=[['recommendation',0,10],['satisfaction',1,5],['ease',1,5]];
+for (const [name,min,max] of ratingScores) {
+  for (let value=min;value<=max;value++) {
+    const option=el('label');
+    const input=el('input');
+    input.type='radio';
+    input.name=name;
+    input.value=String(value);
+    input.required=true;
+    input.setAttribute('aria-describedby',name+'-scale');
+    option.append(input,el('span','',String(value)));
+    $(name+'-scores').append(option);
+  }
 }
 const ratingMedia = createAdditionalMedia({
   api,fields:[ratingImprovement],activeSession:()=>activeRating?.id,
@@ -870,8 +925,8 @@ function disableRatingFields(disabled) {
 function showPracticeComparison(comparison) {
   const node=$('practice-comparison');
   node.hidden=!comparison;
-  node.textContent=comparison ? 'Первая попытка на новом кейсе — '+comparison.current.points+' из '+comparison.current.maximum+
-    (comparison.baseline?' баллов. Первая попытка в тренировке — '+comparison.baseline.points+' из '+comparison.baseline.maximum+'.':' баллов.') : '';
+  node.textContent=comparison ? 'Первая попытка на новом кейсе - '+comparison.current.points+' из '+comparison.current.maximum+
+    (comparison.baseline?' баллов. Первая попытка в тренировке - '+comparison.baseline.points+' из '+comparison.baseline.maximum+'.':' баллов.') : '';
 }
 function showSkillRating(id, focus, comparison) {
   const survey = $('rating-section');
@@ -896,12 +951,13 @@ async function loadRating(id,scope='smart') {
     ratingStatus.textContent = '';
     if (!rating) return;
     for (const name of ['usefulness','feedbackQuality']) ratingForm.elements[name].value = String(rating[name]);
-    ratingForm.elements.recommendation.value = rating.recommendation==null ? '' : String(rating.recommendation);
+    for (const [name] of ratingScores) ratingForm.elements[name].value=rating[name]==null ? '' : String(rating[name]);
     ratingImprovement.value = rating.improvement || '';
     paintStars();
     const complete = rating.recommendation!=null;
     showRatingNavigation(complete);
-    ratingStatus.textContent = complete ? 'Анкета сохранена.' : 'Добавь оценку вероятности рекомендации и сохрани ответы.';
+    ratingStatus.textContent = !complete ? 'Заполни недостающие оценки и сохрани ответы.' :
+      rating.satisfaction==null || rating.ease==null ? 'Анкета сохранена. Можно ответить на новые вопросы.' : 'Анкета сохранена.';
   } catch (error) {
     if (activeRating === target) ratingStatus.textContent = error.message;
   } finally {
@@ -920,7 +976,7 @@ ratingForm.onsubmit = async event => {
   const answers = {
     usefulness: Number(ratingForm.elements.usefulness.value),
     feedbackQuality: Number(ratingForm.elements.feedbackQuality.value),
-    recommendation: ratingForm.elements.recommendation.value==='' ? null : Number(ratingForm.elements.recommendation.value),
+    ...Object.fromEntries(ratingScores.map(([name])=>[name,Number(ratingForm.elements[name].value)])),
     improvement:ratingImprovement.value.trim()
   };
   showRatingNavigation(false);
@@ -939,7 +995,7 @@ ratingForm.onsubmit = async event => {
 };
 const metric=value=>value===null||value===undefined?'-':new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(value);
 function formatDuration(milliseconds) {
-  if (milliseconds == null) return '—';
+  if (milliseconds == null) return '-';
   const seconds = Math.round(milliseconds/1000);
   const hours = Math.floor(seconds/3600);
   const minutes = Math.floor(seconds%3600/60);
@@ -979,7 +1035,7 @@ function renderSiteVisits(people) {
     const name = el('th','',person.name);
     name.scope = 'row';
     row.append(name);
-    for (const value of [person.lastAt==null?'—':moscowDate.format(person.lastAt),
+    for (const value of [person.lastAt==null?'-':moscowDate.format(person.lastAt),
       formatDuration(person.averageDuration),formatDuration(person.lastDuration),person.count]) {
       row.append(el('td','',String(value)));
     }
@@ -991,6 +1047,13 @@ function renderSiteVisits(people) {
 function renderAnalytics({totals,analytics,siteVisitSummary}) {
   const {completionsByTopic,byExerciseCount,participants,recommendationAverage,npsGroups} = analytics;
   const exercises = Object.entries(exerciseTitles);
+  for (const [id,value,suffix,responses] of [
+    ['nps',totals.nps,'',totals.npsResponses],['csi',analytics.csi,'%',analytics.csiResponses],
+    ['ces',analytics.ces,' / 5',analytics.cesResponses]
+  ]) {
+    $('insight-'+id).textContent=value==null?'-':metric(value)+suffix;
+    $('insight-'+id+'-responses').textContent=responses ? 'Ответов: '+metric(responses) : 'Пока нет ответов';
+  }
   $('analytics-completion-total').replaceChildren(
     el('span','','Участники · '+metric(participants)),
     el('span','','Прохождения · '+metric(totals.completed))
@@ -1011,7 +1074,7 @@ function renderAnalytics({totals,analytics,siteVisitSummary}) {
   details('analytics-exercise-counts',exercises.map((_,index)=>[
     (index+1)+' из '+exercises.length,metric(byExerciseCount[index+1] ?? 0)
   ]));
-  const score = (value,scale)=>value==null?'—':metric(value)+' / '+scale;
+  const score = (value,scale)=>value==null?'-':metric(value)+' / '+scale;
   details('analytics-rating-rows',[
     ['Польза тренажёра',score(totals.usefulness,5)],
     ['Качество обратной связи',score(totals.feedbackQuality,5)],
@@ -1021,7 +1084,7 @@ function renderAnalytics({totals,analytics,siteVisitSummary}) {
   $('analytics-duration-note').textContent = siteVisitSummary.measuredVisits
     ? 'За один визит в среднем. Визиты с записанным временем · '+metric(siteVisitSummary.measuredVisits)
     : 'За выбранный период нет визитов с записанным временем.';
-  $('analytics-nps').textContent = totals.nps==null ? '—' : metric(totals.nps);
+  $('analytics-nps').textContent = totals.nps==null ? '-' : metric(totals.nps);
   $('analytics-nps-note').textContent = totals.npsResponses ? 'Ответы · '+metric(totals.npsResponses) : 'За выбранный период оценок нет.';
   details('analytics-nps-groups',[
     ['Сторонники · 9–10',metric(npsGroups.promoters)],
@@ -1030,7 +1093,7 @@ function renderAnalytics({totals,analytics,siteVisitSummary}) {
   ]);
 }
 function renderPerformance(measurements={}) {
-  const seconds=value=>value==null?'—':metric(value/1000)+' с';
+  const seconds=value=>value==null?'-':metric(value/1000)+' с';
   $('performance-rows').replaceChildren(...[
     ['first-screen','Появление основного содержимого'],
     ['login-to-skills','От входа до выбора навыка'],
@@ -1047,7 +1110,7 @@ function renderPerformance(measurements={}) {
 function renderPeople(people) {
   $('statistics-rows').replaceChildren(...people.map(item=>{
     const row=el('tr');
-    const lastAt=item.lastAt?new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt):'—';
+    const lastAt=item.lastAt?new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short'}).format(item.lastAt):'-';
     for (const value of [item.name,item.started,item.completed,item.accepted,item.unfinished,item.ratings,metric(item.usefulness),metric(item.feedbackQuality),lastAt]) {
       row.append(el('td','',String(value)));
     }
@@ -1205,3 +1268,41 @@ $('site-visits-export-reset').onclick=async()=>{
 renderCodeDigits(false);
 startTypography(document.body);
 await init();
+
+const loadedRevision=document.querySelector('meta[name="trainer-revision"]')?.content;
+let checkingRevision=false;
+let composing=false;
+let lastEdit=-Infinity;
+document.addEventListener('input',()=>{lastEdit=performance.now();});
+document.addEventListener('compositionstart',()=>{composing=true;});
+document.addEventListener('compositionend',()=>{composing=false;lastEdit=performance.now();});
+
+function canReloadForUpdate() {
+  if (document.hidden || state.busy || composing || performance.now()-lastEdit<1500 ||
+      document.body.classList.contains('auth-checking') || document.querySelector('dialog[open]') ||
+      composerInputs.isPending() || ratingMedia.isPending() || skillUI?.canUpdate()===false) return false;
+  const field=document.activeElement;
+  const editingOtherForm=field?.matches('input:not([type="hidden"]),textarea,select') &&
+    !field.readOnly && !field.closest('#message-form,#skill-form');
+  return !editingOtherForm;
+}
+
+async function checkForUpdate() {
+  if (!loadedRevision || checkingRevision || !canReloadForUpdate()) return;
+  checkingRevision=true;
+  try {
+    const response=await fetch('/healthz',{cache:'no-store',signal:AbortSignal.timeout(5000)});
+    if (!response.ok) return;
+    const {ok,revision}=await response.json();
+    if (ok===true && typeof revision==='string' && revision && revision!==loadedRevision &&
+        canReloadForUpdate() && saveDraftForUpdate()) location.reload();
+  } catch {
+    // A restart can briefly interrupt the health check. Keep the current page until the server answers.
+  } finally {
+    checkingRevision=false;
+  }
+}
+window.addEventListener('focus',checkForUpdate);
+window.addEventListener('online',checkForUpdate);
+document.addEventListener('visibilitychange',checkForUpdate);
+setInterval(checkForUpdate,20_000);

@@ -59,9 +59,10 @@ test('Analytics counts repeats separately from people, uses distinct topics and 
     }
     store.capture(sample('draft',{employee:another,createdAt:now,answers:1}));
     store.completeSkill({id:'feedback',topic:'feedback',employee:person,progressOwner:'same',createdAt:now});
+    store.rate('first',person,'same',{usefulness:5,feedbackQuality:3,recommendation:10,satisfaction:4,ease:5});
     store.rate('first',person,'same',{usefulness:5,feedbackQuality:3,recommendation:10});
     store.rate('repeat',person,'same',{usefulness:4,feedbackQuality:4,recommendation:0});
-    store.rate('feedback',person,'same',{usefulness:3,feedbackQuality:5,recommendation:8},'skills');
+    store.rate('feedback',person,'same',{usefulness:3,feedbackQuality:5,recommendation:8,satisfaction:5,ease:2},'skills');
     const week=store.report('7');
     assert.deepEqual(week.analytics.completionsByTopic,{feedback:{completed:1,people:1},smart:{completed:2,people:1}});
     assert.deepEqual(week.analytics.byExerciseCount,{2:1});
@@ -69,6 +70,7 @@ test('Analytics counts repeats separately from people, uses distinct topics and 
     assert.deepEqual(store.report().analytics.byExerciseCount,{1:1,2:1});
     assert.deepEqual([week.totals.usefulness,week.totals.feedbackQuality,week.analytics.recommendationAverage],[4,4,6]);
     assert.equal(week.totals.nps,0);
+    assert.deepEqual([week.analytics.csi,week.analytics.csiResponses,week.analytics.ces,week.analytics.cesResponses],[90,2,3.5,2]);
     assert.deepEqual(week.analytics.npsGroups,{promoters:1,passives:1,detractors:1});
     for (const [id,started,duration] of [['visit1',now,20_000],['visit2',now,10_000],['older',old,2_000],['unmeasured',now,null]]) {
       store.recordSiteLogin(id,person,started);
