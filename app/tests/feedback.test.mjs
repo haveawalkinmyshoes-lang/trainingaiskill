@@ -10,6 +10,46 @@ import {loadDelegationInstruction, loadPdcaInstruction, SkillPractice} from '../
 const instruction = 'Локальная инструкция из файла для проверки подстановки.';
 const orderedSteps = ['opening','specifics','impact','solution','support'];
 
+test('Focused revisions preserve the other assessments in every skill exercise',async()=>{
+  const targets={feedback:'solution',goals:'measurement',pdca:'check',delegation:'checkpoint',time:'pomodoro'};
+  for(const [topic,target] of Object.entries(targets)){
+    const practice=new SkillPractice(async(_connection,_instruction,input,schema,name)=>{
+      if(name==='trainer_delegation_question') return {onTopic:true,question:'Когда сверим прогресс?'};
+      const focused=input.message==='В пятницу в 15:00.';
+      assert.equal(input.revisionTarget,focused ? target : undefined);
+      const result={onTopic:true,focusedRevision:focused,nextCriterion:focused?'':target,priority:'Уточни проверку.'};
+      if(topic==='time'){
+        const tools=schema.properties.used.required;
+        return {...result,day:'Разбор дня.',week:'Разбор недели.',month:'Разбор месяца.',
+          review:'Уточнение принято.',toolsReview:'Инструмент применён.',
+          used:focused?{[target]:true}:Object.fromEntries(tools.map(key=>[key,key!==target])),
+          toolLevels:focused?{[target]:'complete'}:Object.fromEntries(tools.map(key=>[key,key===target?'partial':'complete']))};
+      }
+      const keys=focused ? [target] : schema.properties.steps.required;
+      return {...result,steps:Object.fromEntries(keys.map(key=>[key,{
+        met:focused||key!==target,observation:focused?'уточнение принято.':'исходная оценка.',improvement:''
+      }]))};
+    },()=>{},null,{timeEnabled:true,feedbackInstruction:instruction});
+    const started=practice.start(topic,'owner',null,'owner',{key:'test'},'Условия тренировочного кейса.');
+    const session=practice.get(started.id,'owner');
+    if(topic==='delegation') await practice.turn(session,{message:'Передаю задачу.',requestId:'roleplay'});
+    const first=(await practice.turn(session,{message:'Полный ответ.',requestId:'first'})).history.at(-1);
+    assert.match(first.review,/Пришли только исправленный фрагмент/);
+    const second=(await practice.turn(session,{message:'В пятницу в 15:00.',requestId:'second'})).history.at(-1);
+    if(topic==='time'){
+      assert(second.used[target]);
+      assert.deepEqual(second.toolLevels,{...first.toolLevels,[target]:'complete'});
+      assert.doesNotMatch(second.reply,/Разбор дня|Разбор недели|Разбор месяца/);
+    }else{
+      assert(second.criteria[target].met);
+      for(const key of Object.keys(first.criteria).filter(key=>key!==target)){
+        assert.deepEqual(second.criteria[key],first.criteria[key]);
+      }
+      assert.doesNotMatch(second.review,/исходная оценка/);
+    }
+  }
+});
+
 test('Сервер в режиме Render читает инструкции из файлов для обратной связи и PDCA', async t => {
   const temp = await mkdtemp(path.join(tmpdir(),'render-feedback-'));
   const prompt = path.join(temp,'feedback.txt');

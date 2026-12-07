@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { object } from './ai.mjs';
-import {criterionStatus,levelSchema,resultScore,rubricInstruction} from './practice-feedback.mjs';
+import {criterionStatus,focusedCriterion,levelSchema,nextCriterion,resultScore,revisionFields,revisionInstruction,revisionRequest,rubricInstruction} from './practice-feedback.mjs';
 const timeInstruction = readFileSync(new URL('../time-coach.txt', import.meta.url), 'utf8').trim();
 const builtInOkrInstruction = readFileSync(new URL('../okr-coach.txt', import.meta.url), 'utf8').trim();
 const builtInPdcaInstruction = readFileSync(new URL('../pdca-coach.txt', import.meta.url), 'utf8').trim();
@@ -31,16 +31,25 @@ export function loadDelegationInstruction(file) {
   return loadCoachInstruction(file, builtInDelegationInstruction);
 }
 const periods = {day:'ДЕНЬ', week:'НЕДЕЛЯ', month:'МЕСЯЦ'};
-const timeTools = ["swissCheese","frog","elephant","pomodoro","eisenhower","priorities","timeBlocks"];
+const timeToolNames = {
+  swissCheese:'Швейцарский сыр', frog:'Лягушка', elephant:'Слон', pomodoro:'Помодоро',
+  eisenhower:'Матрица Эйзенхауэра', priorities:'Приоритеты', timeBlocks:'Временные блоки'
+};
+const timeTools = Object.keys(timeToolNames);
+const timeCriteria = {...periods,...timeToolNames};
 const timeSchema = object({
   onTopic: {type:'boolean'},
   day:{type:'string'}, week:{type:'string'}, month:{type:'string'},
   used:object(Object.fromEntries(timeTools.map(tool => [tool,{type:'boolean'}]))),
   toolLevels:object(Object.fromEntries(timeTools.map(tool => [tool,levelSchema]))),
-  toolsReview:{type:'string'}, review:{type:'string'}, priority:{type:'string'}
+  toolsReview:{type:'string'}, review:{type:'string'}, priority:{type:'string'}, ...revisionFields(timeCriteria)
 });
 
-function formatTimeReview(result) {
+function formatTimeReview(result, focused) {
+  if (focused) {
+    const text = Object.hasOwn(periods,focused) ? result[focused] : result.toolsReview;
+    return typeof text === 'string' && text.trim() ? timeCriteria[focused] + ': ' + text.trim() : '';
+  }
   const sections = [];
   for (const [key,label] of Object.entries(periods)) {
     const text = result?.[key];
@@ -65,7 +74,8 @@ function criteriaSchema(criteria) {
   return object({
     onTopic:{type:'boolean'},
     steps:object(Object.fromEntries(Object.keys(criteria).map(key => [key, assessment]))),
-    priority:string
+    priority:string,
+    ...revisionFields(criteria)
   });
 }
 const dialogueCriteria = {feedback:steps, goals:okrCriteria, pdca:pdcaCriteria, delegation:delegationCriteria};
@@ -96,11 +106,15 @@ export function goalReviewText(text) {
     .replace(/\bOKR\b/gi,'план');
 }
 
-function formatReview(result, headings) {
+function formatReview(result, headings, focused, previousCriteria, request) {
   if (result?.onTopic !== true || typeof result.priority !== 'string' || !result.priority.trim()) return '';
   const review = ['Хорошая работа, вот мои рекомендации:'];
   const criteria = {};
   for (const [key,label] of Object.entries(headings)) {
+    if (focused && key !== focused) {
+      criteria[key] = previousCriteria[key];
+      continue;
+    }
     const item = result.steps?.[key];
     if (typeof item?.met !== 'boolean' || typeof item.observation !== 'string' || !item.observation.trim() || typeof item.improvement !== 'string') return '';
     const reason = reviewText(item.observation.trim());
@@ -109,6 +123,7 @@ function formatReview(result, headings) {
     review.push(`${label}: ${sentenceContinuation(reason)}${recommendation ? ' ' + recommendation : ''}`);
   }
   review.push('Приоритет для доработки: ' + sentenceContinuation(reviewText(result.priority)));
+  if (request) review.push(request);
   return {review:review.join('\n\n'), criteria};
 
   function reviewText(text) {
@@ -248,6 +263,8 @@ export class SkillPractice {
       const delegation = session.topic === 'delegation';
       const roleplay = delegation && session.history.length === 0;
       const headings = dialogueCriteria[session.topic];
+      const previousTurn = session.history.at(-1);
+      const revisionTarget = previousTurn?.revisionTarget ?? '';
       const instructions = {
         feedback: this.feedbackInstruction + '\n\n' + reviewProtocol,
         goals: this.okrInstruction + '\nВ ответе участнику используй русские термины «цель» и «ключевые результаты». Избегай аббревиатуры метода.',
@@ -258,11 +275,12 @@ export class SkillPractice {
       Если ответ не относится к планированию, верни onTopic=false. Иначе верни onTopic=true и заполни все поля схемы, даже для неполного плана.`
       };
       const instruction = instructions[session.topic]+(roleplay?'':'\n\n'+rubricInstruction+
-        (!headings?'\nВ toolLevels оцени фактическое применение каждого инструмента. Учитывай минимум три применённых инструмента. В priority дай одну приоритетную правку плана.':''));
+        (!headings?'\nВ toolLevels оцени фактическое применение каждого инструмента. Учитывай минимум три применённых инструмента. В priority дай одну приоритетную правку плана. При точечной правке периода дай разбор в поле этого периода, а при правке инструмента — в toolsReview. Оценки инструментов обновляй только при запросе правки конкретного инструмента.':'')+
+        '\n'+revisionInstruction);
       const result = await this.call(session.connection, instruction, {
         situation, ...(feedback ? {clarifications:session.clarifications} : {}),
         ...(delegation ? {stage:roleplay?'roleplay':'review',initialExchange:session.history[0] ?? null} : {}),
-        history:session.history.slice(-6), message:message.trim()
+        history:session.history.slice(-6), message:message.trim(), ...(revisionTarget ? {revisionTarget} : {})
       }, roleplay ? colleagueQuestionSchema : dialogueSchemas[session.topic] || timeSchema,
       roleplay ? 'trainer_delegation_question' : 'trainer_' + session.topic);
       if (result?.onTopic === false) {
@@ -285,14 +303,23 @@ export class SkillPractice {
         session.requests.set(requestId,{message,context});
         return this.view(session);
       }
-      const assessment = headings ? formatReview(result, headings) : null;
+      const focused = focusedCriterion(result,revisionTarget);
+      const criterionNames = headings || timeCriteria;
+      const next = nextCriterion(result,criterionNames);
+      const request = next ? revisionRequest(criterionNames[next]) : '';
+      const assessment = headings ? formatReview(result,headings,focused,previousTurn?.criteria,request) : null;
       const priority = typeof result?.priority==='string' && result.priority.trim();
       const review = headings ? assessment?.review : typeof result?.review === 'string' ?
-        [result.review.trim(),priority && 'Приоритет для доработки: '+sentenceContinuation(priority)].filter(Boolean).join('\n\n') : '';
-      const tools = headings ? null : Object.fromEntries(timeTools.map(tool=>[tool,criterionStatus(result?.toolLevels?.[tool],result?.used?.[tool])]));
+        [result.review.trim(),priority && 'Приоритет для доработки: '+sentenceContinuation(priority),request].filter(Boolean).join('\n\n') : '';
+      const tools = headings ? null : Object.fromEntries(timeTools.map(tool=>[
+        tool, focused && tool!==focused
+          ? criterionStatus(previousTurn.toolLevels?.[tool],previousTurn.used?.[tool])
+          : criterionStatus(result?.toolLevels?.[tool],result?.used?.[tool])
+      ]));
       const used = tools && Object.fromEntries(Object.entries(tools).map(([key,value])=>[key,value.met]));
-      const reply = headings ? '' : formatTimeReview({...result,used});
-      if (result?.onTopic !== true || !review || review.length > 4000 || (!headings && (!reply || reply.length > 4000))) {
+      const reply = headings ? '' : formatTimeReview({...result,used},focused);
+      if (result?.onTopic !== true || !review || review.length > 4000 ||
+          (!headings && (!reply || reply.length > 4000 || !timeTools.every(tool=>typeof used[tool]==='boolean')))) {
         throw fail('Ответ тренера не прошёл проверку. Попробуй отправить сообщение ещё раз.', 502);
       }
       session.context = situation;
@@ -304,7 +331,7 @@ export class SkillPractice {
       session.firstScore ??= firstScore;
       session.history.push({message:message.trim(), ...(headings ? {criteria:assessment.criteria} : {
         reply,used,toolLevels:Object.fromEntries(Object.entries(tools).map(([key,value])=>[key,value.level]))
-      }), review});
+      }), review, ...(next ? {revisionTarget:next} : {})});
       session.requests.set(requestId, {message, context});
       return this.view(session);
     } finally {

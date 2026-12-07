@@ -9,6 +9,33 @@ import {SmartTrainer,smartInstruction,smartGuide} from '../lib/smart-trainer.mjs
 import {createApp} from '../server.mjs';
 const connection={key:'fixture-not-a-real-key'};
 import {feedback} from './smart-fixtures.mjs';
+test('A requested SMART fragment changes one score, while a new goal is scored in full',async()=>{
+  const trainer=new SmartTrainer(async(_connection,_instruction,input,schema)=>{
+    assert(schema.properties.nextCriterion.enum.includes('M'));
+    if(input.answerNumber===1){
+      assert.equal(input.revisionTarget,undefined);
+      const result=feedback(true);
+      result.criteria.M=feedback().criteria.M;
+      return {...result,improve:'Уточни измеримость.',nextCriterion:'M'};
+    }
+    assert.equal(input.revisionTarget,'M');
+    const result=feedback();
+    return input.history.at(-1).text==='Не позднее двух часов.'
+      ? {...result,criteria:{M:feedback(true).criteria.M},focusedRevision:true,nextCriterion:''}
+      : {...result,focusedRevision:false,nextCriterion:''};
+  });
+  const session=trainer.get(trainer.start('owner',connection).id,'owner');
+  const first=await trainer.turn(session,'Сократить время ответа до конца недели.','one');
+  assert.match(first.history.at(-1).text,/Пришли только исправленный фрагмент по пункту «Измеримость»/);
+  const second=await trainer.turn(session,'Не позднее двух часов.','two');
+  assert(second.accepted);
+  for(const letter of ['S','A','R','T']) assert.deepEqual(second.criteria[letter],first.criteria[letter]);
+  const other=trainer.get(trainer.start('other',connection).id,'other');
+  await trainer.turn(other,'Сократить время ответа до конца недели.','one');
+  const third=await trainer.turn(other,'Новая задача: подготовить отчёт.','two');
+  assert.equal(third.accepted,false);
+  assert.equal(third.criteria.A.met,false);
+});
 test('More than three responses are allowed; explicit finish is idempotent and costs no AI call',async()=>{
   const inputs=[];const trainer=new SmartTrainer(async(c,instruction,input)=>{inputs.push(input);return feedback();});
   const started=trainer.start('owner',connection),s=trainer.get(started.id,'owner');

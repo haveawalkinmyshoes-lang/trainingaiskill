@@ -1,6 +1,29 @@
 export const levelSchema = {type:'string',enum:['missing','partial','complete']};
 export const rubricInstruction = `Для каждого критерия верни level: missing — в ответе нет элемента; partial — элемент есть, но его нельзя применить или проверить без уточнения; complete — элемент достаточно конкретен и применим. met=true только для complete. Объясняй оценку через слова участника, без домыслов. Выбери одну приоритетную правку для следующей попытки и укажи, какой фрагмент изменить. При повторной попытке коротко отметь, что изменилось.`;
 
+export function revisionFields(criteria) {
+  return {
+    focusedRevision: {type:'boolean'},
+    nextCriterion: {type:'string',enum:['',...Object.keys(criteria)]}
+  };
+}
+
+export const revisionInstruction = `Правила точечной доработки имеют приоритет над требованием оценить все пункты последней реплики. Если указан revisionTarget и участник прислал только запрошенный фрагмент (в том числе без названия критерия), верни focusedRevision=true. Оцени только revisionTarget, учитывая ранее написанное по этому пункту. Остальные поля заполни прежними значениями, чтобы соблюсти схему. Отсутствие повторов других пунктов не считается ошибкой. В видимой обратной связи разбери только присланный фрагмент. Можно отдельно назвать один следующий шаг, не выставляя заново оценки по другим пунктам.
+Если участник прислал полную новую версию, сменил задачу, явно изменил другие пункты или revisionTarget не указан, верни focusedRevision=false и оцени ответ целиком по обычным правилам.
+Если следующая рекомендация просит прислать только один конкретный фрагмент, укажи ключ этого пункта в nextCriterion. Приложение само попросит прислать только этот фрагмент. Если нужна полная версия, правка нескольких пунктов или ответ не требуется, верни пустой nextCriterion и не проси прислать только один пункт.`;
+
+export function focusedCriterion(result, previousTarget) {
+  return previousTarget && result?.focusedRevision === true ? previousTarget : '';
+}
+
+export function nextCriterion(result, criteria) {
+  return Object.hasOwn(criteria,result?.nextCriterion) ? result.nextCriterion : '';
+}
+
+export function revisionRequest(label) {
+  return 'Пришли только исправленный фрагмент по пункту «' + label + '».';
+}
+
 export function criterionStatus(level,met) {
   return levelSchema.enum.includes(level) ? {met:level==='complete',level} : {met};
 }
