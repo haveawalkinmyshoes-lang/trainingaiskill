@@ -34,16 +34,21 @@ async function body(req){
 }
 async function loadFeedbackInstruction(hosted, filename) {
   const configured = filename || process.env.FEEDBACK_INSTRUCTION_FILE;
-  const source = configured || (hosted ? '/etc/secrets/feedback.txt' : path.join(here, 'feedback.txt'));
-  let instruction;
-  try {
-    instruction = (await readFile(source, 'utf8')).trim();
-  } catch (error) {
-    if (error.code === 'ENOENT' && !configured) return '';
-    throw error;
+  const sources = configured
+    ? [configured]
+    : [path.join(here, 'feedback.txt'), ...(hosted ? ['/etc/secrets/feedback.txt'] : [])];
+  for (const source of sources) {
+    let instruction;
+    try {
+      instruction = (await readFile(source, 'utf8')).trim();
+    } catch (error) {
+      if (error.code === 'ENOENT' && !configured) continue;
+      throw error;
+    }
+    if (!instruction) throw new Error('Файл инструкции по обратной связи пуст.');
+    return instruction;
   }
-  if (!instruction) throw new Error('Файл инструкции по обратной связи пуст.');
-  return instruction;
+  return '';
 }
 
 async function envFile(){

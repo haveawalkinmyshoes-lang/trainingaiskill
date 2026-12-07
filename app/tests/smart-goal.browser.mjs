@@ -119,6 +119,14 @@ const app=await createApp({adminContactEmail:'admin@example.test',smartPromptPat
       toolsReview:'Добавь контрольную точку.',review:'Уточни контрольную точку.',
       used:Object.fromEntries(schema.properties.used.required.map(key=>[key,false]))};
   }
+  if(name==='trainer_feedback_preparation') {
+    return {stage:'clarify',text:'О каком сроке вы договорились?'};
+  }
+  if(name==='trainer_feedback') {
+    return {onTopic:true,steps:Object.fromEntries(schema.properties.steps.required.map(key=>[
+      key,{met:true,observation:'договорённость понятна.',improvement:''}
+    ])),priority:'Сохрани конкретный срок.'};
+  }
   if(input.history.at(-1).text==='Сгенерируй изображение кота')return {onTopic:false};
   if(input.history[0].text===reportDraft){
     reportRequests.push({instruction,input,name});
@@ -322,6 +330,30 @@ try{
   await anotherBrowser.goForward();
   await anotherBrowser.locator('#skill-view').waitFor();
   assert.equal(await feedbackDraft.inputValue(),'Черновик для проверки перехода назад.');
+  const feedbackSubmit=anotherBrowser.locator('#skill-submit');
+  const feedbackAnswer=anotherBrowser.locator('#skill-message');
+  await feedbackSubmit.click();
+  await feedbackAnswer.fill('Отчёт был нужен в пятницу.');
+  await feedbackSubmit.click();
+  await anotherBrowser.locator('#skill-history').getByText('Предоставь обратную связь. Шпаргалка справа поможет это сделать.').waitFor();
+  await feedbackAnswer.fill('Отчёт пришёл в понедельник, поэтому сверку перенесли. Давай договоримся предупреждать о задержке заранее.');
+  await feedbackSubmit.click();
+  const feedbackFinish=anotherBrowser.locator('#skill-finish');
+  await feedbackFinish.waitFor();
+  const closingText='Обратная связь готова. Если уместно, начни разговор с короткой фразы о том, что хочешь обсудить. В конце можешь сказать, чем готов помочь собеседнику.';
+  const lastFeedbackMessage=anotherBrowser.locator('#skill-history .message-text').last();
+  assert.notEqual((await lastFeedbackMessage.innerText()).replace(/\s+/gu,' ').trim(),closingText);
+  const feedbackCompletion=anotherBrowser.waitForResponse(response=>response.url().endsWith('/finish') && response.request().method()==='POST');
+  await feedbackFinish.click();
+  const {id:feedbackId}=await (await feedbackCompletion).json();
+  await anotherBrowser.locator('#skill-complete').waitFor();
+  assert.equal((await lastFeedbackMessage.innerText()).replace(/\s+/gu,' ').trim(),closingText);
+  await anotherBrowser.reload();
+  await anotherBrowser.locator('#skill-complete').waitFor();
+  assert.equal((await lastFeedbackMessage.innerText()).replace(/\s+/gu,' ').trim(),closingText);
+  for (const [table,column] of [['skill_completions','id'],['skill_attempts','id']]) {
+    app.stats.db.prepare(`DELETE FROM ${table} WHERE ${column}=?`).run(feedbackId);
+  }
   await anotherBrowser.getByRole('button',{name:'Выбор навыка'}).click();
   await anotherBrowser.locator('#topics-view').waitFor({state:'visible'});
   await anotherBrowser.reload();
@@ -343,10 +375,30 @@ try{
   await designPage.getByRole('heading',{name:'Посмотреть успеваемость'}).waitFor();
   await designPage.locator('#breadcrumb-topics').click();
   const smartComposer=await designPage.locator('#message-input').evaluate(composerAppearance);
-  for (const topic of ['smart','feedback','time','goals','pdca','delegation']) {
+  const guideTitles={
+    smart:'Твоя шпаргалка по SMART',
+    feedback:'Твоя шпаргалка по обратной связи',
+    time:'Твоя шпаргалка по управлению временем',
+    goals:'Твоя шпаргалка по целям и ключевым результатам',
+    pdca:'Твоя шпаргалка по циклу улучшений',
+    delegation:'Твоя шпаргалка по делегированию'
+  };
+  for (const [topic,title] of Object.entries(guideTitles)) {
     await designPage.locator('#enter-'+topic).click();
     const exercise=designPage.locator(topic==='smart'?'#chat-view':'#skill-view');
     await exercise.waitFor({state:'visible'});
+    const guidePanel=exercise.locator('.session-aside:not([hidden])');
+    const guideTitle=await guidePanel.locator('h2').innerText();
+    assert.equal(guideTitle.replace(/\s+/gu,' ').trim(),title);
+    assert.equal(await guidePanel.locator('.criterion-status:visible').count(),0,topic);
+    if (topic==='feedback') {
+      const definitions=await guidePanel.locator('.criterion-definition:visible').allTextContents();
+      assert.deepEqual(definitions.map(text=>text.replace(/\s+/gu,' ').trim()),[
+        'Ты называешь узнаваемый эпизод, наблюдаемое действие или проверяемый результат.',
+        'Объясняешь, как эпизод отразился на работе, команде, клиенте или на тебе самом.',
+        'В реплике есть конкретный и выполнимый следующий шаг, который можно обсудить с собеседником.'
+      ]);
+    }
     const [main,guide,instructions]=await exercise.evaluate(node=>[
       node.querySelector('.chat-column, #skill-work'),
       node.querySelector('.session-aside:not([hidden]) > .aside-card'),
@@ -378,6 +430,7 @@ try{
       const completed=designPage.waitForResponse(response=>response.url().endsWith('/finish') && response.request().method()==='POST');
       await designPage.locator('#skill-finish').click();
       const {id}=await (await completed).json();
+      assert.equal(await guidePanel.locator('.criterion-status:visible').count(),7);
       await designPage.locator('#recommendation-scores label').last().click();
       await designPage.locator('label[for="usefulness-5"]').click();
       await designPage.locator('label[for="feedbackQuality-5"]').click();
@@ -565,6 +618,7 @@ try{
   assert((await page.locator('.message-row.character .message-text').first().evaluate(node=>node.textContent.replace(/\u00a0/g,' '))).startsWith('Привет! Давай без воды, по делу!'));assert.equal(await page.locator('.message-row.character .message-text strong').first().evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Привет!');
   const finishConversation = page.locator('#finish-conversation');
   assert.equal(await page.locator('#chat-guide [data-letter="S"]').getAttribute('class'),'smart-guide-item smart-met');assert.equal(await page.locator('#chat-guide .smart-open').count(),4);assert(await finishConversation.isHidden());
+  assert.equal(await page.locator('#chat-guide .criterion-status:visible').count(),5);
   const measurableCriterion = page.locator('#chat-guide [data-letter="M"]');
   assert.match(await measurableCriterion.locator('.criterion-reason').innerText(),/проверить\s+скорость\s+ответа/);
   assert.equal((await measurableCriterion.locator('.criterion-recommendation').innerText()).replace(/\u00a0/g,' '),'Рекомендация: Укажи максимальное время ответа клиенту.');

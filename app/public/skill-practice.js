@@ -251,6 +251,9 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
       if (question) coach(question,'Коллега');
       if (review) coach(review,'Твой Нейротренер · рекомендации','feedback-review');
     }
+    if (session.topic === 'feedback' && session.complete) {
+      coach('Обратная связь готова. Если уместно, начни разговор с короткой фразы о том, что хочешь обсудить. В конце можешь сказать, чем готов помочь собеседнику.');
+    }
     history.replaceChildren(...messages);
     renderCriteria(session.history.at(-1)?.criteria, $(session.topic+'-criteria'));
   }
@@ -325,7 +328,8 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
       if (card.classList.contains('time-tool-state')) card.hidden = status === undefined;
       const label = card.querySelector('.criterion-status');
       label.hidden = status === undefined;
-      label.textContent = level==='partial' ? 'Применён частично' : status === true ? 'Использован' : 'Не использован';
+      label.textContent = status === undefined ? '' :
+        level==='partial' ? 'Применён частично' : status ? 'Использован' : 'Не использован';
     }
   }
 

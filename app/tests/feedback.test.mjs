@@ -8,7 +8,7 @@ import {createApp} from '../server.mjs';
 import {loadDelegationInstruction, loadPdcaInstruction, SkillPractice} from '../lib/skill-practice.mjs';
 
 const instruction = 'Локальная инструкция из файла для проверки подстановки.';
-const orderedSteps = ['opening','specifics','impact','solution','support'];
+const orderedSteps = ['specifics','impact','solution'];
 
 test('Focused revisions preserve the other assessments in every skill exercise',async()=>{
   const targets={feedback:'solution',goals:'measurement',pdca:'check',delegation:'checkpoint',time:'pomodoro'};
@@ -116,7 +116,7 @@ test('Сервер в режиме Render читает инструкции из
       assert.equal(name,'trainer_feedback');
       assert.deepEqual(schema.properties.steps.required,orderedSteps);
       assert.equal(input.situation,'Отчёт задержался. Хочу договориться о предупреждении.');
-      const steps = Object.fromEntries(orderedSteps.map(key => [key,{met:key !== 'support', observation:'Шаг разобран.',improvement:''}]));
+      const steps = Object.fromEntries(orderedSteps.map(key => [key,{met:key !== 'solution', observation:'Шаг разобран.',improvement:''}]));
       return {onTopic:true,steps,priority:'Предложи конкретный срок.'};
     }
   });
@@ -173,7 +173,7 @@ test('Сервер в режиме Render читает инструкции из
   const {review} = (await api(route+'/turn',reply)).history[0];
   assert(review.startsWith('Хорошая работа, вот мои рекомендации:\n\n'));
   assert.deepEqual(review.match(/^(Открытие|Конкретика|Влияние|Решение|Поддержка): (?=[а-яё])/gm),[
-    'Открытие: ','Конкретика: ','Влияние: ','Решение: ','Поддержка: '
+    'Конкретика: ','Влияние: ','Решение: '
   ]);
   assert.match(review,/Приоритет для доработки/);
   const survey = 'skills/ratings/'+session.id;

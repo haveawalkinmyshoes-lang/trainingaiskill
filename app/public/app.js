@@ -400,7 +400,9 @@ function renderGuide(guide) {
     const recommendation = el('p','criterion-recommendation');
     recommendation.hidden = true;
     recommendation.append(el('strong','','Рекомендация:'), document.createTextNode(' '), el('span'));
-    section.append(el('strong','criterion-status','Ещё не проверено'), el('p','criterion-reason'), recommendation);
+    const status = el('strong','criterion-status');
+    status.hidden = true;
+    section.append(status, el('p','criterion-reason'), recommendation);
     box.append(section);
   }
 }
@@ -410,7 +412,9 @@ function renderCriteria(criteria, guide = $('chat-guide')) {
     section.classList.toggle('smart-met',item?.met === true);
     section.classList.toggle('smart-open',item?.met === false);
     section.classList.toggle('practice-partial',item?.level==='partial');
-    section.querySelector('.criterion-status').textContent = !item ? 'Ещё не проверено' :
+    const status = section.querySelector('.criterion-status');
+    status.hidden = !item;
+    status.textContent = !item ? '' :
       ({missing:'Пропущен',partial:'Частично выполнен',complete:'Выполнен'}[item.level] || (item.met ? 'Соответствует' : 'Нужно доработать'));
     section.querySelector('.criterion-reason').textContent = item?.reason || '';
     const recommendation = section.querySelector('.criterion-recommendation');
