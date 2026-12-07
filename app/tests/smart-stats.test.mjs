@@ -32,6 +32,17 @@ test('Existing ratings keep their scores; new ratings require NPS and allow a bl
     assert.equal(store.report().totals.nps,-100);
     store.rate('legacy',person,'o',{usefulness:5,feedbackQuality:4,recommendation:10,improvement:'Исправленный ответ'});assert.equal(store.rating('legacy',person,'o').improvement,'Исправленный ответ');
     assert.equal(store.report().totals.nps,100);
+    for (const answers of [{recommendation:10,satisfaction:5},{recommendation:10,ease:5},{satisfaction:5,ease:5}]) {
+      assert.throws(()=>store.rate('legacy',person,'o',answers),{status:400});
+    }
+    store.rate('legacy',person,'o',{recommendation:9,satisfaction:5,ease:4});
+    assert.equal(store.rating('legacy',person,'o').improvement,'Исправленный ответ');
+    store.capture(sample('new',{answers:1,complete:true,finishedByUser:true}));
+    const updated=store.rate('new',person,'o',{recommendation:10,satisfaction:4,ease:5}).rating;
+    assert.equal(updated.usefulness,null);
+    assert.equal(updated.feedbackQuality,null);
+    const report=store.report();
+    assert.deepEqual([report.totals.ratings,report.totals.usefulness,report.analytics.csi,report.analytics.ces],[2,5,90,4.5]);
   }finally{store.close();}
   const reopened=new SmartStats(filename);assert.equal(reopened.rating('legacy',person,'o').usefulness,5);reopened.close();
 });

@@ -441,11 +441,8 @@
       <section id="rating-section" class="aside-card rating-section" hidden aria-labelledby="rating-title">
         <h2 id="rating-title" tabindex="-1">Поделись впечатлениями</h2>
         <p id="practice-comparison" hidden></p>
-        <p>Поставь пять оценок. Комментарий можно добавить по желанию.</p>
-        <p id="rating-scale"><span class="scale-value">1 - совсем не понравилось,</span> <span class="scale-value">2 - скорее не понравилось,</span> <span class="scale-value">3 - удовлетворительно,</span> <span class="scale-value">4 - хорошо,</span> <span class="scale-value">5 - прекрасно.</span></p>
+        <p>Ответь на все три вопроса.</p>
         <form id="rating-form">
-          <fieldset><legend>Оцени пользу тренажера от 1 до 5.</legend><div id="usefulness-stars" class="rating-stars"></div></fieldset>
-          <fieldset><legend>Оцени качество обратной связи от Нейротренера.</legend><div id="feedback-quality-stars" class="rating-stars"></div></fieldset>
           <fieldset>
             <legend>Насколько вероятно, что ты посоветуешь коллеге потренировать рабочие навыки в «Твоём Нейротренере»?</legend>
             <div id="recommendation-scores" class="recommendation-scores"></div>
@@ -461,9 +458,6 @@
             <div id="ease-scores" class="recommendation-scores"></div>
             <p id="ease-scale" class="small-note">1 - очень сложно, 5 - очень легко.</p>
           </fieldset>
-          <label for="rating-improvement"><strong>Что стоит улучшить, на твой взгляд, в работе Твоего Нейротренера?</strong></label>
-          <textarea id="rating-improvement" name="improvement" rows="4" maxlength="3000" aria-describedby="improvement-hint" placeholder="Поделись предложениями, если есть."></textarea>
-          <p id="improvement-hint" class="small-note">Необязательно, до 3000 символов.</p>
           <div class="rating-actions">
             <button id="save-rating" type="submit" class="primary-button">Сохранить ответы</button>
             <button id="another-goal-after-rating" type="button" class="secondary-button" hidden>Попробовать другую цель</button>

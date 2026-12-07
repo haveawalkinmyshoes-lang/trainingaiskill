@@ -1,7 +1,7 @@
 import {createApi} from '/api.js?v=trainer-complete-1';
 import {startTypography} from '/typography.js';
 import {accountPortrait,alternatePortrait,avatarGender,portraitFiles} from '/avatars.js';
-import {createAdditionalMedia,createComposerInputs} from '/composer-inputs.js';
+import {createComposerInputs} from '/composer-inputs.js';
 import {makeHistoryCache} from '/history-cache.js';
 const $=id=>document.getElementById(id);
 const initialGoalPlaceholder = $('message-input').placeholder;
@@ -199,8 +199,6 @@ function showView(name,record=true){
   if (name==='chat') composerInputs.sync();
   else composerInputs.reset();
   skillUI?.syncMedia(name==='skill');
-  if (ratingImprovement.closest('[hidden]')) ratingMedia.reset();
-  else ratingMedia.sync();
 }
 function newTraining(){if(state.busy)return;state.session=null;state.pending=null;skillUI?.clear();sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
@@ -817,7 +815,6 @@ function showLogin(message=''){
   state.employee = null;
   $('nav-statistics').hidden = true;
   draftOwner = null;
-  ratingMedia.reset();
   workspaceUI?.lock();
   renderEmployeeProfile(null);
   refreshBrandAvatar();
@@ -878,22 +875,16 @@ $('login-resend').addEventListener('click',async()=>{
 $('sign-out').addEventListener('click',async()=>{
   if(state.busy)return toast('Дождитесь завершения ответа');
   composerInputs.reset();
-  ratingMedia.reset();
   skillUI?.syncMedia(false);
   try{await reportSiteActivity();await api('auth/logout',{});sessionStorage.removeItem('nt-current-session');state.session=null;state.employee=null;skillUI?.clear();replaceNavigation('topics',history.state?.trainerDepth);await init();}
   catch(error){trackVisibleVisit();toast(error.message);}
 });
 
 
-for(const [id,name]of [['usefulness-stars','usefulness'],['feedback-quality-stars','feedbackQuality']]){
-  for(let value=1;value<=5;value++){const input=el('input');input.type='radio';input.name=name;input.value=String(value);input.id=name+'-'+value;input.required=true;input.setAttribute('aria-describedby','rating-scale');const label=el('label','rating-star','★');label.htmlFor=input.id;label.title=value+' из 5';input.setAttribute('aria-label',value+' из 5');$(id).append(input,label);}
-  $(id).onchange=()=>paintStars();
-}
-function paintStars(){for(const id of ['usefulness-stars','feedback-quality-stars']){const inputs=[...$(id).querySelectorAll('input')],selected=Number(inputs.find(i=>i.checked)?.value||0);for(const input of inputs)input.nextElementSibling.classList.toggle('selected',Number(input.value)<=selected);}}
 const ratingForm = $('rating-form');
-const ratingImprovement = $('rating-improvement');
 const ratingStatus = $('rating-status');
 let activeRating;
+let ratingEdited=false;
 const ratingScores=[['recommendation',0,10],['satisfaction',1,5],['ease',1,5]];
 for (const [name,min,max] of ratingScores) {
   for (let value=min;value<=max;value++) {
@@ -908,10 +899,6 @@ for (const [name,min,max] of ratingScores) {
     $(name+'-scores').append(option);
   }
 }
-const ratingMedia = createAdditionalMedia({
-  api,fields:[ratingImprovement],activeSession:()=>activeRating?.id,
-  onSync(){ $('save-rating').disabled = ratingImprovement.disabled || ratingMedia.isPending(); }
-});
 function showRatingNavigation(available) {
   const retry = $('another-goal-after-rating');
   retry.textContent = activeRating?.scope === 'smart' ? 'Попробовать другую цель' : 'Попробовать ещё раз';
@@ -919,8 +906,8 @@ function showRatingNavigation(available) {
   $('topics-after-rating').hidden = !available;
 }
 function disableRatingFields(disabled) {
-  for (const field of ratingForm.querySelectorAll('input[type="radio"], textarea')) field.disabled = disabled;
-  ratingMedia.sync();
+  for (const field of ratingForm.querySelectorAll('input[type="radio"]')) field.disabled = disabled;
+  $('save-rating').disabled=disabled;
 }
 function showPracticeComparison(comparison) {
   const node=$('practice-comparison');
@@ -939,9 +926,8 @@ function showSkillRating(id, focus, comparison) {
 async function loadRating(id,scope='smart') {
   const target = {id,scope};
   activeRating = target;
-  ratingMedia.reset();
+  ratingEdited=false;
   ratingForm.reset();
-  paintStars();
   showRatingNavigation(false);
   disableRatingFields(true);
   ratingStatus.textContent = 'Загружаем ответы…';
@@ -950,10 +936,7 @@ async function loadRating(id,scope='smart') {
     if (activeRating !== target) return;
     ratingStatus.textContent = '';
     if (!rating) return;
-    for (const name of ['usefulness','feedbackQuality']) ratingForm.elements[name].value = String(rating[name]);
     for (const [name] of ratingScores) ratingForm.elements[name].value=rating[name]==null ? '' : String(rating[name]);
-    ratingImprovement.value = rating.improvement || '';
-    paintStars();
     const complete = rating.recommendation!=null;
     showRatingNavigation(complete);
     ratingStatus.textContent = !complete ? 'Заполни недостающие оценки и сохрани ответы.' :
@@ -965,6 +948,7 @@ async function loadRating(id,scope='smart') {
   }
 }
 ratingForm.oninput = () => {
+  ratingEdited=true;
   showRatingNavigation(false);
   ratingStatus.textContent = '';
 };
@@ -973,18 +957,14 @@ ratingForm.onsubmit = async event => {
   const target = activeRating;
   if (!target || $('rating-section').hidden || $('save-rating').disabled) return;
   const {id,scope} = target;
-  const answers = {
-    usefulness: Number(ratingForm.elements.usefulness.value),
-    feedbackQuality: Number(ratingForm.elements.feedbackQuality.value),
-    ...Object.fromEntries(ratingScores.map(([name])=>[name,Number(ratingForm.elements[name].value)])),
-    improvement:ratingImprovement.value.trim()
-  };
+  const answers=Object.fromEntries(ratingScores.map(([name])=>[name,Number(ratingForm.elements[name].value)]));
   showRatingNavigation(false);
   disableRatingFields(true);
   ratingStatus.textContent = 'Сохраняем…';
   try {
     await api(scope+'/ratings/'+id, answers);
     if (activeRating !== target) return;
+    ratingEdited=false;
     showRatingNavigation(true);
     ratingStatus.textContent = 'Спасибо! Ответы сохранены.';
   } catch (error) {
@@ -1280,7 +1260,8 @@ document.addEventListener('compositionend',()=>{composing=false;lastEdit=perform
 function canReloadForUpdate() {
   if (document.hidden || state.busy || composing || performance.now()-lastEdit<1500 ||
       document.body.classList.contains('auth-checking') || document.querySelector('dialog[open]') ||
-      composerInputs.isPending() || ratingMedia.isPending() || skillUI?.canUpdate()===false) return false;
+      composerInputs.isPending() || (!ratingForm.closest('[hidden]') && (ratingEdited || $('save-rating').disabled)) ||
+      skillUI?.canUpdate()===false) return false;
   const field=document.activeElement;
   const editingOtherForm=field?.matches('input:not([type="hidden"]),textarea,select') &&
     !field.readOnly && !field.closest('#message-form,#skill-form');

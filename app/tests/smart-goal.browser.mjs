@@ -296,18 +296,14 @@ try{
   assert.equal(await anotherBrowser.locator('#delegation-criteria .smart-met').count(),4);
   await anotherBrowser.locator('#skill-finish').click();
   await anotherBrowser.locator('#rating-section').waitFor();
-  assert.equal(await anotherBrowser.locator('#rating-improvement').evaluate(composerAppearance).then(style=>style.icons),10);
-  await anotherBrowser.locator('label[for="usefulness-5"]').click();
-  await anotherBrowser.locator('label[for="feedbackQuality-5"]').click();
   await anotherBrowser.locator('#recommendation-scores label').nth(9).click();
   await anotherBrowser.locator('#satisfaction-scores label').last().click();
   await anotherBrowser.locator('#ease-scores label').last().click();
-  await anotherBrowser.locator('#rating-improvement').fill('Всё устроило.');
   await anotherBrowser.locator('#save-rating').click();
   await anotherBrowser.getByText('Спасибо! Ответы сохранены.',{exact:true}).waitFor();
   await anotherBrowser.reload();
   await anotherBrowser.getByRole('button',{name:'Попробовать ещё раз'}).waitFor();
-  assert.equal(await anotherBrowser.locator('#rating-improvement').inputValue(),'Всё устроило.');
+  assert(await anotherBrowser.locator('input[name="ease"][value="5"]').isChecked());
   await anotherBrowser.locator('#sidebar-toggle').click();
   await anotherBrowser.locator('.sidebar .exercise-history-item').filter({hasText:'Делегирование'}).waitFor();
   await anotherBrowser.locator('#sidebar-toggle').click();
@@ -436,14 +432,12 @@ try{
       await designPage.locator('#recommendation-scores label').last().click();
       await designPage.locator('#satisfaction-scores label').last().click();
       await designPage.locator('#ease-scores label').last().click();
-      await designPage.locator('label[for="usefulness-5"]').click();
-      await designPage.locator('label[for="feedbackQuality-5"]').click();
       await designPage.locator('#save-rating').click();
       await designPage.getByText('Спасибо! Ответы сохранены.',{exact:true}).waitFor();
       await designPage.reload();
       await designPage.getByText('Анкета сохранена.',{exact:true}).waitFor();
       assert(await designPage.locator('#recommendation-scores input[value="10"]').isChecked());
-      assert.equal(await designPage.locator('#rating-improvement').inputValue(),'');
+      assert(await designPage.locator('input[name="satisfaction"][value="5"]').isChecked());
       for (const [table,column] of [['skill_ratings','session_id'],['skill_completions','id'],['skill_attempts','id']]) {
         app.stats.db.prepare(`DELETE FROM ${table} WHERE ${column}=?`).run(id);
       }
@@ -728,23 +722,20 @@ try{
   await page.keyboard.press('Escape');
   assert(await insertAnswer.isHidden());
   await auditTypography(page,'survey');
-  assert.equal(await page.locator('#chat-complete,#completion-text,#another-goal').count(),0);assert.equal(await page.locator('label[for="rating-improvement"] strong').count(),1);assert.equal(await page.locator('#rating-form legend').filter({hasText:'Оцените'}).count(),0);
+  assert.equal(await page.locator('#chat-complete,#completion-text,#another-goal').count(),0);
+  assert.equal(await page.locator('#rating-form fieldset').count(),3);
+  assert.equal(await page.locator('#rating-form textarea').count(),0);
   const anotherGoal = page.locator('#another-goal-after-rating');
   const returnToSkills = page.getByRole('button',{name:'Вернуться к выбору навыка на прокачку',exact:true});
-  const ratingText = page.locator('#rating-improvement');
   const saveRating = page.locator('#save-rating');
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
-  const improvement='Больше примеров.\nСохранять <уточнения> & рекомендации.';
-  await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-4"]').click();
   await saveRating.click();
   assert(await page.locator('input[name="recommendation"]').first().evaluate(input=>input.validity.valueMissing));
-  assert.equal(await ratingText.evaluate(input=>input.validity.valueMissing),false);
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   assert.equal(app.stats.report().totals.ratings,0);
   await page.locator('#recommendation-scores label').first().click();
   await page.locator('#satisfaction-scores label').nth(3).click();
   await page.locator('#ease-scores label').last().click();
-  await ratingText.fill(improvement);
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await page.route('**/api/smart/ratings/*',route=>route.fulfill({status:503,json:{error:'Временная ошибка сохранения.'}}),{times:1});
   await saveRating.click();
@@ -755,9 +746,10 @@ try{
   assert.deepEqual(await Promise.all(['#save-rating','#another-goal-after-rating','#topics-after-rating'].map(buttonBackground)),[
     'rgb(90, 122, 147)','rgb(90, 122, 147)','rgb(90, 122, 147)'
   ]);
-  await ratingText.fill('Несохранённая правка');
+  await page.locator('#ease-scores label').first().click();
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
-  await page.reload();await page.locator('label[for="usefulness-5"].selected').waitFor();assert.equal(await page.locator('#feedbackQuality-4').isChecked(),true);assert.equal(await page.locator('#rating-improvement').inputValue(),improvement);
+  await page.reload();
+  await page.getByText('Анкета сохранена.',{exact:true}).waitFor();
   assert(await page.locator('input[name="recommendation"][value="0"]').isChecked());
   assert(await page.locator('input[name="satisfaction"][value="4"]').isChecked());
   assert(await page.locator('input[name="ease"][value="5"]').isChecked());
@@ -796,7 +788,7 @@ try{
   }));
   assert.equal(await overview.locator('#analytics-exercise-rows tr').count(),6);
   assert.deepEqual(await overview.locator('#analytics-exercise-rows tr').first().locator('td').allTextContents(),['1','1']);
-  assert.deepEqual((await overview.locator('#analytics-rating-rows dd').allTextContents()).map(text=>text.replace(/\u00a0/g,' ')),['5 / 5','4 / 5','0 / 10']);
+  assert.deepEqual((await overview.locator('#analytics-rating-rows dd').allTextContents()).map(text=>text.replace(/\u00a0/g,' ')),['-','-','0 / 10']);
   assert.match(await overview.locator('#analytics-nps').textContent(),/100$/);
   assert.deepEqual(await overview.locator('#analytics-nps-groups dd').allTextContents(),['0','0','1']);
   assert.equal(await overview.locator('.analytics-grid').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),1);
@@ -831,7 +823,7 @@ try{
   await visitsButton.waitFor();
   assert.equal(await siteVisits.evaluate(node=>node.open),true);
   assert.match(await statisticsPage.locator('#statistics-rows').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Петров Иван/);assert.equal(app.stats.report().totals.ratings,1);assert.equal(app.stats.report().totals.completed,1);
-  assert.equal(await statisticsPage.locator('.employee-suggestion-text').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),improvement);assert.equal(await statisticsPage.locator('.employee-suggestion-text').locator('уточнения').count(),0);
+  assert.equal(await statisticsPage.locator('.employee-suggestion-text').count(),0);
   await auditTypography(statisticsPage,'statistics');
   const download=statisticsPage.waitForEvent('download');await statisticsPage.locator('#statistics-excel').click();await (await download).saveAs('outputs/smart-goal-2026-12-02/statistics.xlsx');
   assert.equal(await visits.count(),4);
@@ -858,7 +850,6 @@ try{
   assert.equal(await messageInput.getAttribute('placeholder'),'Какую рабочую цель ты хочешь поставить?');
   await send('Моя корректная рабочая цель',1);
   assert.equal(await page.locator('#chat-guide .smart-met').count(),5);assert(await messageInput.isVisible());await page.locator('#finish-conversation').click();await page.locator('#rating-section').waitFor({state:'visible'});assert.equal(await page.locator('#chat-complete').count(),0);
-  await page.locator('label[for="usefulness-5"]').click();await page.locator('label[for="feedbackQuality-5"]').click();
   await page.locator('#recommendation-scores label').last().click();
   await page.locator('#satisfaction-scores label').last().click();
   await page.locator('#ease-scores label').last().click();
