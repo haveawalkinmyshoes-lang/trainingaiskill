@@ -344,15 +344,21 @@ async function loadExerciseHistory() {
     ]));
     for (const item of remote.value?.items ?? []) entries.set(item.id,{...entries.get(item.id),...item});
     if (remote.status==='rejected' && !entries.size) throw remote.reason;
-    const sorted = [...entries.values()].sort((a,b)=>(b.finishedAt ?? 0)-(a.finishedAt ?? 0));
+    const sorted = [...entries.values()].sort((a,b)=>(b.finishedAt ?? b.startedAt ?? 0)-(a.finishedAt ?? a.startedAt ?? 0));
     const insights=new Map(Object.keys(exerciseTitles).map(topic=>[topic,exerciseInsight(sorted,topic)]));
     items.replaceChildren();
-    for (const {id,topic} of sorted) {
+    for (const {id,topic,finishedAt} of sorted) {
       if (!Object.hasOwn(exerciseTitles,topic)) continue;
       const item = el('li');
       const button = el('button','exercise-history-item');
       button.type = 'button';
-      button.append(el('span','small-note','ПРОЙДЕНО'),el('strong','',exerciseTitles[topic]),el('span','small-note exercise-history-link','Посмотреть диалог'));
+      button.append(el('span','small-note exercise-history-meta','ПРОЙДЕНО'),el('strong','',exerciseTitles[topic]));
+      if (Number.isFinite(finishedAt)) {
+        const time=el('time','small-note exercise-history-meta',moscowDate.format(finishedAt)+' МСК');
+        time.dateTime=new Date(finishedAt).toISOString();
+        button.append(time);
+      } else button.append(el('span','small-note exercise-history-meta','Дата завершения не сохранена'));
+      button.append(el('span','small-note exercise-history-link','Посмотреть диалог'));
       button.onclick = () => openExerciseResult(id,topic,insights.get(topic));
       item.append(button);
       items.append(item);

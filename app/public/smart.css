@@ -955,6 +955,11 @@ body.intro-tour-active :is(.sidebar, main, #sidebar-toggle) {
   text-decoration: underline;
 }
 
+.exercise-history-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+
 #exercise-result {
   max-width: 700px;
   max-height: calc(100dvh - 32px);

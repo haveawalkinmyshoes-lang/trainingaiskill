@@ -270,14 +270,16 @@ export class SmartStats{
   completedExercises(employee,owner){
     const {id} = this.identity(employee,owner);
     return this.db.prepare(`
-      SELECT id, 'smart' AS topic, COALESCE(finished_at, started_at) AS finishedAt,
-        json_extract(result,'$.firstAssessment') AS assessment
-      FROM trainings WHERE employee_id=? AND status='completed'
-      UNION ALL
-      SELECT id, topic, COALESCE(finished_at, started_at) AS finishedAt,
-        json_extract(result,'$.firstAssessment') AS assessment
-      FROM skill_completions WHERE employee_id=?
-      ORDER BY finishedAt DESC, id DESC`).all(id,id).map(({assessment,...entry})=>
+      SELECT * FROM (
+        SELECT id, 'smart' AS topic, finished_at AS finishedAt, started_at AS startedAt,
+          json_extract(result,'$.firstAssessment') AS assessment
+        FROM trainings WHERE employee_id=? AND status='completed'
+        UNION ALL
+        SELECT id, topic, finished_at AS finishedAt, started_at AS startedAt,
+          json_extract(result,'$.firstAssessment') AS assessment
+        FROM skill_completions WHERE employee_id=?
+      )
+      ORDER BY COALESCE(finishedAt, startedAt) DESC, id DESC`).all(id,id).map(({assessment,...entry})=>
       assessment ? {...entry,firstAssessment:JSON.parse(assessment)} : entry);
   }
   exerciseResult(sessionId,employee,owner){

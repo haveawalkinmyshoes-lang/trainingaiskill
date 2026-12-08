@@ -678,6 +678,11 @@ try{
   const historyItem=historyPanel.locator('.exercise-history-item').filter({hasText:'Постановка задач по SMART'});
   await historyItem.waitFor();
   assert.match(await historyItem.innerText(),/ПРОЙДЕНО[\s\S]*Посмотреть диалог/);
+  const completedTime=historyItem.locator('time');
+  assert.match((await completedTime.innerText()).replace(/\s+/gu,' '),/\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} МСК/);
+  assert(Number.isFinite(Date.parse(await completedTime.getAttribute('datetime'))));
+  assert.deepEqual(await historyItem.locator('.exercise-history-meta').evaluateAll(nodes=>
+    nodes.map(node=>getComputedStyle(node).fontSize)),['11px','11px']);
   await page.setViewportSize({width:390,height:844});
   await historyPanel.waitFor({state:'hidden'});
   await page.waitForFunction(()=>['new-training','history-shortcut'].every(id=>{
