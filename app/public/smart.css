@@ -802,6 +802,23 @@ body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin
   border-color: var(--button-bg);
 }
 
+.rating-actions #another-goal-after-rating:enabled {
+  color: #23465d;
+  background-color: #edf4f8;
+  border-color: #5a7a93;
+}
+
+.rating-actions #topics-after-rating:enabled {
+  color: #fff;
+  background-color: #23465d;
+  border-color: #23465d;
+}
+
+#rating-status.rating-error {
+  color: #a12632;
+  font-weight: 600;
+}
+
 body button:hover:not(:disabled):not(:focus-visible) {
   outline: none;
   box-shadow: none;
@@ -942,6 +959,56 @@ body.intro-tour-active :is(.sidebar, main, #sidebar-toggle) {
   max-width: 700px;
   max-height: calc(100dvh - 32px);
   border-radius: 0;
+}
+
+#exercise-result[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.exercise-result-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exercise-result-header h2 {
+  margin: 0;
+  min-width: 0;
+}
+
+#exercise-result-status {
+  margin: 12px 0;
+  color: var(--muted);
+}
+
+#exercise-result-content {
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+#exercise-result-content .message-row:last-child {
+  margin-bottom: 0;
+}
+
+#exercise-result-content .history-case {
+  margin-bottom: 18px;
+}
+
+.history-insight {
+  margin-bottom: 20px;
+  border-left: 3px solid #5a7a93;
+  background-color: #edf4f8;
+  padding: 14px 16px;
+}
+
+.history-insight h3,
+.history-insight p {
+  margin: 0;
 }
 
 #exercise-result-content section + section {

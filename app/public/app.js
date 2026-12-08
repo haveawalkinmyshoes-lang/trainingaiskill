@@ -302,6 +302,28 @@ document.addEventListener('keydown',event=>{
   }
 });
 let historyRequest = 0;
+function exerciseInsight(entries,topic) {
+  const attempts=entries.filter(entry=>entry.topic===topic);
+  if (attempts.length<2) return '';
+  const assessed=attempts.map(entry=>entry.firstAssessment).filter(assessment=>assessment?.length);
+  if (assessed.length<2) return 'Для подсказки нужны оценки первых ответов хотя бы в двух тренировках.';
+  const counts=new Map();
+  for (const assessment of assessed) {
+    for (const {key,label,level} of assessment) {
+      if (level==='complete') continue;
+      const count=counts.get(key) || {label,total:0,missing:0};
+      count.total++;
+      if (level==='missing') count.missing++;
+      counts.set(key,count);
+    }
+  }
+  const [first,second]=[...counts.values()].sort((a,b)=>b.total-a.total || b.missing-a.missing);
+  if (!first) return 'В первых ответах все критерии были выполнены. Сохраняй этот подход.';
+  const atTop=second?.total!==first.total;
+  const kind=first.missing===first.total ? 'пропускался' : 'требовал доработки';
+  const intro=atTop ? 'В первых ответах чаще всего '+kind+' критерий' : 'В первых ответах один из частых пробелов - критерий';
+  return `${intro} «${first.label}»: ${first.total} из ${assessed.length} тренировок. Обрати на него внимание в следующий раз.`;
+}
 async function loadExerciseHistory() {
   if (!state.employee) return;
   const request = ++historyRequest;
@@ -317,18 +339,21 @@ async function loadExerciseHistory() {
     const cache = historyCache;
     const [remote,cached] = await Promise.allSettled([api('account/history'),cache?.list()]);
     if (!isCurrent()) return;
-    const entries = new Map((validateHistoryGeneration(remote.value)?cached.value ?? []:[]).map(item=>[item.id,item]));
-    for (const item of remote.value?.items ?? []) entries.set(item.id,item);
+    const entries = new Map((validateHistoryGeneration(remote.value)?cached.value ?? []:[]).map(item=>[
+      item.id,{id:item.id,topic:item.topic,finishedAt:item.finishedAt,firstAssessment:item.result?.firstAssessment}
+    ]));
+    for (const item of remote.value?.items ?? []) entries.set(item.id,{...entries.get(item.id),...item});
     if (remote.status==='rejected' && !entries.size) throw remote.reason;
     const sorted = [...entries.values()].sort((a,b)=>(b.finishedAt ?? 0)-(a.finishedAt ?? 0));
+    const insights=new Map(Object.keys(exerciseTitles).map(topic=>[topic,exerciseInsight(sorted,topic)]));
     items.replaceChildren();
     for (const {id,topic} of sorted) {
       if (!Object.hasOwn(exerciseTitles,topic)) continue;
       const item = el('li');
       const button = el('button','exercise-history-item');
       button.type = 'button';
-      button.append(el('span','small-note','ПРОЙДЕНО'),el('strong','',exerciseTitles[topic]),el('span','small-note exercise-history-link','Посмотреть результат'));
-      button.onclick = () => openExerciseResult(id,topic);
+      button.append(el('span','small-note','ПРОЙДЕНО'),el('strong','',exerciseTitles[topic]),el('span','small-note exercise-history-link','Посмотреть диалог'));
+      button.onclick = () => openExerciseResult(id,topic,insights.get(topic));
       item.append(button);
       items.append(item);
     }
@@ -348,12 +373,12 @@ async function rememberCompletion(entry) {
 }
 
 let resultRequest = 0;
-async function openExerciseResult(id,topic) {
+async function openExerciseResult(id,topic,insight) {
   const request = ++resultRequest;
   const status = $('exercise-result-status');
   const content = $('exercise-result-content');
   $('exercise-result-title').textContent = exerciseTitles[topic];
-  status.textContent = 'Загружаем результат…';
+  status.textContent = 'Загружаем диалог…';
   content.replaceChildren();
   resultDialog.showModal();
   try {
@@ -371,8 +396,24 @@ async function openExerciseResult(id,topic) {
     const {finishedAt,result} = entry;
     if (result) void cache?.save(entry);
     const completed = finishedAt ? 'Завершено '+new Intl.DateTimeFormat('ru',{dateStyle:'long',timeZone:'Europe/Moscow'}).format(finishedAt) : '';
-    status.textContent = result ? completed : [completed,'Сохранилась отметка о завершении тренировки. Текст ответа и разбор недоступны.'].filter(Boolean).join('. ');
-    if (result) {
+    const fullDialogue=Boolean(result?.dialogue?.length);
+    const note=fullDialogue ? '' : result ? 'В этой тренировке сохранился только итоговый разбор.' :
+      'Сохранилась отметка о завершении тренировки. Текст ответа и разбор недоступны.';
+    status.textContent=[completed,note].filter(Boolean).join('. ');
+    if (insight) {
+      const summary=el('aside','history-insight');
+      summary.append(el('h3','','На что обратить внимание'),el('p','',insight));
+      content.append(summary);
+    }
+    if (fullDialogue) {
+      for (const message of result.dialogue) {
+        if (message.role==='case') {
+          const section=el('section','history-case');
+          section.append(el('h3','',message.label),el('p','message-text',message.text));
+          content.append(section);
+        } else content.append(messageRow(message,message.label));
+      }
+    } else if (result) {
       for (const [heading,value] of [['Ситуация',result.context],['Твой ответ',result.submission],['Рекомендации тренера',result.review]]) {
         if (!value) continue;
         const section = el('section');
@@ -479,7 +520,7 @@ const introSteps = [
   {target:'#employee-profile > summary', extra:'.employee-progress', preview:'profile', title:'Где моя статистика?', description:'При нажатии на имя или аватар справа вверху откроется личный кабинет пользователя. Там видно, сколько тренировок ты завершил. Задать вопрос можно, нажав «Написать администратору». Его e-mail скопируется.'},
   {target:'.topic-card.smart', title:'Как начать тренировку?', description:'Нажми на карточку «Постановка задач по SMART» или на кнопку «Поставить задачу».'},
   {target:'#breadcrumb-topics', example:true, title:'Как выбрать другое упражнение?', description:'Внутри любой тренировки нажми «Выбор навыка» вверху, чтобы вернуться к выбору упражнений.'},
-  {target:'.sidebar', extra:'#sidebar-toggle', preview:'history', title:'Где история тренировок?', description:'Чтобы открыть историю тренировок, разверни боковую панель стрелкой. Нажми «Посмотреть результат», чтобы увидеть свой ответ и разбор тренера. Чтобы выйти из Нейротренера, нажми «Выйти» внизу панели.'}
+  {target:'.sidebar', extra:'#sidebar-toggle', preview:'history', title:'Где история тренировок?', description:'Чтобы открыть историю тренировок, разверни боковую панель стрелкой. Нажми «Посмотреть диалог», чтобы прочитать свои ответы и реплики тренера. Чтобы выйти из Нейротренера, нажми «Выйти» внизу панели.'}
 ];
 let introStep = 0;
 let introTarget;
@@ -883,6 +924,10 @@ $('sign-out').addEventListener('click',async()=>{
 
 const ratingForm = $('rating-form');
 const ratingStatus = $('rating-status');
+function setRatingStatus(text,error=false) {
+  ratingStatus.classList.toggle('rating-error',error);
+  ratingStatus.textContent=text;
+}
 let activeRating;
 let ratingEdited=false;
 const ratingScores=[['recommendation',0,10],['satisfaction',1,5],['ease',1,5]];
@@ -901,12 +946,13 @@ for (const [name,min,max] of ratingScores) {
 }
 function showRatingNavigation(available) {
   const retry = $('another-goal-after-rating');
-  retry.textContent = activeRating?.scope === 'smart' ? 'Попробовать другую цель' : 'Попробовать ещё раз';
+  retry.textContent = activeRating?.scope === 'smart' ? 'Выбрать другую цель' : 'Попробовать ещё раз';
   retry.hidden = !available;
   $('topics-after-rating').hidden = !available;
+  $('save-rating').hidden = available;
 }
 function disableRatingFields(disabled) {
-  for (const field of ratingForm.querySelectorAll('input[type="radio"]')) field.disabled = disabled;
+  for (const field of ratingForm.querySelectorAll('input[type="radio"], textarea')) field.disabled = disabled;
   $('save-rating').disabled=disabled;
 }
 function showPracticeComparison(comparison) {
@@ -930,19 +976,19 @@ async function loadRating(id,scope='smart') {
   ratingForm.reset();
   showRatingNavigation(false);
   disableRatingFields(true);
-  ratingStatus.textContent = 'Загружаем ответы…';
+  setRatingStatus('Загружаем ответы…');
   try {
     const {rating} = await api(scope+'/ratings/'+id);
     if (activeRating !== target) return;
-    ratingStatus.textContent = '';
+    setRatingStatus('');
     if (!rating) return;
     for (const [name] of ratingScores) ratingForm.elements[name].value=rating[name]==null ? '' : String(rating[name]);
-    const complete = rating.recommendation!=null;
+    ratingForm.elements.improvement.value=rating.improvement || '';
+    const complete=ratingScores.every(([name])=>rating[name]!=null);
     showRatingNavigation(complete);
-    ratingStatus.textContent = !complete ? 'Заполни недостающие оценки и сохрани ответы.' :
-      rating.satisfaction==null || rating.ease==null ? 'Анкета сохранена. Можно ответить на новые вопросы.' : 'Анкета сохранена.';
+    setRatingStatus(complete ? 'Анкета сохранена.' : 'Заполни недостающие оценки и сохрани ответы.');
   } catch (error) {
-    if (activeRating === target) ratingStatus.textContent = error.message;
+    if (activeRating === target) setRatingStatus(error.message,true);
   } finally {
     if (activeRating === target) disableRatingFields(false);
   }
@@ -950,25 +996,33 @@ async function loadRating(id,scope='smart') {
 ratingForm.oninput = () => {
   ratingEdited=true;
   showRatingNavigation(false);
-  ratingStatus.textContent = '';
+  setRatingStatus('');
 };
 ratingForm.onsubmit = async event => {
   event.preventDefault();
   const target = activeRating;
-  if (!target || $('rating-section').hidden || $('save-rating').disabled) return;
+  if (!target || $('rating-section').hidden || $('save-rating').hidden || $('save-rating').disabled) return;
+  const missing=ratingForm.querySelector('input[type="radio"]:invalid');
+  if (missing) {
+    setRatingStatus('Ответь на все обязательные вопросы, отмеченные *.',true);
+    missing.focus({preventScroll:true});
+    return;
+  }
   const {id,scope} = target;
   const answers=Object.fromEntries(ratingScores.map(([name])=>[name,Number(ratingForm.elements[name].value)]));
+  answers.improvement=ratingForm.elements.improvement.value.trim();
   showRatingNavigation(false);
   disableRatingFields(true);
-  ratingStatus.textContent = 'Сохраняем…';
+  setRatingStatus('Сохраняем…');
   try {
     await api(scope+'/ratings/'+id, answers);
     if (activeRating !== target) return;
     ratingEdited=false;
     showRatingNavigation(true);
-    ratingStatus.textContent = 'Спасибо! Ответы сохранены.';
+    setRatingStatus('Спасибо! Ответы сохранены.');
+    $('another-goal-after-rating').focus({preventScroll:true});
   } catch (error) {
-    if (activeRating === target) ratingStatus.textContent = error.message;
+    if (activeRating === target) setRatingStatus(error.message,true);
   } finally {
     if (activeRating === target) disableRatingFields(false);
   }

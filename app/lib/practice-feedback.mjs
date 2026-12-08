@@ -35,6 +35,12 @@ export function resultScore(criteria) {
   return {points:points.reduce((sum,value)=>sum+value,0),maximum:entries.length*2};
 }
 
+export function assessmentSnapshot(criteria,labels) {
+  return Object.entries(criteria).map(([key,{met,level}])=>({
+    key,label:labels[key],level:levelSchema.enum.includes(level) ? level : met ? 'complete' : 'needs-work'
+  }));
+}
+
 export const transferCases = {
   smart:'В отделе поддержки 24% заявок за ноябрь просрочены. Руководителю нужна задача на ближайшие четыре недели. Доступны выгрузка с датами заявок и два часа аналитика в неделю. Сформулируй рабочую задачу с результатом, сроком и способом его проверить.',
   feedback:'Лена дважды передала отчёт после согласованного срока. Из-за последней задержки команда отправила клиенту данные на день позже. На следующей неделе у команды ещё один отчёт. Что ты скажешь Лене, чтобы обсудить эпизод и договориться о действиях?',

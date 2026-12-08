@@ -182,7 +182,21 @@ test('Сервер в режиме Render читает инструкции из
   assert.equal((await api(route+'/finish',{})).complete,true);
   assert((await api('account/history')).items.some(item=>item.id===session.id&&item.topic==='feedback'));
   const completedFeedback=await api('account/history/'+session.id);
-  assert.deepEqual(completedFeedback.result,{context:'Отчёт задержался. Хочу договориться о предупреждении.',submission:reply.message,review});
+  const {dialogue,firstAssessment,...legacyResult}=completedFeedback.result;
+  assert.deepEqual(legacyResult,{context:'Отчёт задержался. Хочу договориться о предупреждении.',submission:reply.message,review});
+  assert.deepEqual(firstAssessment,[
+    {key:'specifics',label:'Конкретика',level:'complete'},
+    {key:'impact',label:'Влияние',level:'complete'},
+    {key:'solution',label:'Решение',level:'needs-work'}
+  ]);
+  const listing=await api('account/history');
+  assert.deepEqual(listing.items.find(item=>item.id===session.id).firstAssessment,firstAssessment);
+  assert(!Object.hasOwn(listing.items.find(item=>item.id===session.id),'result'));
+  assert.deepEqual(dialogue.filter(message=>message.role==='user').map(message=>message.text),[
+    legacyResult.context,'Да.',reply.message
+  ]);
+  assert.equal(dialogue.at(-2).text,review);
+  assert.match(dialogue.at(-1).text,/^Обратная связь готова\./);
   assert.equal((await api(survey)).rating,null);
   await api(survey,{...answers,recommendation:null},400);
   assert.equal((await api(survey,{...answers,improvement:''})).ok,true);
@@ -253,6 +267,7 @@ test('Сервер в режиме Render читает инструкции из
   const finished=await api(delegationRoute+'/finish',{});
   assert.match(finished.historyEntry.result.submission,/Подготовь отчёт[\s\S]*Коллега:[\s\S]*Можешь согласовать/);
   assert.match(finished.historyEntry.result.review,/Проверка понимания:/);
+  assert.deepEqual(finished.historyEntry.result.dialogue.filter(message=>message.label==='Коллега').map(message=>message.text),[asked.history[0].question]);
   await api('skills/ratings/'+delegation.id,answers);
   assert.equal((await api('skills/ratings/'+delegation.id)).rating.improvement,answers.improvement);
   assert.equal((await api('account/progress')).completed.delegation,1);

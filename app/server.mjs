@@ -276,7 +276,12 @@ export async function createApp(options={}){
         }
         const historyEntry = (id,employee) => {
           const item = stats.exerciseResult(id,employee,owner);
-          if (item.topic==='goals' && item.result?.review) item.result.review = goalReviewText(item.result.review);
+          if (item.topic==='goals' && item.result) {
+            if (item.result.review) item.result.review=goalReviewText(item.result.review);
+            for (const message of item.result.dialogue || []) {
+              if (message.role==='assistant') message.text=goalReviewText(message.text);
+            }
+          }
           return {id,...item};
         };
         const historyMatch = url.pathname.match(/^\/api\/account\/history(?:\/([a-z0-9-]+))?$/i);
@@ -453,7 +458,7 @@ export async function createApp(options={}){
       }
       const assets={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css'],'/favicon.svg':['favicon.svg','image/svg+xml']};
       assets['/workspace.css']=['workspace.css','text/css'];assets['/avatars.js']=['avatars.js','text/javascript'];assets['/api.js']=['api.js','text/javascript'];assets['/smart.css']=['smart.css','text/css'];assets['/typography.js']=['typography.js','text/javascript'];
-      for (const script of ['composer-inputs.js','history-cache.js','skill-practice.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
+      for (const script of ['composer-inputs.js','history-cache.js','skill-practice.js','skill-transcript.js','workbook-reader.js','vendor/sheetjs-0.20.3.js']) assets['/'+script] = [script,'text/javascript'];
       assets['/vendor/SHEETJS-LICENSE.txt'] = ['vendor/SHEETJS-LICENSE.txt','text/plain'];
       assets['/login-background.webp'] = ['login-background.webp','image/webp'];
       assets['/exercise-backgrounds/feedback.webp'] = ['exercise-backgrounds/feedback.webp','image/webp'];

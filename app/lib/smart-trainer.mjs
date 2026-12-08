@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {object} from './ai.mjs';
-import {criterionStatus,focusedCriterion,levelSchema,nextCriterion,resultScore,revisionFields,revisionInstruction,revisionRequest,rubricInstruction} from './practice-feedback.mjs';
+import {assessmentSnapshot,criterionStatus,focusedCriterion,levelSchema,nextCriterion,resultScore,revisionFields,revisionInstruction,revisionRequest,rubricInstruction} from './practice-feedback.mjs';
 
 export const smartGuide=[
   {letter:'S',name:'Конкретность',text:'Должно быть понятно, что именно ты хочешь получить.'},
@@ -12,6 +12,7 @@ export const smartGuide=[
 ];
 const criterion = object({met:{type:'boolean'}, level:levelSchema, reason:{type:'string'}, recommendation:{type:'string'}});
 const criterionNames = Object.fromEntries(smartGuide.map(({letter,name})=>[letter,name]));
+const assessmentNames = Object.fromEntries(smartGuide.map(({letter,name})=>[letter,`${name} (${letter})`]));
 const schema=object({onTopic:{type:'boolean'},good:{type:'string'},improve:{type:'string'},recommendation:{type:'string'},criteria:object(Object.fromEntries(smartGuide.map(item=>[item.letter,criterion]))),...revisionFields(criterionNames)});
 export const smartInstruction=`Ты деловой поддерживающий тренер по постановке СОБСТВЕННЫХ реальных рабочих целей по классическому SMART.
 S - конкретность, M - измеримость, A - достижимость, R - значимость, T - ограниченность во времени.
@@ -143,6 +144,7 @@ export class SmartTrainer{
       s.history=[...history,{role:'assistant',text:text.replace(/[–\u2014]/g,'-'),answer:number,criteria}];s.answers=number;s.criteria=criteria;s.accepted=accepted;
       s.revisionTarget=next;
       s.firstScore ??= resultScore(criteria);
+      s.firstAssessment ??= assessmentSnapshot(criteria,assessmentNames);
       const view=this.view(s);s.seen.set(requestId,{message,result:view});return view;
     }finally{s.busy=false;}
   }

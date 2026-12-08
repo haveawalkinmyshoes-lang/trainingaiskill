@@ -1,46 +1,7 @@
 import {createAdditionalMedia,readWorkbookFile} from '/composer-inputs.js';
 
-const topics = {
-  feedback: {
-    title: 'Обратная связь',
-    situation: 'С кем предстоит разговор, что произошло и чего ты хочешь добиться?',
-    firstMessage: 'Предоставь обратную связь. Шпаргалка справа поможет это сделать.',
-    submit: 'Дать обратную связь',
-    nextMessage: 'Попробуешь еще раз?'
-  },
-  time: {
-    title: 'Управление временем',
-    submit: 'Получить рекомендации',
-    situation: 'Твои задачи на день, неделю и месяц',
-    firstMessage: 'Какие инструменты будешь использовать и как?',
-    nextMessage: 'Как ты доработаешь план?',
-    reply: 'Проверка плана'
-  },
-  goals: {
-    title: 'Целеполагание',
-    inlinePrompt: true,
-    situation: 'Какой результат команды ты хочешь изменить за квартал и зачем?',
-    firstMessage: 'Сформулируй одну цель, три ключевых результата и запланируй проверку прогресса.',
-    submit: 'Получить рекомендации',
-    nextMessage: 'Как ты доработаешь цель и ключевые результаты?'
-  },
-  pdca: {
-    title: 'Улучшение рабочих процессов',
-    inlinePrompt: true,
-    situation: 'Какой рабочий процесс ты хочешь улучшить и что в нём регулярно идёт не так?',
-    firstMessage: 'Опиши проверку одного изменения по шагам Plan, Do, Check и Act.',
-    submit: 'Получить рекомендации',
-    nextMessage: 'Как ты доработаешь свой цикл?'
-  },
-  delegation: {
-    title: 'Делегирование',
-    inlinePrompt: true,
-    situation: 'Какую задачу ты хочешь передать, кому и какой результат нужен?',
-    firstMessage: 'Представь, что коллега перед тобой. Как ты передашь ему задачу?',
-    submit: 'Передать задачу',
-    nextMessage: 'Как ты уточнишь договорённость с коллегой?'
-  }
-};
+import {topics,skillTranscript} from '/skill-transcript.js';
+
 const storageKey = 'nt-current-skill';
 const periods = {day:'ДЕНЬ', week:'НЕДЕЛЯ', month:'МЕСЯЦ'};
 
@@ -232,29 +193,9 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     $('skill-submit').textContent = value ? 'Тренер отвечает…' : label;
   }
 
-  function renderDialogue(history, topic) {
-    const messages = [];
-    const coach = (text, label = 'Твой Нейротренер', kind) => messages.push(messageRow({role:'coach',text,kind},label));
-    const user = text => messages.push(messageRow({role:'user',text}));
-    if (!session.practiceCase) {
-      coach(topic.situation);
-      if (session.context) user(session.context);
-    }
-    for (const {question, answer} of session.clarifications || []) {
-      coach(question);
-      user(answer);
-    }
-    if (!session.ready && session.question) coach(session.question);
-    if (!session.practiceCase && session.ready && (!topic.inlinePrompt || session.context)) coach(topic.firstMessage);
-    for (const {message, question, review} of session.history) {
-      user(message);
-      if (question) coach(question,'Коллега');
-      if (review) coach(review,'Твой Нейротренер · рекомендации','feedback-review');
-    }
-    if (session.topic === 'feedback' && session.complete) {
-      coach('Обратная связь готова. Если уместно, начни разговор с короткой фразы о том, что хочешь обсудить. В конце можешь сказать, чем готов помочь собеседнику.');
-    }
-    history.replaceChildren(...messages);
+  function renderDialogue(history) {
+    const messages=skillTranscript(session).filter(message=>message.role!=='case');
+    history.replaceChildren(...messages.map(message=>messageRow(message,message.label)));
     renderCriteria(session.history.at(-1)?.criteria, $(session.topic+'-criteria'));
   }
 
@@ -307,7 +248,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     $('skill-situation-text').textContent = session.context;
     const history = $('skill-history');
     history.classList.toggle('messages',dialogue);
-    if (dialogue) renderDialogue(history,topic);
+    if (dialogue) renderDialogue(history);
     else {
       renderPlan(history,topic);
       renderTimeTools(session.history.at(-1)?.used,session.history.at(-1)?.toolLevels);

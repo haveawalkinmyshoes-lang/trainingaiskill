@@ -206,7 +206,7 @@ try{
   assert.match(await tourDialog.locator('#intro-tour-step').innerText(),/Шаг 4 из\s4/);
   assert(await tourDialog.locator('#intro-tour-example').isHidden());
   assert.equal((await page.locator('.sidebar .employee-account').innerText()).trim(),'Выйти');
-  assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Посмотреть результат/);
+  assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Посмотреть диалог/);
   assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/«Выйти»/);
   assert.equal(await page.locator('#sidebar-toggle').getAttribute('aria-expanded'),'true');
   await page.locator('.sidebar.intro-tour-target').waitFor();
@@ -677,7 +677,7 @@ try{
   assert(await historyShortcut.isHidden());
   const historyItem=historyPanel.locator('.exercise-history-item').filter({hasText:'Постановка задач по SMART'});
   await historyItem.waitFor();
-  assert.match(await historyItem.innerText(),/ПРОЙДЕНО[\s\S]*Посмотреть результат/);
+  assert.match(await historyItem.innerText(),/ПРОЙДЕНО[\s\S]*Посмотреть диалог/);
   await page.setViewportSize({width:390,height:844});
   await historyPanel.waitFor({state:'hidden'});
   await page.waitForFunction(()=>['new-training','history-shortcut'].every(id=>{
@@ -692,8 +692,13 @@ try{
   }));
   await historyItem.click();
   const savedResult=page.locator('#exercise-result');
-  await savedResult.getByRole('heading',{name:'Твой ответ'}).waitFor();
-  assert(await savedResult.getByRole('heading',{name:'Рекомендации тренера'}).isVisible());
+  const archivedDialogue=savedResult.getByRole('region',{name:'История диалога'});
+  const archivedUser=archivedDialogue.locator('.message-row.user .message-text');
+  await archivedUser.last().waitFor();
+  assert.equal(await archivedUser.count(),4);
+  assert.equal(await archivedDialogue.locator('.message-row.character').count(),4);
+  assert.match((await archivedUser.nth(2).innerText()).replace(/\s+/gu,' '),/До конца месяца сократить среднее время ответа до двух рабочих часов/);
+  assert.match((await archivedUser.last().innerText()).replace(/\s+/gu,' '),/Проверять новые обращения каждый час/);
   await savedResult.getByRole('button',{name:'Закрыть'}).click();
   await savedResult.waitFor({state:'hidden'});
   await sidebarToggle.click();
@@ -711,7 +716,8 @@ try{
   await page.locator('#rating-section').waitFor({state:'visible'});
   await historyShortcut.click();
   await historyItem.click();
-  await savedResult.getByRole('heading',{name:'Рекомендации тренера'}).waitFor();
+  await archivedDialogue.locator('.message-row.character').last().waitFor();
+  assert.equal(await archivedUser.count(),4);
   assert.match(await savedResult.innerText(),/Проверять новые обращения каждый\sчас/);
   await savedResult.getByRole('button',{name:'Закрыть'}).click();
   await sidebarToggle.click();
@@ -724,36 +730,42 @@ try{
   await auditTypography(page,'survey');
   assert.equal(await page.locator('#chat-complete,#completion-text,#another-goal').count(),0);
   assert.equal(await page.locator('#rating-form fieldset').count(),3);
-  assert.equal(await page.locator('#rating-form textarea').count(),0);
+  for (const legend of await page.locator('#rating-form legend').allTextContents()) assert.match(legend,/\*$/);
+  const wishes = page.locator('#rating-improvement');
+  assert(await wishes.isVisible());
+  assert.equal(await wishes.evaluate(field=>field.required),false);
   const anotherGoal = page.locator('#another-goal-after-rating');
-  const returnToSkills = page.getByRole('button',{name:'Вернуться к выбору навыка на прокачку',exact:true});
+  const returnToSkills = page.getByRole('button',{name:'Практиковать другой навык',exact:true});
   const saveRating = page.locator('#save-rating');
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await saveRating.click();
+  await page.getByText('Ответь на все обязательные вопросы, отмеченные *.',{exact:true}).waitFor();
   assert(await page.locator('input[name="recommendation"]').first().evaluate(input=>input.validity.valueMissing));
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   assert.equal(app.stats.report().totals.ratings,0);
   await page.locator('#recommendation-scores label').first().click();
   await page.locator('#satisfaction-scores label').nth(3).click();
   await page.locator('#ease-scores label').last().click();
+  await wishes.fill('Добавь больше примеров.');
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await page.route('**/api/smart/ratings/*',route=>route.fulfill({status:503,json:{error:'Временная ошибка сохранения.'}}),{times:1});
   await saveRating.click();
   await page.getByText('Временная ошибка сохранения.',{exact:true}).waitFor();
   assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
   await saveRating.click();await page.getByText('Спасибо! Ответы сохранены.',{exact:true}).waitFor();
-  assert(await anotherGoal.isVisible() && await returnToSkills.isVisible());
-  assert.deepEqual(await Promise.all(['#save-rating','#another-goal-after-rating','#topics-after-rating'].map(buttonBackground)),[
-    'rgb(90, 122, 147)','rgb(90, 122, 147)','rgb(90, 122, 147)'
+  assert(await anotherGoal.isVisible() && await returnToSkills.isVisible() && await saveRating.isHidden());
+  assert.deepEqual(await Promise.all(['#another-goal-after-rating','#topics-after-rating'].map(buttonBackground)),[
+    'rgb(237, 244, 248)','rgb(35, 70, 93)'
   ]);
   await page.locator('#ease-scores label').first().click();
-  assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
+  assert(await anotherGoal.isHidden() && await returnToSkills.isHidden() && await saveRating.isVisible());
   await page.reload();
   await page.getByText('Анкета сохранена.',{exact:true}).waitFor();
   assert(await page.locator('input[name="recommendation"][value="0"]').isChecked());
   assert(await page.locator('input[name="satisfaction"][value="4"]').isChecked());
   assert(await page.locator('input[name="ease"][value="5"]').isChecked());
-  assert(await anotherGoal.isVisible() && await returnToSkills.isVisible());
+  assert.equal(await wishes.inputValue(),'Добавь больше примеров.');
+  assert(await anotherGoal.isVisible() && await returnToSkills.isVisible() && await saveRating.isHidden());
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-desktop.png',fullPage:true,animations:'disabled'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'outputs/smart-goal-2026-12-02/chat-mobile.png',fullPage:true,animations:'disabled'});
@@ -823,7 +835,7 @@ try{
   await visitsButton.waitFor();
   assert.equal(await siteVisits.evaluate(node=>node.open),true);
   assert.match(await statisticsPage.locator('#statistics-rows').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Петров Иван/);assert.equal(app.stats.report().totals.ratings,1);assert.equal(app.stats.report().totals.completed,1);
-  assert.equal(await statisticsPage.locator('.employee-suggestion-text').count(),0);
+  assert.equal((await statisticsPage.locator('.employee-suggestion-text').innerText()).replace(/\s+/gu,' ').trim(),'Добавь больше примеров.');
   await auditTypography(statisticsPage,'statistics');
   const download=statisticsPage.waitForEvent('download');await statisticsPage.locator('#statistics-excel').click();await (await download).saveAs('outputs/smart-goal-2026-12-02/statistics.xlsx');
   assert.equal(await visits.count(),4);

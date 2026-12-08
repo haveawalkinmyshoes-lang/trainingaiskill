@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { object } from './ai.mjs';
-import {criterionStatus,focusedCriterion,levelSchema,nextCriterion,resultScore,revisionFields,revisionInstruction,revisionRequest,rubricInstruction} from './practice-feedback.mjs';
+import {assessmentSnapshot,criterionStatus,focusedCriterion,levelSchema,nextCriterion,resultScore,revisionFields,revisionInstruction,revisionRequest,rubricInstruction} from './practice-feedback.mjs';
 const timeInstruction = readFileSync(new URL('../time-coach.txt', import.meta.url), 'utf8').trim();
 const builtInOkrInstruction = readFileSync(new URL('../okr-coach.txt', import.meta.url), 'utf8').trim();
 const builtInPdcaInstruction = readFileSync(new URL('../pdca-coach.txt', import.meta.url), 'utf8').trim();
@@ -331,6 +331,9 @@ export class SkillPractice {
         firstScore = {points:applicable.slice(0,3).reduce((sum,value)=>sum+value,0),maximum:6};
       }
       session.firstScore ??= firstScore;
+      session.firstAssessment ??= headings ? assessmentSnapshot(assessment.criteria,headings) :
+        assessmentSnapshot({planningTools:{met:timeTools.filter(tool=>used[tool]).length>=3}},
+          {planningTools:'Применение не менее трёх инструментов'});
       session.history.push({message:message.trim(), ...(headings ? {criteria:assessment.criteria} : {
         reply,used,toolLevels:Object.fromEntries(Object.entries(tools).map(([key,value])=>[key,value.level]))
       }), review, ...(next ? {revisionTarget:next} : {})});

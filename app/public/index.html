@@ -442,26 +442,29 @@
         <h2 id="rating-title" tabindex="-1">Поделись впечатлениями</h2>
         <p id="practice-comparison" hidden></p>
         <p>Ответь на все три вопроса.</p>
-        <form id="rating-form">
+        <form id="rating-form" novalidate>
           <fieldset>
-            <legend>Насколько вероятно, что ты посоветуешь коллеге потренировать рабочие навыки в «Твоём Нейротренере»?</legend>
+            <legend>Насколько вероятно, что ты посоветуешь коллеге потренировать рабочие навыки в «Твоём Нейротренере»? <span aria-hidden="true">*</span></legend>
             <div id="recommendation-scores" class="recommendation-scores"></div>
             <p id="recommendation-scale" class="small-note">0 - точно не посоветую, 10 - точно посоветую.</p>
           </fieldset>
           <fieldset>
-            <legend>Насколько ты доволен этим упражнением?</legend>
+            <legend>Насколько ты доволен этим упражнением? <span aria-hidden="true">*</span></legend>
             <div id="satisfaction-scores" class="recommendation-scores"></div>
             <p id="satisfaction-scale" class="small-note">1 - совсем не доволен, 5 - полностью доволен.</p>
           </fieldset>
           <fieldset>
-            <legend>Насколько легко тебе было пройти это упражнение?</legend>
+            <legend>Насколько легко тебе было пройти это упражнение? <span aria-hidden="true">*</span></legend>
             <div id="ease-scores" class="recommendation-scores"></div>
             <p id="ease-scale" class="small-note">1 - очень сложно, 5 - очень легко.</p>
           </fieldset>
+          <label for="rating-improvement"><strong>Что стоит улучшить в работе Твоего Нейротренера?</strong></label>
+          <textarea id="rating-improvement" name="improvement" rows="4" maxlength="3000" aria-describedby="improvement-hint" placeholder="Напиши пожелания, если есть."></textarea>
+          <p id="improvement-hint" class="small-note">Необязательно, до 3000 символов.</p>
           <div class="rating-actions">
             <button id="save-rating" type="submit" class="primary-button">Сохранить ответы</button>
-            <button id="another-goal-after-rating" type="button" class="secondary-button" hidden>Попробовать другую цель</button>
-            <button id="topics-after-rating" type="button" class="secondary-button" hidden>Вернуться к выбору навыка на прокачку</button>
+            <button id="another-goal-after-rating" type="button" class="secondary-button" hidden>Выбрать другую цель</button>
+            <button id="topics-after-rating" type="button" class="secondary-button" hidden>Практиковать другой навык</button>
           </div>
           <p id="rating-status" role="status"></p>
         </form>
@@ -578,12 +581,14 @@
     </div>
   </dialog>
   <dialog id="exercise-result" aria-labelledby="exercise-result-title">
-    <h2 id="exercise-result-title"></h2>
+    <header class="exercise-result-header">
+      <h2 id="exercise-result-title"></h2>
+      <form method="dialog">
+        <button class="secondary-button" autofocus>Закрыть</button>
+      </form>
+    </header>
     <p id="exercise-result-status" role="status"></p>
-    <div id="exercise-result-content"></div>
-    <form method="dialog" class="dialog-actions">
-      <button class="primary-button">Закрыть</button>
-    </form>
+    <div id="exercise-result-content" tabindex="0" role="region" aria-label="История диалога"></div>
   </dialog>
   <dialog id="settings-dialog"><form id="settings-form"><div class="dialog-heading"><div><span class="eyebrow">ПОДКЛЮЧЕНИЕ МОДЕЛИ</span><h2>Настройки ИИ</h2></div><button id="settings-close" type="button" class="close-button" aria-label="Закрыть настройки">×</button></div><p>Ключ отправляется локальному серверу и хранится только в его памяти. В HTML и историю браузера он не записывается.</p><label for="api-style">Протокол</label><select id="api-style"><option value="responses">OpenAI Responses</option><option value="chat">Совместимый Chat Completions API</option></select><label for="api-base">Адрес API</label><input id="api-base" type="url" required placeholder="https://api.openai.com/v1"><label for="api-model">Модель</label><input id="api-model" required placeholder="gpt-6.1-sol" maxlength="120"><label for="api-key">API-ключ</label><input id="api-key" type="password" autocomplete="off" placeholder="Вставьте ключ здесь, не в чат" maxlength="2000"><p id="key-status" class="field-hint"></p><p class="small-note">Ключ используется только для выбранного адреса API. Проверка соединения делает один короткий запрос. Новые настройки применяются к новой тренировке.</p><div id="connection-result" role="status" class="settings-status"></div><div class="dialog-actions"><button id="test-connection" type="button" class="secondary-button">Проверить соединение</button><button id="save-settings" class="primary-button">Сохранить</button></div></form></dialog>
   <div id="toast" role="alert" hidden></div>

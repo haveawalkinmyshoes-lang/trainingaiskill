@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {skillTranscript} from '../public/skill-transcript.js';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const average=values=>values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length*100)/100:null;
 const statisticsTables=['ratings','skill_ratings','rating_alerts','practice_checks','trainings','skill_attempts',
@@ -252,7 +253,9 @@ export class SmartStats{
     const result = last ? JSON.stringify({
       context:session.context,
       submission,
-      review:[last.reply,last.review].filter(Boolean).join('\n\n')
+      review:[last.reply,last.review].filter(Boolean).join('\n\n'),
+      dialogue:skillTranscript({...session,complete:true}),
+      firstAssessment:session.firstAssessment
     }) : null;
     this.db.prepare(`INSERT INTO skill_completions(id, employee_id, topic, name, started_at, finished_at, result)
       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
@@ -267,12 +270,15 @@ export class SmartStats{
   completedExercises(employee,owner){
     const {id} = this.identity(employee,owner);
     return this.db.prepare(`
-      SELECT id, 'smart' AS topic, COALESCE(finished_at, started_at) AS finishedAt
+      SELECT id, 'smart' AS topic, COALESCE(finished_at, started_at) AS finishedAt,
+        json_extract(result,'$.firstAssessment') AS assessment
       FROM trainings WHERE employee_id=? AND status='completed'
       UNION ALL
-      SELECT id, topic, COALESCE(finished_at, started_at) AS finishedAt
+      SELECT id, topic, COALESCE(finished_at, started_at) AS finishedAt,
+        json_extract(result,'$.firstAssessment') AS assessment
       FROM skill_completions WHERE employee_id=?
-      ORDER BY finishedAt DESC, id DESC`).all(id,id);
+      ORDER BY finishedAt DESC, id DESC`).all(id,id).map(({assessment,...entry})=>
+      assessment ? {...entry,firstAssessment:JSON.parse(assessment)} : entry);
   }
   exerciseResult(sessionId,employee,owner){
     const {id} = this.identity(employee,owner);
@@ -314,7 +320,12 @@ export class SmartStats{
     const status=completed?'completed':s.complete?'abandoned':s.answers?'in_progress':'opened';
     const result = completed && s.history?.length ? JSON.stringify({
       submission:s.history.findLast(item=>item.role==='user')?.text,
-      review:s.history.findLast(item=>item.role==='assistant')?.text
+      review:s.history.findLast(item=>item.role==='assistant')?.text,
+      firstAssessment:s.firstAssessment,
+      dialogue:[
+        ...(s.practiceCase?[{role:'case',label:'Учебный кейс',text:s.practiceCase}]:[]),
+        ...s.history.map(({role,text,answer})=>({role,text,...(answer?{answer}:{})}))
+      ]
     }) : null;
     this.db.prepare(`INSERT INTO trainings(id,employee_id,name,started_at,answers,status,accepted,finished_at,result) VALUES(?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET answers=excluded.answers,status=excluded.status,accepted=excluded.accepted,
