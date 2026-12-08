@@ -444,7 +444,7 @@ function feedbackParagraph(block) {
 }
 function messageText(message){const node=el('div','message-text');if(message.role==='user'){node.textContent=message.text;return node;}if(message.kind==='feedback-review'){node.append(...message.text.split(/\n{2,}/).map(feedbackParagraph));return node;}const headings=new Set(['Что хорошо:','Что стоит доработать:','Рекомендации:']);for(const [blockIndex,block]of message.text.split(/\n{2,}/).entries()){const paragraph=el('p','feedback-paragraph');for(const [i,line]of block.split('\n').entries()){if(i)paragraph.append(document.createTextNode('\n'));if(message.answer===1&&blockIndex===0&&i===0&&line.startsWith('Привет!'))paragraph.append(el('strong','','Привет!'),document.createTextNode(line.slice('Привет!'.length)));else paragraph.append(headings.has(line)?el('strong','',line):document.createTextNode(line));}node.append(paragraph);}return node;}
 function chatPortraits() {
-  const user = accountPortrait(state.employee?.fullName || 'Участник');
+  const user = accountPortrait(state.employee?.fullName || 'Участник',state.employee?.gender);
   return {user, coach:alternatePortrait('Тренер',null,[user])};
 }
 function messageRow(message, label) {
@@ -522,11 +522,18 @@ function renderCriteria(criteria, guide = $('chat-guide')) {
 }
 const introTour = $('intro-tour');
 const introTourVeil = $('intro-tour-veil');
+function profileTourDescription(employee) {
+  const gender = avatarGender(employee?.fullName,employee?.gender);
+  const progress = gender === 'female' ? 'сколько тренировок ты завершила' :
+    gender === 'male' ? 'сколько тренировок ты завершил' : 'сколько у тебя завершённых тренировок';
+  return `Нажми на имя или аватар справа вверху, чтобы открыть личный кабинет. Там видно, ${progress}. Если хочешь задать вопрос, нажми «Написать администратору». Его e-mail скопируется.`;
+}
+
 const introSteps = [
-  {title:'Пожалуйста, ознакомьтесь с проектом и навигацией.', description:'Твой Нейротренер помогает отрабатывать рабочие навыки на своих ситуациях и получать рекомендации.', navigation:'В следующих шагах покажем, как выбрать упражнение, посмотреть статистику и найти историю тренировок.'},
+  {title:'Пожалуйста, ознакомься с проектом и навигацией.', description:'Твой Нейротренер помогает отрабатывать рабочие навыки на своих ситуациях и получать рекомендации.', navigation:'В следующих шагах покажем, как выбрать упражнение, посмотреть статистику и найти историю тренировок.'},
   {target:'.topic-card.smart', offsetFromCenter:true, title:'Как открыть упражнение?', description:'На экране «Выбор навыка» нажми на карточку нужного упражнения. Например, чтобы потренироваться ставить задачи по SMART, нажми «Поставить задачу».'},
   {target:'#breadcrumb-topics', example:true, title:'Как вернуться к выбору навыка?', description:'Внутри любой тренировки нажми «Выбор навыка» вверху, чтобы вернуться к списку упражнений.'},
-  {target:'#employee-profile > summary', extra:'.employee-progress', preview:'profile', title:'Где моя статистика?', description:'При нажатии на имя или аватар справа вверху откроется личный кабинет пользователя. Там видно, сколько тренировок ты завершил. Задать вопрос можно, нажав «Написать администратору». Его e-mail скопируется.'},
+  {target:'#employee-profile > summary', extra:'.employee-progress', preview:'profile', title:'Где моя статистика?', description:profileTourDescription},
   {target:'.sidebar', extra:'#sidebar-toggle', preview:'history', title:'Как посмотреть полный диалог?', description:'Разверни левую панель стрелкой и найди нужную тренировку в истории. Нажми «Посмотреть диалог», чтобы прочитать все свои ответы и реплики тренера.'},
   {target:'#sign-out', preview:'signout', title:'Как выйти из Нейротренера?', description:'Разверни левую панель стрелкой и нажми «Выйти» внизу.'}
 ];
@@ -621,7 +628,7 @@ function showIntroStep() {
   introTarget?.scrollIntoView({block:'nearest',behavior:'instant'});
   $('intro-tour-step').textContent = `Шаг ${introStep + 1} из ${introSteps.length}`;
   $('intro-tour-title').textContent = title;
-  $('intro-tour-copy').textContent = description;
+  $('intro-tour-copy').textContent = typeof description === 'function' ? description(state.employee) : description;
   $('intro-tour-navigation').textContent = navigation || '';
   $('intro-tour-navigation').hidden = !navigation;
   $('intro-tour-once').hidden = Boolean(target);

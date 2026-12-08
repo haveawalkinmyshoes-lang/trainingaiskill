@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { object } from './ai.mjs';
-import {assessmentSnapshot,criterionStatus,focusedCriterion,levelSchema,nextCriterion,resultScore,revisionFields,revisionInstruction,revisionRequest,rubricInstruction} from './practice-feedback.mjs';
+import {assessmentSnapshot,criterionStatus,focusedCriterion,levelSchema,nextCriterion,participantAddressInstruction,resultScore,revisionFields,revisionInstruction,revisionRequest,rubricInstruction} from './practice-feedback.mjs';
 const timeInstruction = readFileSync(new URL('../time-coach.txt', import.meta.url), 'utf8').trim();
 const builtInOkrInstruction = readFileSync(new URL('../okr-coach.txt', import.meta.url), 'utf8').trim();
 const builtInPdcaInstruction = readFileSync(new URL('../pdca-coach.txt', import.meta.url), 'utf8').trim();
@@ -224,7 +224,8 @@ export class SkillPractice {
         return this.view(session);
       }
       this.beforeTurn(session);
-      const result = await this.call(session.connection, this.feedbackInstruction + '\n\n' + preparationProtocol,
+      const instruction = this.feedbackInstruction + '\n\n' + preparationProtocol + '\n' + participantAddressInstruction(session.employee);
+      const result = await this.call(session.connection, instruction,
         {context, clarifications, previousStage:session.preparationStage}, preparationSchema, 'trainer_feedback_preparation');
       const stage = result?.stage;
       const text = typeof result?.text === 'string' ? coachText(result.text.trim()) : '';
@@ -278,7 +279,7 @@ export class SkillPractice {
       };
       const instruction = instructions[session.topic]+(roleplay?'':'\n\n'+rubricInstruction+
         (!headings?'\nВ toolLevels оцени фактическое применение каждого инструмента. Учитывай минимум три применённых инструмента. В priority дай одну приоритетную правку плана. При точечной правке периода дай разбор в поле этого периода, а при правке инструмента - в toolsReview. Оценки инструментов обновляй только при запросе правки конкретного инструмента.':'')+
-        '\n'+revisionInstruction);
+        '\n'+revisionInstruction)+'\n'+participantAddressInstruction(session.employee);
       const result = await this.call(session.connection, instruction, {
         situation, ...(feedback ? {clarifications:session.clarifications} : {}),
         ...(delegation ? {stage:roleplay?'roleplay':'review',initialExchange:session.history[0] ?? null} : {}),

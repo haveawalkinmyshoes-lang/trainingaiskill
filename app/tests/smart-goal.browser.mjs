@@ -181,7 +181,7 @@ try{
   const tourDialog=page.locator('#intro-tour');
   const skipTour=tourDialog.getByRole('button',{name:'Пропустить'});
   const nextTour=tourDialog.getByRole('button',{name:'Далее'});
-  await page.getByRole('dialog',{name:'Пожалуйста, ознакомьтесь с проектом и навигацией.'}).waitFor();
+  await page.getByRole('dialog',{name:'Пожалуйста, ознакомься с проектом и навигацией.'}).waitFor();
   assert.match(await tourDialog.locator('#intro-tour-step').innerText(),/Шаг 1 из\s6/);
   assert(await tourDialog.getByText('Инструкция демонстрируется только один раз.').isVisible());
   assert(await tourDialog.locator('#intro-tour-navigation').isVisible());
@@ -207,6 +207,7 @@ try{
   await page.getByRole('dialog',{name:'Где моя статистика?'}).waitFor();
   assert(await page.locator('#employee-profile summary.intro-tour-target').isVisible());
   assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Написать администратору/);
+  assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/ты\sзавершил\./u);
   await page.locator('#copy-admin-email').waitFor();
   await assertProfileAligned(page);
   await assertTourSpotlight(page,true,'.employee-progress');
@@ -251,6 +252,7 @@ try{
   await mobileTour.getByRole('button',{name:'Далее'}).click();
   await mobileTour.getByRole('button',{name:'Далее'}).click();
   await mobile.locator('#copy-admin-email').waitFor();
+  assert.match(await mobileTour.locator('#intro-tour-description').innerText(),/ты\sзавершила/u);
   await assertProfileAligned(mobile);
   await assertTourSpotlight(mobile,null,'.employee-progress');
   await mobileTour.getByRole('button',{name:'Далее'}).click();

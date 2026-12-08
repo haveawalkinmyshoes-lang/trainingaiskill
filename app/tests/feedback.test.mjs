@@ -74,7 +74,8 @@ test('Сервер в режиме Render читает инструкции из
     connection:{key:'test'}, feedbackInstructionFile:prompt, pdcaInstructionFile:pdcaPrompt,delegationInstructionFile:delegationPrompt,
     call:async (_connection, system, input, schema, name) => {
       if (name==='trainer_delegation_question') {
-        assert.equal(system,delegationInstruction);
+        assert(system.startsWith(delegationInstruction+'\n'));
+        assert.match(system,/Используй формулировки без указания рода/);
         assert.equal(input.stage,'roleplay');
         assert.deepEqual(schema.required,['onTopic','question']);
         return {onTopic:true,question:'Могу ли я сам согласовать изменения с клиентом?'};

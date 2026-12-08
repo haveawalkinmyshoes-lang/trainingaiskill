@@ -232,7 +232,7 @@ export async function createApp(options={}){
               if(!lookupEmployee)throw httpError('Организатору нужно проверить подключение Битрикс24.',503);
               const identity=await lookupEmployee(person.email);
               if(identity.id!==exemptBitrixId)throw httpError('Учетная запись Битрикс24 не соответствует исключению входа.',403);
-              person={fullName:person.fullName,position:identity.position||person.position||''};codes.cancel(owner);
+              person={fullName:person.fullName,position:identity.position||person.position||'',...(person.gender?{gender:person.gender}:{})};codes.cancel(owner);
             }else{
               // Use the actual socket address; do not trust client-supplied forwarding headers.
               return send(await codes.request(owner,person,req.socket.remoteAddress||'unknown'));

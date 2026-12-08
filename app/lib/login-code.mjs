@@ -35,7 +35,7 @@ export class LoginCodes{
       if(item.attempts===5)this.pending.delete(owner);
       throw fail('Код не подошел. Проверьте шесть цифр из сообщения Битрикс24.',401);
     }
-    this.pending.delete(owner);return {fullName:item.person.fullName,...(item.person.position?{position:item.person.position}:{}),...(item.person.profileId?{profileId:item.person.profileId}:{})};
+    this.pending.delete(owner);return {fullName:item.person.fullName,...(item.person.gender?{gender:item.person.gender}:{}),...(item.person.position?{position:item.person.position}:{}),...(item.person.profileId?{profileId:item.person.profileId}:{})};
   }
   cancel(owner){this.pending.delete(owner);}
 }

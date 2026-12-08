@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {object} from './ai.mjs';
-import {assessmentSnapshot,criterionStatus,focusedCriterion,levelSchema,nextCriterion,resultScore,revisionFields,revisionInstruction,revisionRequest,rubricInstruction} from './practice-feedback.mjs';
+import {assessmentSnapshot,criterionStatus,focusedCriterion,levelSchema,nextCriterion,participantAddressInstruction,resultScore,revisionFields,revisionInstruction,revisionRequest,rubricInstruction} from './practice-feedback.mjs';
 
 export const smartGuide=[
   {letter:'S',name:'Конкретность',text:'Должно быть понятно, что именно ты хочешь получить.'},
@@ -122,7 +122,7 @@ export class SmartTrainer{
       const instruction=this.instruction+'\n\n'+rubricInstruction+
         '\nВ improve опиши главный пробел. В recommendation предложи ровно одну доработку этого пробела.'+
         (s.practiceCase?'\nСотрудник решает учебный кейс. Оцени его формулировку по SMART с учётом условий кейса.':'')+
-        '\n'+revisionInstruction;
+        '\n'+revisionInstruction+'\n'+participantAddressInstruction(s.employee);
       const revisionTarget=s.revisionTarget ?? '';
       const result=await this.call(s.connection,instruction,{
         answerNumber:number,history,...(revisionTarget?{revisionTarget}:{}),...(s.practiceCase?{case:s.practiceCase}:{})
