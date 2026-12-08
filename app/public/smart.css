@@ -866,6 +866,10 @@ body.intro-tour-active :is(.sidebar, main, #sidebar-toggle) {
   background: transparent;
 }
 
+#intro-tour.intro-tour-overview::backdrop {
+  background: rgb(0 0 0 / 32%);
+}
+
 #intro-tour-veil {
   position: fixed;
   inset: var(--intro-top) calc(100% - var(--intro-right)) calc(100% - var(--intro-bottom)) var(--intro-left);
@@ -889,6 +893,12 @@ body.intro-tour-active :is(.sidebar, main, #sidebar-toggle) {
 
 #intro-tour-description {
   margin-bottom: 14px;
+}
+
+#intro-tour-navigation:not([hidden]),
+#intro-tour-once:not([hidden]) {
+  display: block;
+  margin-top: 8px;
 }
 
 #intro-tour-example {

@@ -292,11 +292,11 @@ $('copy-admin-email').addEventListener('click',async()=>{
   }
 });
 document.addEventListener('click',event=>{
-  if (resultDialog.open) return;
+  if (resultDialog.open || introTour.open) return;
   if (employeeProfile.open && !employeeProfile.contains(event.target)) employeeProfile.open = false;
 });
 document.addEventListener('keydown',event=>{
-  if (event.key === 'Escape' && employeeProfile.open && !resultDialog.open) {
+  if (event.key === 'Escape' && employeeProfile.open && !resultDialog.open && !introTour.open) {
     employeeProfile.open = false;
     employeeProfile.querySelector('summary').focus();
   }
@@ -523,10 +523,12 @@ function renderCriteria(criteria, guide = $('chat-guide')) {
 const introTour = $('intro-tour');
 const introTourVeil = $('intro-tour-veil');
 const introSteps = [
+  {title:'Пожалуйста, ознакомьтесь с проектом и навигацией.', description:'Твой Нейротренер помогает отрабатывать рабочие навыки на своих ситуациях и получать рекомендации.', navigation:'В следующих шагах покажем, как выбрать упражнение, посмотреть статистику и найти историю тренировок.'},
+  {target:'.topic-card.smart', offsetFromCenter:true, title:'Как открыть упражнение?', description:'На экране «Выбор навыка» нажми на карточку нужного упражнения. Например, чтобы потренироваться ставить задачи по SMART, нажми «Поставить задачу».'},
+  {target:'#breadcrumb-topics', example:true, title:'Как вернуться к выбору навыка?', description:'Внутри любой тренировки нажми «Выбор навыка» вверху, чтобы вернуться к списку упражнений.'},
   {target:'#employee-profile > summary', extra:'.employee-progress', preview:'profile', title:'Где моя статистика?', description:'При нажатии на имя или аватар справа вверху откроется личный кабинет пользователя. Там видно, сколько тренировок ты завершил. Задать вопрос можно, нажав «Написать администратору». Его e-mail скопируется.'},
-  {target:'.topic-card.smart', title:'Как начать тренировку?', description:'Нажми на карточку «Постановка задач по SMART» или на кнопку «Поставить задачу».'},
-  {target:'#breadcrumb-topics', example:true, title:'Как выбрать другое упражнение?', description:'Внутри любой тренировки нажми «Выбор навыка» вверху, чтобы вернуться к выбору упражнений.'},
-  {target:'.sidebar', extra:'#sidebar-toggle', preview:'history', title:'Где история тренировок?', description:'Чтобы открыть историю тренировок, разверни боковую панель стрелкой. Нажми «Посмотреть диалог», чтобы прочитать свои ответы и реплики тренера. Чтобы выйти из Нейротренера, нажми «Выйти» внизу панели.'}
+  {target:'.sidebar', extra:'#sidebar-toggle', preview:'history', title:'Как посмотреть полный диалог?', description:'Разверни левую панель стрелкой и найди нужную тренировку в истории. Нажми «Посмотреть диалог», чтобы прочитать все свои ответы и реплики тренера.'},
+  {target:'#sign-out', preview:'signout', title:'Как выйти из Нейротренера?', description:'Разверни левую панель стрелкой и нажми «Выйти» внизу.'}
 ];
 let introStep = 0;
 let introTarget;
@@ -567,7 +569,7 @@ function positionIntroSpotlight() {
       const lastTop = Math.max(4,signOutTop-dialogHeight-gap);
       offset = Math.min(Math.max(centeredTop,historyBottom+gap),lastTop)-centeredTop;
     }
-  } else if (introStep === 1 || overlapsCenter) {
+  } else if (introSteps[introStep].offsetFromCenter || overlapsCenter) {
     const gap = 16;
     const above = Math.min(centeredTop-48,top-gap-dialogHeight);
     const below = Math.max(centeredTop+48,bottom+gap);
@@ -597,13 +599,13 @@ function closeIntroPreview() {
   introSpotlightObserver.disconnect();
   introTarget?.classList.remove('intro-tour-target');
   if (introPreview === 'profile') employeeProfile.open = false;
-  if (introPreview === 'history') setSidebarExpanded(false);
+  if (introPreview === 'history' || introPreview === 'signout') setSidebarExpanded(false);
   introTarget = introExtra = introPreview = null;
 }
 
 function showIntroStep() {
   closeIntroPreview();
-  const {target,extra,preview,example,title,description} = introSteps[introStep];
+  const {target,extra,preview,example,title,description,navigation} = introSteps[introStep];
   const last = introStep === introSteps.length - 1;
   document.body.classList.add('intro-tour-active');
   introPreview = preview;
@@ -611,14 +613,18 @@ function showIntroStep() {
     profileOpenedByHover = false;
     employeeProfile.open = true;
   }
-  if (preview === 'history') setSidebarExpanded(true);
-  introTarget = document.querySelector(target);
+  if (preview === 'history' || preview === 'signout') setSidebarExpanded(true);
+  introTarget = target ? document.querySelector(target) : null;
   introExtra = extra ? document.querySelector(extra) : null;
-  introTarget.classList.add('intro-tour-target');
-  introTarget.scrollIntoView({block:'nearest',behavior:'instant'});
+  introTour.classList.toggle('intro-tour-overview',!target);
+  introTarget?.classList.add('intro-tour-target');
+  introTarget?.scrollIntoView({block:'nearest',behavior:'instant'});
   $('intro-tour-step').textContent = `Шаг ${introStep + 1} из ${introSteps.length}`;
   $('intro-tour-title').textContent = title;
-  $('intro-tour-description').textContent = description;
+  $('intro-tour-copy').textContent = description;
+  $('intro-tour-navigation').textContent = navigation || '';
+  $('intro-tour-navigation').hidden = !navigation;
+  $('intro-tour-once').hidden = Boolean(target);
   $('intro-tour-example').hidden = !example;
   $('intro-tour-next').textContent = last ? 'Понятно' : 'Далее';
   if (!introTour.open) {
@@ -626,10 +632,10 @@ function showIntroStep() {
     window.addEventListener('scroll',positionIntroSpotlight,{passive:true});
     window.addEventListener('resize',positionIntroSpotlight);
   }
-  introSpotlightObserver.observe(introTarget);
+  if (introTarget) introSpotlightObserver.observe(introTarget);
   if (introExtra) introSpotlightObserver.observe(introExtra);
   positionIntroSpotlight();
-  introTourVeil.hidden = false;
+  introTourVeil.hidden = !introTarget;
   $('intro-tour-title').focus({preventScroll:true});
 }
 
@@ -643,6 +649,8 @@ $('intro-tour-next').onclick = () => {
 $('intro-tour-skip').onclick = () => introTour.close();
 introTour.addEventListener('close',()=>{
   introTourVeil.hidden = true;
+  introTour.style.removeProperty('--intro-dialog-horizontal-offset');
+  introTour.style.removeProperty('--intro-dialog-offset');
   window.removeEventListener('scroll',positionIntroSpotlight);
   window.removeEventListener('resize',positionIntroSpotlight);
   closeIntroPreview();
