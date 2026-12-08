@@ -362,8 +362,18 @@ button, input, select, textarea, .rating-star, .otp-cell {
 }
 
 .composer-shortcuts {
+  color: var(--muted);
+  font-size: 11px;
   text-align: right;
   line-height: 1.5;
+}
+
+.composer-bottom > .composer-shortcuts {
+  display: block;
+}
+
+.rating-actions > .composer-shortcuts {
+  margin-left: auto;
 }
 
 #login-view,

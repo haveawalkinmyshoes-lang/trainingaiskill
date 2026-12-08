@@ -328,14 +328,20 @@ try{
   await anotherBrowser.goForward();
   await anotherBrowser.locator('#skill-view').waitFor();
   assert.equal(await feedbackDraft.inputValue(),'Черновик для проверки перехода назад.');
-  const feedbackSubmit=anotherBrowser.locator('#skill-submit');
   const feedbackAnswer=anotherBrowser.locator('#skill-message');
-  await feedbackSubmit.click();
+  const feedbackShortcuts=anotherBrowser.locator('#skill-shortcuts');
+  assert(await feedbackShortcuts.isVisible());
+  await feedbackDraft.press('End');
+  await feedbackDraft.press('Shift+Enter');
+  await feedbackDraft.press('X');
+  assert.equal(await feedbackDraft.inputValue(),'Черновик для проверки перехода назад.\nX');
+  await feedbackDraft.press('Enter');
   await feedbackAnswer.fill('Отчёт был нужен в пятницу.');
-  await feedbackSubmit.click();
+  assert(await feedbackShortcuts.isVisible());
+  await feedbackAnswer.press('Enter');
   await anotherBrowser.locator('#skill-history').getByText('Предоставь обратную связь. Шпаргалка справа поможет это сделать.').waitFor();
   await feedbackAnswer.fill('Отчёт пришёл в понедельник, поэтому сверку перенесли. Давай договоримся предупреждать о задержке заранее.');
-  await feedbackSubmit.click();
+  await feedbackAnswer.press('Enter');
   const feedbackFinish=anotherBrowser.locator('#skill-finish');
   await feedbackFinish.waitFor();
   const closingText='Обратная связь готова. Если уместно, начни разговор с короткой фразы о том, что хочешь обсудить. В конце можешь сказать, чем готов помочь собеседнику.';
@@ -412,6 +418,7 @@ try{
       assert(await tools.getByRole('button',{name:'Начать диктовку',exact:true}).isEnabled(),topic);
     }
     await designPage.setViewportSize({width:390,height:844});
+    assert(await exercise.locator(topic==='smart'?'#smart-shortcuts':'#skill-shortcuts').isVisible(),topic);
     for (const field of await fields.all()) assert(await field.evaluate(node=>{
       const tools=node.closest('.composer-editor').querySelector('.composer-tools');
       const frame=tools.getBoundingClientRect();
@@ -424,7 +431,7 @@ try{
       await designPage.waitForFunction(()=>document.getElementById('time-week').value==='Согласовать план с командой');
       assert.equal(await designPage.locator('#time-day').inputValue(),'');
       await designPage.locator('#skill-message').fill('Отмечу приоритеты недели.');
-      await designPage.locator('#skill-submit').click();
+      await designPage.locator('#time-week').press('Enter');
       const completed=designPage.waitForResponse(response=>response.url().endsWith('/finish') && response.request().method()==='POST');
       await designPage.locator('#skill-finish').click();
       const {id}=await (await completed).json();

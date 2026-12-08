@@ -147,19 +147,19 @@
           <details id="skill-situation" hidden><summary id="skill-situation-title"></summary><p id="skill-situation-text"></p></details>
           <div id="skill-history" aria-live="polite" aria-label="Диалог с тренером"></div>
           <form id="skill-form" class="composer">
-            <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><div id="skill-context-editor" class="composer-editor"><textarea id="skill-context" maxlength="4000" rows="4" placeholder="Опиши рабочую ситуацию." required></textarea></div></div>
+            <div id="skill-context-field"><label id="skill-context-label" for="skill-context"></label><div id="skill-context-editor" class="composer-editor"><textarea id="skill-context" maxlength="4000" rows="4" placeholder="Опиши рабочую ситуацию." aria-describedby="skill-shortcuts" required></textarea></div></div>
             <div id="time-plan-fields" class="time-plan-fields" aria-label="Твои задачи на день, неделю и месяц" role="group" hidden>
               <div class="time-plan-period">
                 <label for="time-day">День:</label>
-                <div class="composer-editor"><textarea id="time-day" maxlength="4000" rows="4" placeholder="Перечисли задачи на день."></textarea></div>
+                <div class="composer-editor"><textarea id="time-day" maxlength="4000" rows="4" placeholder="Перечисли задачи на день." aria-describedby="skill-shortcuts"></textarea></div>
               </div>
               <div class="time-plan-period">
                 <label for="time-week">Неделя:</label>
-                <div class="composer-editor"><textarea id="time-week" maxlength="4000" rows="4" placeholder="Перечисли задачи на неделю."></textarea></div>
+                <div class="composer-editor"><textarea id="time-week" maxlength="4000" rows="4" placeholder="Перечисли задачи на неделю." aria-describedby="skill-shortcuts"></textarea></div>
               </div>
               <div class="time-plan-period">
                 <label for="time-month">Месяц:</label>
-                <div class="composer-editor"><textarea id="time-month" maxlength="4000" rows="4" placeholder="Перечисли задачи на месяц."></textarea></div>
+                <div class="composer-editor"><textarea id="time-month" maxlength="4000" rows="4" placeholder="Перечисли задачи на месяц." aria-describedby="skill-shortcuts"></textarea></div>
               </div>
             </div>
             <div id="time-attachment" hidden>
@@ -180,7 +180,7 @@
               <button id="copy-feedback-answer" type="button" class="secondary-button">Скопировать мой прошлый ответ</button>
             </div>
             <div id="skill-compose-prompt" hidden></div>
-            <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><div id="skill-message-editor" class="composer-editor"><textarea id="skill-message" maxlength="4000" rows="4" placeholder="Напиши свой ответ." required></textarea></div></div>
+            <div id="skill-message-field"><label id="skill-message-label" for="skill-message"></label><div id="skill-message-editor" class="composer-editor"><textarea id="skill-message" maxlength="4000" rows="4" placeholder="Напиши свой ответ." aria-describedby="skill-shortcuts" required></textarea></div></div>
             <fieldset id="goals-checklist" class="goals-checklist" hidden>
               <legend>Для самопроверки:</legend>
               <label>
@@ -199,7 +199,7 @@
                 Согласована с целями других команд!
               </label>
             </fieldset>
-            <button id="skill-submit" type="submit" class="send-button">Получить разбор</button>
+            <div class="composer-bottom"><button id="skill-submit" type="submit" class="send-button">Получить разбор</button><span id="skill-shortcuts" class="composer-shortcuts">Enter - отправить<br>Shift + Enter - новая строка</span></div>
           </form>
           <p id="skill-error" class="small-note" role="alert" hidden></p>
           <p id="skill-complete" role="status" hidden>Тренировка завершена. Результат засчитан.</p>
@@ -425,7 +425,7 @@
             </div>
           </div>
           <input id="goal-file" type="file" accept=".jpg,.jpeg,.png,.webp,.xls,.xlsx" hidden>
-          <textarea id="message-input" rows="4" maxlength="6000" required placeholder="Какую рабочую цель ты хочешь поставить?"></textarea>
+          <textarea id="message-input" rows="4" maxlength="6000" required placeholder="Какую рабочую цель ты хочешь поставить?" aria-describedby="smart-shortcuts"></textarea>
         </div>
         <p id="composer-input-status" class="small-note" role="status" hidden></p>
         <div id="imported-goals" class="imported-goals" hidden>
@@ -434,7 +434,7 @@
           <p id="imported-goal-preview"></p>
           <button id="use-imported-goal" class="secondary-button" type="button">Вставить в поле ответа</button>
         </div>
-        <div class="composer-bottom"><button id="send-message" class="send-button" type="submit">Отправить</button><span class="composer-shortcuts">Enter - отправить<br>Shift+Enter - новая строка</span></div>
+        <div class="composer-bottom"><button id="send-message" class="send-button" type="submit">Отправить</button><span id="smart-shortcuts" class="composer-shortcuts">Enter - отправить<br>Shift + Enter - новая строка</span></div>
         <p id="message-error" class="login-message error" role="alert" hidden></p>
       </form>
       <span id="smart-rating-anchor" hidden></span>
@@ -459,10 +459,11 @@
             <p id="ease-scale" class="small-note">1 - очень сложно, 5 - очень легко.</p>
           </fieldset>
           <label for="rating-improvement"><strong>Что стоит улучшить в работе Твоего Нейротренера?</strong></label>
-          <textarea id="rating-improvement" name="improvement" rows="4" maxlength="3000" aria-describedby="improvement-hint" placeholder="Напиши пожелания, если есть."></textarea>
+          <textarea id="rating-improvement" name="improvement" rows="4" maxlength="3000" aria-describedby="improvement-hint rating-shortcuts" placeholder="Напиши пожелания, если есть."></textarea>
           <p id="improvement-hint" class="small-note">Необязательно, до 3000 символов.</p>
           <div class="rating-actions">
             <button id="save-rating" type="submit" class="primary-button">Сохранить ответы</button>
+            <span id="rating-shortcuts" class="composer-shortcuts">Enter - сохранить<br>Shift + Enter - новая строка</span>
             <button id="another-goal-after-rating" type="button" class="secondary-button" hidden>Выбрать другую цель</button>
             <button id="topics-after-rating" type="button" class="secondary-button" hidden>Практиковать другой навык</button>
           </div>

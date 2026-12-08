@@ -784,7 +784,15 @@ $('message-form').onsubmit=async event=>{
   catch(error){$('message-error').textContent=error.message;$('message-error').hidden=false;toast(error.message);}
   finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };
-$('message-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form').requestSubmit();}};
+document.addEventListener('keydown',event=>{
+  if (event.defaultPrevented || event.key!=='Enter' || event.shiftKey || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey ||
+      !event.target.matches('#message-form textarea, #skill-form textarea, #rating-form textarea')) return;
+  event.preventDefault();
+  const form=event.target.form;
+  const submit=form.querySelector('button[type="submit"]:not([hidden]):enabled');
+  if (submit && !event.repeat) form.requestSubmit(submit);
+});
 $('insert-last-answer').onclick = () => {
   const session = state.session;
   const lastAnswer = session?.history.findLast(message => message.role === 'user');
@@ -956,6 +964,7 @@ function showRatingNavigation(available) {
   retry.hidden = !available;
   $('topics-after-rating').hidden = !available;
   $('save-rating').hidden = available;
+  $('rating-shortcuts').hidden = available;
 }
 function disableRatingFields(disabled) {
   for (const field of ratingForm.querySelectorAll('input[type="radio"], textarea')) field.disabled = disabled;
