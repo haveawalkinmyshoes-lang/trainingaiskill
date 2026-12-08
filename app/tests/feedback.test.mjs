@@ -10,6 +10,25 @@ import {loadDelegationInstruction, loadPdcaInstruction, SkillPractice} from '../
 const instruction = 'Локальная инструкция из файла для проверки подстановки.';
 const orderedSteps = ['specifics','impact','solution'];
 
+test('A separate context is saved without calling the trainer and can be retried',async()=>{
+  const practice = new SkillPractice(()=>assert.fail('Context must not call the trainer'),
+    ()=>assert.fail('Context must not count as a model request'),null,{timeEnabled:true,feedbackInstruction:instruction});
+  const input = {requestId:'context',message:' Первая строка.\nВторая строка. '};
+  for (const topic of ['goals','time','delegation']) {
+    const {id} = practice.start(topic,'owner',null,'owner',{key:'test'});
+    const session = practice.get(id,'owner');
+    const saved = await practice.prepare(session,input);
+    assert.equal(saved.context,input.message.trim());
+    assert.deepEqual(saved.history,[]);
+    assert.deepEqual(await practice.prepare(session,input),saved);
+    await assert.rejects(practice.prepare(session,{...input,message:'Другой текст'}),{status:409});
+    await assert.rejects(practice.prepare(session,{...input,requestId:'other'}),{status:409});
+  }
+  const {id} = practice.start('pdca','owner',null,'owner',{key:'test'});
+  const pdca = practice.get(id,'owner');
+  await assert.rejects(practice.prepare(pdca,input),{status:409});
+});
+
 test('Focused revisions preserve the other assessments in every skill exercise',async()=>{
   const targets={feedback:'solution',goals:'measurement',pdca:'check',delegation:'checkpoint',time:'pomodoro'};
   for(const [topic,target] of Object.entries(targets)){

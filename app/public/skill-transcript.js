@@ -16,7 +16,6 @@ export const topics = {
   },
   goals: {
     title: 'Целеполагание',
-    inlinePrompt: true,
     situation: 'Какой результат команды ты хочешь изменить за квартал и зачем?',
     firstMessage: 'Сформулируй одну цель, три ключевых результата и запланируй проверку прогресса.',
     submit: 'Получить рекомендации',
@@ -24,7 +23,7 @@ export const topics = {
   },
   pdca: {
     title: 'Улучшение рабочих процессов',
-    inlinePrompt: true,
+    submitContextTogether: true,
     situation: 'Какой рабочий процесс ты хочешь улучшить и что в нём регулярно идёт не так?',
     firstMessage: 'Опиши проверку одного изменения по шагам Plan, Do, Check и Act.',
     submit: 'Получить рекомендации',
@@ -32,7 +31,6 @@ export const topics = {
   },
   delegation: {
     title: 'Делегирование',
-    inlinePrompt: true,
     situation: 'Какую задачу ты хочешь передать, кому и какой результат нужен?',
     firstMessage: 'Представь, что коллега перед тобой. Как ты передашь ему задачу?',
     submit: 'Передать задачу',
@@ -58,7 +56,7 @@ export function skillTranscript(session) {
     user(answer);
   }
   if (!session.ready) coach(session.question);
-  if (!session.practiceCase && session.ready && (!topic.inlinePrompt || session.context)) coach(topic.firstMessage);
+  if (!session.practiceCase && session.ready && session.context) coach(topic.firstMessage);
   for (const {message,question,reply,review} of session.history || []) {
     user(message);
     coach(question,'Коллега');

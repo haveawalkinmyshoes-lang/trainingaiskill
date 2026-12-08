@@ -526,15 +526,15 @@ function profileTourDescription(employee) {
   const gender = avatarGender(employee?.fullName,employee?.gender);
   const progress = gender === 'female' ? 'сколько тренировок ты завершила' :
     gender === 'male' ? 'сколько тренировок ты завершил' : 'сколько у тебя завершённых тренировок';
-  return `Нажми на имя или аватар справа вверху, чтобы открыть личный кабинет. Там видно, ${progress}. Если хочешь задать вопрос, нажми «Написать администратору». Его e-mail скопируется.`;
+  return `Нажми на имя или аватар справа вверху,\nчтобы открыть личный кабинет. Там видно, ${progress}. Если хочешь задать вопрос, нажми «Написать администратору».\nЕго e-mail скопируется.`;
 }
 
 const introSteps = [
   {title:'Пожалуйста, ознакомься с проектом и навигацией.', description:'Твой Нейротренер помогает отрабатывать рабочие навыки на своих ситуациях и получать рекомендации.', navigation:'В следующих шагах покажем, как выбрать упражнение, посмотреть статистику и найти историю тренировок.'},
-  {target:'.topic-card.smart', offsetFromCenter:true, title:'Как открыть упражнение?', description:'На экране «Выбор навыка» нажми на карточку нужного упражнения. Например, чтобы потренироваться ставить задачи по SMART, нажми «Поставить задачу».'},
+  {target:'.topic-card.smart', narrowTarget:'#enter-smart', offsetFromCenter:true, title:'Как открыть упражнение?', description:'На экране «Выбор навыка» нажми на карточку нужного упражнения. Например,\nчтобы потренироваться ставить задачи по SMART,\nнажми «Поставить задачу».'},
   {target:'#breadcrumb-topics', example:true, title:'Как вернуться к выбору навыка?', description:'Внутри любой тренировки нажми «Выбор навыка» вверху, чтобы вернуться к списку упражнений.'},
   {target:'#employee-profile > summary', extra:'.employee-progress', preview:'profile', title:'Где моя статистика?', description:profileTourDescription},
-  {target:'.sidebar', extra:'#sidebar-toggle', preview:'history', title:'Как посмотреть полный диалог?', description:'Разверни левую панель стрелкой и найди нужную тренировку в истории. Нажми «Посмотреть диалог», чтобы прочитать все свои ответы и реплики тренера.'},
+  {target:'.sidebar', extra:'#sidebar-toggle', preview:'history', title:'Как посмотреть полный диалог?', description:'Разверни левую панель стрелкой и найди нужную тренировку в истории. Нажми «Посмотреть диалог», чтобы прочитать все свои ответы и реплики тренера.\n\nПосле нескольких тренировок по одному упражнению в истории появятся подсказки о частых ошибках и рекомендации, что улучшить.'},
   {target:'#sign-out', preview:'signout', title:'Как выйти из Нейротренера?', description:'Разверни левую панель стрелкой и нажми «Выйти» внизу.'}
 ];
 let introStep = 0;
@@ -612,7 +612,7 @@ function closeIntroPreview() {
 
 function showIntroStep() {
   closeIntroPreview();
-  const {target,extra,preview,example,title,description,navigation} = introSteps[introStep];
+  const {target,narrowTarget,extra,preview,example,title,description,navigation} = introSteps[introStep];
   const last = introStep === introSteps.length - 1;
   document.body.classList.add('intro-tour-active');
   introPreview = preview;
@@ -621,7 +621,8 @@ function showIntroStep() {
     employeeProfile.open = true;
   }
   if (preview === 'history' || preview === 'signout') setSidebarExpanded(true);
-  introTarget = target ? document.querySelector(target) : null;
+  const selector = narrowSidebar.matches && narrowTarget ? narrowTarget : target;
+  introTarget = selector ? document.querySelector(selector) : null;
   introExtra = extra ? document.querySelector(extra) : null;
   introTour.classList.toggle('intro-tour-overview',!target);
   introTarget?.classList.add('intro-tour-target');
@@ -867,7 +868,8 @@ historyShortcut.onclick=()=>{
   $('sidebar-toggle').focus();
 };
 narrowSidebar.addEventListener('change',()=>{
-  if (introPreview === 'history') {
+  if (introTour.open && introSteps[introStep].narrowTarget) showIntroStep();
+  if (introPreview === 'history' || introPreview === 'signout') {
     setSidebarExpanded(true);
     positionIntroSpotlight();
     return;

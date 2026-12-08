@@ -73,6 +73,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     onSync:syncAttachment
   });
   const isPreparing = () => session?.topic === 'feedback' && !session.ready;
+  const isCollectingContext = () => Boolean(session && !session.context && !topics[session.topic].submitContextTogether);
   function focusInput() {
     const input = session?.topic === 'time'
       ? session.context ? message : periodInputs[0].input
@@ -185,12 +186,14 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
 
   function updateSubmit(value) {
     let label = topics[session?.topic]?.submit || 'Получить разбор';
-    if (isPreparing()) {
-      label = session.context ? 'Дополнить контекст разговора' : 'Дать контекст разговора';
+    if (isCollectingContext()) {
+      label = 'Отправить контекст';
+    } else if (isPreparing()) {
+      label = 'Дополнить контекст разговора';
     } else if (session?.topic === 'delegation' && session.history.length) {
       label = session.history.at(-1)?.question ? 'Ответить коллеге' : 'Отправить доработку';
     }
-    $('skill-submit').textContent = value ? 'Тренер отвечает…' : label;
+    submit.textContent = value ? (isCollectingContext() && !isPreparing() ? 'Сохраняем контекст…' : 'Тренер отвечает…') : label;
   }
 
   function renderDialogue(history) {
@@ -202,6 +205,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
   function render() {
     const topic = topics[session.topic];
     const dialogue = session.topic !== 'time';
+    const collectingContext = isCollectingContext();
     $('skill-view').dataset.topic = session.topic;
     $('skill-layout').classList.toggle('goals-layout',session.topic === 'goals');
     const hasReview = Boolean(session.history.at(-1)?.review);
@@ -217,14 +221,14 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
       $(id+'-instructions').hidden = id !== session.topic;
     }
     $('time-plan-fields').hidden = dialogue || Boolean(session.context);
-    $('goals-checklist').hidden = session.topic !== 'goals' || solo;
+    $('goals-checklist').hidden = session.topic !== 'goals' || solo || collectingContext;
     $('pdca-example').hidden = session.topic !== 'pdca' || Boolean(session.context);
     $('time-attachment').hidden = dialogue || Boolean(session.context);
     $('feedback-rating').hidden = !session.complete;
     const work = $('skill-work');
     work.classList.toggle('chat-column', dialogue);
     work.classList.toggle('aside-card', !dialogue);
-    const inlinePrompt = topic.inlinePrompt && !session.context && !session.practiceCase;
+    const inlinePrompt = topic.submitContextTogether && !session.context;
     const prompt = $('skill-compose-prompt');
     prompt.hidden = !inlinePrompt;
     prompt.replaceChildren(...(inlinePrompt ? [messageRow({role:'coach',text:topic.firstMessage},'Твой Нейротренер')] : []));
@@ -241,8 +245,8 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
         session.history.length ? topic.nextMessage : topic.firstMessage;
     $('skill-context-field').hidden = !dialogue || Boolean(session.context);
     context.required = dialogue && !session.context;
-    $('skill-message-field').hidden = isPreparing() && !session.context;
-    message.required = !$('skill-message-field').hidden;
+    $('skill-message-field').hidden = collectingContext;
+    message.required = !collectingContext;
     $('skill-situation').hidden = dialogue || !session.context || Boolean(session.practiceCase);
     $('skill-situation-title').textContent = session.topic === 'time' ? 'Задачи и ограничения' : 'Твоя рабочая ситуация';
     $('skill-situation-text').textContent = session.context;
@@ -346,12 +350,13 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
   form.onsubmit = async event => {
     event.preventDefault();
     if (isBusy() || fileJob || media.isPending() || !session || session.complete) return;
-    const preparing = isPreparing();
-    const step = preparing ? 'prepare' : 'turn';
-    const input = preparing
-      ? {message:(session.context ? message : context).value.trim()}
-      : {message:message.value.trim(), ...(!session.context ? {context:session.topic === 'time' ? timeContext() : context.value.trim()} : {})};
-    if (!session.context && !preparing && (!input.context || input.context.length > context.maxLength)) {
+    const collectingContext = isCollectingContext();
+    const step = collectingContext || isPreparing() ? 'prepare' : 'turn';
+    const input = collectingContext
+      ? {message:session.topic === 'time' ? timeContext() : context.value.trim()}
+      : {message:message.value.trim(), ...(!session.context?{context:context.value.trim()}: {})};
+    const suppliedContext = collectingContext ? input.message : input.context;
+    if (suppliedContext !== undefined && (!suppliedContext || suppliedContext.length > context.maxLength)) {
       error.textContent = session.topic === 'time' ? 'Опиши задачи в разделах плана. Всего можно ввести до 4000 символов.' : 'Опиши рабочий контекст до 4000 символов.';
       error.hidden = false;
       focusInput();
@@ -363,6 +368,7 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
     error.hidden = true;
     setBusy(true);
     const scope=draftScope();
+    const savedAnswer = collectingContext && session.topic !== 'feedback' ? message.value : '';
     try {
       session = await trainerRequest(`skills/sessions/${session.id}/${step}`, {...input, requestId});
       drafts.clear(scope);
@@ -370,6 +376,10 @@ export function createSkillPractice({api, $, el, show, enter, loading, isBusy, t
       form.reset();
       media.reset();
       render();
+      if (savedAnswer) {
+        message.value = savedAnswer;
+        saveDraft();
+      }
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;

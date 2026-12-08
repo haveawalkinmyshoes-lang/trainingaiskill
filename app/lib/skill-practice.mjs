@@ -199,12 +199,18 @@ export class SkillPractice {
 
   async prepare(session, input) {
     const { message, requestId } = input ?? {};
-    if (session.topic !== 'feedback') throw fail('Эта тренировка не требует уточнения ситуации.', 409);
+    if (session.topic === 'pdca') throw fail('Отправь ситуацию вместе с ответом.', 409);
     if (typeof requestId !== 'string' || !requestId || requestId.length > 100) throw fail('Не задан идентификатор сообщения.');
     if (typeof message !== 'string' || !message.trim() || message.length > 4000) throw fail('Опиши ситуацию или ответь на уточнение до 4000 символов.');
     const previous = session.preparationRequests.get(requestId);
     if (previous !== undefined) {
       if (previous !== message) throw fail('Повторный идентификатор с другим текстом.', 409);
+      return this.view(session);
+    }
+    if (session.topic !== 'feedback') {
+      if (session.context || session.busy || session.complete) throw fail('Контекст уже задан. Для другой ситуации начни новую тренировку.', 409);
+      session.context = message.trim();
+      session.preparationRequests.set(requestId, message);
       return this.view(session);
     }
     if (session.ready || session.busy) throw fail('Сейчас нельзя отправить уточнение.', 409);

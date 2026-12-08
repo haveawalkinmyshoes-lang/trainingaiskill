@@ -189,6 +189,7 @@ try{
   assert.equal(await page.locator('.intro-tour-target').count(),0);
   await nextTour.click();
   await page.getByRole('dialog',{name:'Как открыть упражнение?'}).waitFor();
+  assert.match(await tourDialog.locator('#intro-tour-copy').innerText(),/\nчтобы [^\n]+,\nнажми /u);
   assert(await tourDialog.locator('#intro-tour-once').isHidden());
   assert(await tourDialog.locator('#intro-tour-navigation').isHidden());
   assert(await skipTour.isVisible());
@@ -207,6 +208,7 @@ try{
   await page.getByRole('dialog',{name:'Где моя статистика?'}).waitFor();
   assert(await page.locator('#employee-profile summary.intro-tour-target').isVisible());
   assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Написать администратору/);
+  assert.match(await tourDialog.locator('#intro-tour-copy').innerText(),/\nчтобы откры[^\n]+\nЕго\s+e-mail/u);
   assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/ты\sзавершил\./u);
   await page.locator('#copy-admin-email').waitFor();
   await assertProfileAligned(page);
@@ -219,6 +221,7 @@ try{
   assert(await tourDialog.locator('#intro-tour-example').isHidden());
   assert.equal((await page.locator('.sidebar .employee-account').innerText()).trim(),'Выйти');
   assert.match(await tourDialog.locator('#intro-tour-description').innerText(),/Посмотреть диалог/);
+  assert.match(await tourDialog.locator('#intro-tour-copy').innerText(),/\n\nПосле нескольких тренировок[^\n]+частых ошибках и\sрекомендации/u);
   assert.equal(await page.locator('#sidebar-toggle').getAttribute('aria-expanded'),'true');
   await page.locator('.sidebar.intro-tour-target').waitFor();
   await assertTourSpotlight(page,true,'#sidebar-toggle');
@@ -247,7 +250,7 @@ try{
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert(await mobileTour.locator('#intro-tour-once').isVisible());
   await mobileTour.getByRole('button',{name:'Далее'}).click();
-  assert(await mobile.locator('.topic-card.smart.intro-tour-target').isVisible());
+  assert(await mobile.locator('#enter-smart.intro-tour-target').isVisible());
   await assertTourSpotlight(mobile,false);
   await mobileTour.getByRole('button',{name:'Далее'}).click();
   await mobileTour.getByRole('button',{name:'Далее'}).click();
@@ -302,6 +305,8 @@ try{
   assert.match(await anotherBrowser.locator('main').evaluate(node=>getComputedStyle(node).backgroundImage),/\/exercise-backgrounds\/delegation-dialogue\.webp/);
   assert.equal(await anotherBrowser.locator('#delegation-guide .smart-guide-item').count(),5);
   await anotherBrowser.locator('#skill-context').fill('Передаю коллеге подготовку отчёта.');
+  assert(await anotherBrowser.locator('#skill-message').isHidden());
+  await anotherBrowser.getByRole('button',{name:'Отправить контекст',exact:true}).click();
   await anotherBrowser.locator('#skill-message').fill('Подготовь отчёт к пятнице, черновик обсудим в среду.');
   await anotherBrowser.getByRole('button',{name:'Передать задачу',exact:true}).click();
   await anotherBrowser.getByText('Могу ли я сам согласовать изменения с клиентом?').waitFor();
@@ -432,7 +437,7 @@ try{
     ].map(panel=>getComputedStyle(panel).backgroundColor));
     assert.deepEqual([main,guide,instructions],['rgba(255, 255, 255, 0.6)','rgba(255, 255, 255, 0.6)','rgba(0, 0, 0, 0)'],topic);
     const fields=exercise.locator('textarea:visible');
-    assert.equal(await fields.count(),{smart:1,feedback:1,time:4,goals:2,pdca:2,delegation:2}[topic],topic);
+    assert.equal(await fields.count(),{smart:1,feedback:1,time:3,goals:1,pdca:2,delegation:1}[topic],topic);
     for (const field of await fields.all()) {
       assert.deepEqual(await field.evaluate(composerAppearance),smartComposer,topic);
       const tools=field.locator('..').locator('.composer-tools');
@@ -452,8 +457,10 @@ try{
       await (await chooser).setFiles({name:'plan.txt',mimeType:'text/plain',buffer:Buffer.from('Согласовать план с командой')});
       await designPage.waitForFunction(()=>document.getElementById('time-week').value==='Согласовать план с командой');
       assert.equal(await designPage.locator('#time-day').inputValue(),'');
-      await designPage.locator('#skill-message').fill('Отмечу приоритеты недели.');
+      assert(await designPage.locator('#skill-message').isHidden());
       await designPage.locator('#time-week').press('Enter');
+      await designPage.locator('#skill-message').fill('Отмечу приоритеты недели.');
+      await designPage.locator('#skill-message').press('Enter');
       const completed=designPage.waitForResponse(response=>response.url().endsWith('/finish') && response.request().method()==='POST');
       await designPage.locator('#skill-finish').click();
       const {id}=await (await completed).json();
@@ -480,6 +487,9 @@ try{
       await contextEditor.getByRole('button',{name:'Прикрепить файл',exact:true}).click();
       await (await chooser).setFiles({name:'context.txt',mimeType:'text/plain',buffer:Buffer.from('Контекст для целеполагания.')});
       await designPage.waitForFunction(()=>document.getElementById('skill-context').value==='Контекст для целеполагания.');
+      assert(await response.isHidden());
+      await context.press('Enter');
+      await response.waitFor();
       assert.equal(await response.inputValue(),'');
       await answerEditor.getByRole('button',{name:'Начать диктовку',exact:true}).click();
       const stop=answerEditor.getByRole('button',{name:'Остановить запись и распознать',exact:true});
@@ -488,12 +498,12 @@ try{
       await designPage.waitForTimeout(500);
       await stop.click();
       await designPage.waitForFunction(()=>document.getElementById('skill-message').value==='Подготовить отчёт до понедельника.');
-      assert.equal(await context.inputValue(),'Контекст для целеполагания.');
+      assert(await designPage.locator('#skill-history').getByText('Контекст для целеполагания.',{exact:true}).isVisible());
       const imageChooser=designPage.waitForEvent('filechooser');
       await answerEditor.getByRole('button',{name:'Прикрепить файл',exact:true}).click();
       await (await imageChooser).setFiles({name:'note.png',mimeType:'image/png',buffer:png});
       await designPage.waitForFunction(()=>document.getElementById('skill-message').value.endsWith('Текст с изображения.'));
-      assert.equal(await context.inputValue(),'Контекст для целеполагания.');
+      assert(await designPage.locator('#skill-history').getByText('Контекст для целеполагания.',{exact:true}).isVisible());
     }
     await designPage.setViewportSize({width:1280,height:720});
     await designPage.locator('#breadcrumb-topics').click();
