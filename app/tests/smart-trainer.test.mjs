@@ -9,6 +9,18 @@ import {SmartTrainer,smartInstruction,smartGuide} from '../lib/smart-trainer.mjs
 import {createApp} from '../server.mjs';
 const connection={key:'fixture-not-a-real-key'};
 import {feedback} from './smart-fixtures.mjs';
+test('SMART uses the selected assignee throughout the assessment',async()=>{
+  const prompts=[];
+  const trainer=new SmartTrainer(async(_connection,prompt)=>{prompts.push(prompt);return feedback(true);});
+  const subordinate=trainer.get(trainer.start('manager',connection).id,'manager');
+  await trainer.turn(subordinate,'Подготовь выгрузку к пятнице.','one','subordinate');
+  await trainer.turn(subordinate,'Добавь итоги по каждому отделу.','two');
+  assert(prompts.every(prompt=>prompt.includes('для подчинённого')));
+  await assert.rejects(trainer.turn(subordinate,'Подготовь выгрузку к пятнице.','one','self'),{status:409});
+  const personal=trainer.get(trainer.start('employee',connection).id,'employee');
+  await trainer.turn(personal,'Подготовлю выгрузку к пятнице.','one','self');
+  assert.match(prompts.at(-1),/ставит рабочую задачу себе/);
+});
 test('A requested SMART fragment changes one score, while a new goal is scored in full',async()=>{
   const trainer=new SmartTrainer(async(_connection,_instruction,input,schema)=>{
     assert(schema.properties.nextCriterion.enum.includes('M'));

@@ -425,7 +425,7 @@ export async function createApp(options={}){
             const input=await body(req);
             if (!smartTrainer.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
             const finishing=smartMatch[2]==='finish';
-            const result=finishing ? smartTrainer.finish(session) : await smartTrainer.turn(session,input.message,input.requestId);
+            const result=finishing ? smartTrainer.finish(session) : await smartTrainer.turn(session,input.message,input.requestId,input.assignee);
             if (!smartTrainer.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
             stats.capture(session);
             if (!finishing) return send(result);

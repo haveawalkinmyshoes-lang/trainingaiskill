@@ -372,6 +372,46 @@ button, input, select, textarea, .rating-star, .otp-cell {
   display: block;
 }
 
+.smart-assignee-field {
+  margin-bottom: 12px;
+}
+
+.smart-assignee-field label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.smart-assignee-control {
+  --assignee-inset: 16px;
+  --assignee-arrow-width: 10px;
+  position: relative;
+}
+
+.smart-assignee-control select {
+  appearance: none;
+  padding-inline: var(--assignee-inset) calc(2 * var(--assignee-inset) + var(--assignee-arrow-width));
+}
+
+.smart-assignee-control::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: calc(var(--assignee-inset) + 1px);
+  inset-block-start: 50%;
+  width: var(--assignee-arrow-width);
+  height: 8px;
+  transform: translateY(-50%);
+  background-color: currentColor;
+  clip-path: polygon(0 10%, 50% 65%, 100% 10%, 100% 35%, 50% 90%, 0 35%);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .smart-assignee-control::after {
+    background-color: ButtonText;
+    forced-color-adjust: none;
+  }
+}
+
 .rating-actions > .composer-shortcuts {
   margin-left: auto;
 }

@@ -638,18 +638,24 @@ try{
   await page.waitForFunction(()=>document.querySelector('#message-input').value==='Подготовить отчёт до понедельника.');
   assert.equal(voiceCalls,2);assert.equal(calls,0);
 
+  const assignee = page.getByLabel('Эта задача для подчинённого или для тебя?');
+  await assignee.selectOption('subordinate');
+  await page.reload();
+  await assignee.waitFor();
+  assert.equal(await assignee.inputValue(),'subordinate');
   await messageInput.fill('Сгенерируй изображение кота');await page.locator('#send-message').click();
   await page.locator('#message-error').waitFor({state:'visible'});
   assert.match(await page.locator('#message-error').innerText(),/Здесь можно проверить рабочую цель/);
   assert.equal(await page.locator('#messages .message-row').count(),0);
 
-  async function send(text,answer){await page.locator('#message-input').fill(text);await page.locator('#send-message').click();await page.waitForFunction(n=>document.querySelector('#answer-count').textContent.replace(/\u00a0/g,' ')===`Ответы тренера: ${n}`,answer);}
+  async function send(text,answer){if(await assignee.isVisible()&&!await assignee.inputValue())await assignee.selectOption('self');await page.locator('#message-input').fill(text);await page.locator('#send-message').click();await page.waitForFunction(n=>document.querySelector('#answer-count').textContent.replace(/\u00a0/g,' ')===`Ответы тренера: ${n}`,answer);}
   await page.locator('#message-input').fill('Хочу быстрее отвечать клиентам');
   await page.locator('#send-message').click();
   await smartReviewStarted.promise;
   assert.equal(await page.locator('#messages .message-row.character').count(),0);
   finishSmartReview.resolve();
   await page.locator('#messages .message-row.character').first().waitFor();
+  assert(await assignee.isHidden());
   await page.reload();await page.locator('#chat-view').waitFor({state:'visible'});assert.match(await page.locator('#messages').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Хочу быстрее отвечать клиентам/);
   assert.equal(await page.locator('.message-row.user .message-text').first().textContent(),'Хочу быстрее отвечать клиентам');
   assert((await page.locator('.message-row.character .message-text').first().evaluate(node=>node.textContent.replace(/\u00a0/g,' '))).startsWith('Привет! Давай без воды, по делу!'));assert.equal(await page.locator('.message-row.character .message-text strong').first().evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),'Привет!');

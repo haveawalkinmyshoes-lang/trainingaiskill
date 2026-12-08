@@ -107,9 +107,10 @@ const drafts = {
     try {sessionStorage.removeItem(draftKey(scope));} catch {}
   }
 };
-const smartFields=[$('message-input')];
+const smartAssignee=$('smart-assignee');
+const smartFields=[$('message-input'),smartAssignee];
 const smartDraftScope=()=>state.session && (state.session.answers===0 ? 'smart:first:'+Boolean(state.session.practiceCase) : 'smart:'+state.session.id+':'+state.session.answers);
-smartFields[0].addEventListener('input',()=>drafts.save(smartDraftScope(),smartFields));
+for (const field of smartFields) field.addEventListener('input',()=>drafts.save(smartDraftScope(),smartFields));
 function saveDraftForUpdate() {
   if (!$('chat-view').hidden) return drafts.save(smartDraftScope(),smartFields,true);
   if (!$('skill-view').hidden && skillUI) return skillUI.saveDraftForUpdate();
@@ -471,6 +472,8 @@ function renderChat(){
   $('smart-practice-case').hidden=!session.practiceCase;
   $('smart-practice-case').querySelector('p').textContent=session.practiceCase||'';
   $('message-form').hidden = session.complete;
+  $('smart-assignee-field').hidden = !!(session.practiceCase || session.answers || session.complete);
+  smartAssignee.disabled = $('smart-assignee-field').hidden;
   $('chat-actions').hidden = session.complete || session.answers === 0;
   $('finish-conversation').hidden = session.complete || !session.canFinish;
   $('message-input').disabled = state.busy || !state.session;
@@ -780,6 +783,7 @@ async function openSmart(transfer=false) {
     skillUI?.clear();
     state.pending = null;
     $('message-input').value = '';
+    smartAssignee.value = '';
     $('message-error').hidden = true;
     renderChat();
     showView('chat');
@@ -794,9 +798,10 @@ async function openSmart(transfer=false) {
 }
 $('message-form').onsubmit=async event=>{
   event.preventDefault();if(state.busy||!state.session||composerInputs.isPending())return;const message=$('message-input').value.trim();if(!message)return;
-  const requestId=state.pending?.message===message?state.pending.requestId:crypto.randomUUID();state.pending={message,requestId};busy(true);$('message-error').hidden=true;
+  const assignee=smartAssignee.disabled ? undefined : smartAssignee.value;
+  const requestId=state.pending?.message===message&&state.pending.assignee===assignee?state.pending.requestId:crypto.randomUUID();state.pending={message,assignee,requestId};busy(true);$('message-error').hidden=true;
   const scope=smartDraftScope();
-  try{acceptSession(await trainerRequest(`smart/sessions/${state.session.id}/turn`,{message,requestId}));drafts.clear(scope);state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();}
+  try{acceptSession(await trainerRequest(`smart/sessions/${state.session.id}/turn`,{message,assignee,requestId}));drafts.clear(scope);state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();}
   catch(error){$('message-error').textContent=error.message;$('message-error').hidden=false;toast(error.message);}
   finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };

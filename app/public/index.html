@@ -398,7 +398,7 @@
         <h2>Новый кейс</h2><p></p>
       </section>
       <div class="conversation-person"><div id="person-avatar" class="person-avatar" aria-hidden="true"></div><div><h2>Твой Нейротренер</h2><p>Поможет проверить цель по SMART</p></div></div>
-      <p id="smart-regular-guidance" class="conversation-guidance">Напиши свою рабочую цель. Отдельно описывать должность или рабочую ситуацию не нужно.</p>
+      <p id="smart-regular-guidance" class="conversation-guidance">Напиши рабочую задачу, которую хочешь сформулировать по SMART.</p>
       <p id="smart-connection-notice" class="small-note" role="status" hidden></p>
       <div id="messages" class="messages" aria-live="polite" aria-relevant="additions"></div>
       <div id="chat-actions" class="chat-actions" role="group" aria-label="Действия в разговоре" hidden>
@@ -406,6 +406,16 @@
         <button id="finish-conversation" class="secondary-button" type="button" hidden>Закончить разговор</button>
       </div>
       <form id="message-form" class="composer">
+        <div id="smart-assignee-field" class="smart-assignee-field" hidden>
+          <label for="smart-assignee">Эта задача для подчинённого или для тебя?</label>
+          <div class="smart-assignee-control">
+            <select id="smart-assignee" required disabled>
+              <option value="">Выбери, для кого задача</option>
+              <option value="subordinate">Для подчинённого</option>
+              <option value="self">Для себя</option>
+            </select>
+          </div>
+        </div>
         <label class="sr-only" for="message-input">Твоя цель или её уточнение</label>
         <div class="composer-editor">
           <div class="composer-tools" role="group" aria-label="Инструменты ответа">
