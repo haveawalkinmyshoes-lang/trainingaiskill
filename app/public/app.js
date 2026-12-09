@@ -162,7 +162,7 @@ function validateHistoryGeneration(remote) {
 }
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-const trainerRoutes = {topics:'#/skills',chat:'#/smart',skill:'#/exercise',statistics:'#/admin'};
+const trainerRoutes = {topics:'#/skills',chat:'#/smart',skill:'#/exercise',statistics:'#/admin',survey:'#/survey'};
 function replaceNavigation(view,depth=0) {
   history.replaceState({trainerView:view,trainerDepth:depth},'',trainerRoutes[view]);
 }
@@ -175,6 +175,7 @@ function enterTrainerView(view,topic) {
   return true;
 }
 function showView(name,record=true){
+  if (record && blockRatingNavigation()) return;
   if (record) {
     if (!history.state?.trainerView) replaceNavigation('topics');
     const {trainerView,trainerDepth} = history.state;
@@ -187,11 +188,11 @@ function showView(name,record=true){
   refreshBrandAvatar();
   employeeProfile.open=false;
   document.querySelector('main').dataset.view=name;
-  for (const id of ['topics','chat','statistics','skill']) $(id+'-view').hidden=name!==id;
+  for (const id of ['topics','chat','statistics','skill','survey']) $(id+'-view').hidden=name!==id;
   if (name==='topics') renderRecoveredDraft();
   $('nav-statistics').setAttribute('aria-current',name==='statistics'?'page':'false');
   $('new-training').classList.toggle('active',name!=='statistics');
-  const label=name==='topics'?'':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';
+  const label=name==='topics'?'':name==='survey'?'Опрос':name==='statistics'?'Статистика':name==='skill'?skillUI.title():'Постановка задач по SMART';
   $('breadcrumb-current').textContent=label;
   $('breadcrumb-current').hidden=!label;
   document.body.classList.remove('sidebar-mobile-open');
@@ -201,7 +202,7 @@ function showView(name,record=true){
   else composerInputs.reset();
   skillUI?.syncMedia(name==='skill');
 }
-function newTraining(){if(state.busy)return;state.session=null;state.pending=null;skillUI?.clear();sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
+function newTraining(){if(state.busy||blockRatingNavigation())return;state.session=null;state.pending=null;skillUI?.clear();sessionStorage.removeItem('nt-current-session');$('message-input').value='';showView('topics');}
 const api=createApi({getCsrf:()=>state.csrf,setCsrf:value=>state.csrf=value,onExpired:({login,message})=>{
   saveDraftForUpdate();
   state.pending=null;sessionStorage.removeItem('nt-current-session');if(login){codeScreen(false);showLogin(message);}else{state.session=null;replaceNavigation('topics',history.state?.trainerDepth);showView('topics',false);}toast(message);
@@ -715,6 +716,10 @@ async function restoreTrainerView(view,record=false) {
 
 window.addEventListener('popstate',async()=>{
   if (!$('login-view').hidden || document.body.classList.contains('auth-checking')) return;
+  if (blockRatingNavigation()) {
+    history.pushState(activeRating.navigation.state,'',activeRating.navigation.url);
+    return;
+  }
   const entry = history.state;
   const view = entry?.trainerView || 'topics';
   if (!await restoreTrainerView(view) && history.state?.trainerView===view) {
@@ -753,7 +758,14 @@ async function init(){
     if (!entry?.trainerView) replaceNavigation('topics');
     showView('topics',false);
     if (exerciseHistory.hidden) void loadExerciseHistory();
-    if (!await restoreTrainerView(view,!entry?.trainerView)) {
+    const pending = catalog.pendingSurvey;
+    if (pending) {
+      const currentKey=pending.scope==='smart'?'nt-current-session':'nt-current-skill';
+      const currentView=pending.scope==='smart'?'chat':'skill';
+      const restored=view===currentView && sessionStorage.getItem(currentKey)===pending.id && await restoreTrainerView(view);
+      if (!restored) showPendingSurvey(pending);
+      $('rating-title').focus();
+    } else if (!await restoreTrainerView(view,!entry?.trainerView)) {
       replaceNavigation('topics',history.state?.trainerDepth);
       showView('topics',false);
     }
@@ -768,7 +780,7 @@ async function init(){
   }
 }
 async function openSmart(transfer=false) {
-  if (state.busy) return;
+  if (state.busy || blockRatingNavigation()) return;
   const entered = enterTrainerView('chat');
   busy(true);
   try {
@@ -801,7 +813,12 @@ $('message-form').onsubmit=async event=>{
   const assignee=smartAssignee.disabled ? undefined : smartAssignee.value;
   const requestId=state.pending?.message===message&&state.pending.assignee===assignee?state.pending.requestId:crypto.randomUUID();state.pending={message,assignee,requestId};busy(true);$('message-error').hidden=true;
   const scope=smartDraftScope();
-  try{acceptSession(await trainerRequest(`smart/sessions/${state.session.id}/turn`,{message,assignee,requestId}));drafts.clear(scope);state.pending=null;$('message-input').value='';composerInputs.reset();renderChat();}
+  try{
+    const updated=await trainerRequest(`smart/sessions/${state.session.id}/turn`,{message,assignee,requestId});
+    drafts.clear(scope);state.pending=null;$('message-input').value='';
+    if (updated.complete) await presentCompletedSmart(updated);
+    else {acceptSession(updated);composerInputs.reset();renderChat();}
+  }
   catch(error){$('message-error').textContent=error.message;$('message-error').hidden=false;toast(error.message);}
   finally{busy(false);if(state.session&&!state.session.complete)$('message-input').focus();}
 };
@@ -827,21 +844,32 @@ $('insert-last-answer').onclick = () => {
   input.setSelectionRange(input.value.length, input.value.length);
 };
 $('new-training').onclick=newTraining;
-$('another-goal-after-rating').onclick=()=>activeRating?.scope==='smart' ? openSmart() : skillUI?.restart();
+$('another-goal-after-rating').onclick=()=>{
+  if (blockRatingNavigation()) return;
+  if (activeRating?.scope==='smart') return openSmart();
+  return activeRating?.topic ? skillUI?.start(activeRating.topic) : skillUI?.restart();
+};
 $('topics-after-rating').onclick = newTraining;
 $('enter-smart').onclick=openSmart;
 $('breadcrumb-topics').onclick=()=>showView('topics');
+document.querySelector('.sidebar .brand').addEventListener('click',event=>{
+  if (blockRatingNavigation()) event.preventDefault();
+});
+async function presentCompletedSmart(finished) {
+  acceptSession(finished);
+  if (finished.skillProgress) skillUI?.updateProgress(finished.skillProgress);
+  composerInputs.reset();
+  renderChat();
+  $('rating-title').focus();
+  await rememberCompletion(finished.historyEntry);
+}
 $('finish-conversation').onclick = async () => {
   if ($('finish-conversation').disabled) return;
   busy(true);
   try {
     const finished = await api(`smart/sessions/${state.session.id}/finish`, {});
     drafts.clear(smartDraftScope());
-    acceptSession(finished);
-    await rememberCompletion(finished.historyEntry);
-    if (finished.skillProgress) skillUI?.updateProgress(finished.skillProgress);
-    composerInputs.reset();
-    renderChat();
+    await presentCompletedSmart(finished);
   } catch (error) {
     toast(error.message);
   } finally {
@@ -950,6 +978,7 @@ $('login-resend').addEventListener('click',async()=>{
   catch(error){$('login-message').textContent=error.message;$('login-resend').disabled=false;}
 });
 $('sign-out').addEventListener('click',async()=>{
+  if(blockRatingNavigation())return;
   if(state.busy)return toast('Дождитесь завершения ответа');
   composerInputs.reset();
   skillUI?.syncMedia(false);
@@ -960,12 +989,20 @@ $('sign-out').addEventListener('click',async()=>{
 
 const ratingForm = $('rating-form');
 const ratingStatus = $('rating-status');
+const ratingLeaveDialog = $('rating-leave-dialog');
+$('rating-leave-return').onclick=()=>ratingLeaveDialog.close();
+ratingLeaveDialog.addEventListener('close',()=>$('rating-title').focus());
 function setRatingStatus(text,error=false) {
   ratingStatus.classList.toggle('rating-error',error);
   ratingStatus.textContent=text;
 }
 let activeRating;
 let ratingEdited=false;
+function blockRatingNavigation() {
+  if (!activeRating || activeRating.saved || $('rating-section').closest('[hidden]')) return false;
+  if (!ratingLeaveDialog.open) ratingLeaveDialog.showModal();
+  return true;
+}
 const ratingScores=[['recommendation',0,10],['satisfaction',1,5],['ease',1,5]];
 for (const [name,min,max] of ratingScores) {
   for (let value=min;value<=max;value++) {
@@ -981,10 +1018,15 @@ for (const [name,min,max] of ratingScores) {
   }
 }
 function showRatingNavigation(available) {
+  if (activeRating) {
+    activeRating.saved=available;
+    if (available) activeRating.showActions=true;
+  }
+  const showActions = Boolean(activeRating?.showActions);
+  $('rating-section').classList.toggle('rating-navigation-pending',showActions && !available);
   const retry = $('another-goal-after-rating');
   retry.textContent = activeRating?.scope === 'smart' ? 'Выбрать другую цель' : 'Попробовать ещё раз';
-  retry.hidden = !available;
-  $('topics-after-rating').hidden = !available;
+  $('rating-next-actions').hidden = !showActions;
   $('save-rating').hidden = available;
   $('rating-shortcuts').hidden = available;
 }
@@ -1006,8 +1048,18 @@ function showSkillRating(id, focus, comparison) {
   loadRating(id,'skills');
   if (focus) $('rating-title').focus();
 }
-async function loadRating(id,scope='smart') {
-  const target = {id,scope};
+function showPendingSurvey({id,scope,topic}) {
+  const survey=$('rating-section');
+  $('survey-exercise').textContent=exerciseTitles[topic] || 'Опрос по упражнению';
+  $('survey-view').append(survey);
+  survey.hidden=false;
+  showPracticeComparison(null);
+  replaceNavigation('survey',history.state?.trainerDepth);
+  showView('survey',false);
+  loadRating(id,scope,topic);
+}
+async function loadRating(id,scope='smart',topic) {
+  const target = {id,scope,topic,navigation:{state:history.state,url:location.href}};
   activeRating = target;
   ratingEdited=false;
   ratingForm.reset();
@@ -1039,6 +1091,8 @@ ratingForm.onsubmit = async event => {
   event.preventDefault();
   const target = activeRating;
   if (!target || $('rating-section').hidden || $('save-rating').hidden || $('save-rating').disabled) return;
+  target.showActions=true;
+  showRatingNavigation(false);
   const missing=ratingForm.querySelector('input[type="radio"]:invalid');
   if (missing) {
     setRatingStatus('Ответь на все обязательные вопросы, отмеченные *.',true);
@@ -1048,13 +1102,17 @@ ratingForm.onsubmit = async event => {
   const {id,scope} = target;
   const answers=Object.fromEntries(ratingScores.map(([name])=>[name,Number(ratingForm.elements[name].value)]));
   answers.improvement=ratingForm.elements.improvement.value.trim();
-  showRatingNavigation(false);
   disableRatingFields(true);
   setRatingStatus('Сохраняем…');
   try {
-    await api(scope+'/ratings/'+id, answers);
+    const {pendingSurvey}=await api(scope+'/ratings/'+id, answers);
     if (activeRating !== target) return;
     ratingEdited=false;
+    if (pendingSurvey) {
+      showPendingSurvey(pendingSurvey);
+      $('rating-title').focus();
+      return;
+    }
     showRatingNavigation(true);
     setRatingStatus('Спасибо! Ответы сохранены.');
     $('another-goal-after-rating').focus({preventScroll:true});
@@ -1227,7 +1285,7 @@ async function loadStatisticsSection(panel) {
   }
 }
 for(const panel of statisticsSections) panel.addEventListener('toggle',()=>void loadStatisticsSection(panel));
-async function openStatistics(record=true){if(state.busy&&record)return;showView('statistics',record);$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
+async function openStatistics(record=true){if(record&&(state.busy||blockRatingNavigation()))return;showView('statistics',record);$('statistics-login').hidden=!state.statistics?.adminConfigured||Boolean(state.statistics?.adminAuthorized);$('statistics-content').hidden=true;
   for(const panel of statisticsSections) panel.open=false;
   $('statistics-status').textContent='';
   if(!state.statistics?.adminConfigured){$('statistics-status').textContent='Доступ к статистике ещё не настроен. Обратись к организатору.';return;}

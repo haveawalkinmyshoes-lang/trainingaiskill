@@ -12,6 +12,11 @@ import {feedback} from './smart-fixtures.mjs';
 import {auditTypography} from './typography-layout.mjs';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1201-1055-0_26.1201.1055.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
+async function saveRequiredSurvey(page) {
+  for (const id of ['recommendation','satisfaction','ease']) await page.locator('#'+id+'-scores label').last().click();
+  await page.locator('#save-rating').click();
+  await page.getByText('Спасибо! Ответы сохранены.',{exact:true}).waitFor();
+}
 async function assertProfileAligned(page) {
   const {top,right}=await page.locator('.employee-progress').evaluate(panel=>{
     const header=panel.closest('.topbar');
@@ -382,7 +387,13 @@ try{
   await anotherBrowser.reload();
   await anotherBrowser.locator('#skill-complete').waitFor();
   assert.equal((await lastFeedbackMessage.innerText()).replace(/\s+/gu,' ').trim(),closingText);
-  for (const [table,column] of [['skill_completions','id'],['skill_attempts','id']]) {
+  await anotherBrowser.locator('#breadcrumb-topics').click();
+  const leaveDialog=anotherBrowser.getByRole('dialog',{name:'Заполни опрос'});
+  await leaveDialog.getByRole('button',{name:'Ответить'}).click();
+  await leaveDialog.waitFor({state:'hidden'});
+  assert.equal(await anotherBrowser.locator('#rating-title').evaluate(node=>node===document.activeElement),true);
+  await saveRequiredSurvey(anotherBrowser);
+  for (const [table,column] of [['skill_ratings','session_id'],['skill_completions','id'],['skill_attempts','id']]) {
     app.stats.db.prepare(`DELETE FROM ${table} WHERE ${column}=?`).run(feedbackId);
   }
   await anotherBrowser.getByRole('button',{name:'Выбор навыка'}).click();
@@ -791,24 +802,29 @@ try{
   await saveRating.click();
   await page.getByText('Ответь на все обязательные вопросы, отмеченные *.',{exact:true}).waitFor();
   assert(await page.locator('input[name="recommendation"]').first().evaluate(input=>input.validity.valueMissing));
-  assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
+  for (const button of [anotherGoal,returnToSkills]) {
+    await button.click();
+    const dialog=page.getByRole('dialog',{name:'Заполни опрос'});
+    await dialog.getByRole('button',{name:'Ответить'}).click();
+    await dialog.waitFor({state:'hidden'});
+  }
   assert.equal(app.stats.report().totals.ratings,0);
   await page.locator('#recommendation-scores label').first().click();
   await page.locator('#satisfaction-scores label').nth(3).click();
   await page.locator('#ease-scores label').last().click();
   await wishes.fill('Добавь больше примеров.');
-  assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
+  assert(await anotherGoal.isVisible() && await returnToSkills.isVisible());
   await page.route('**/api/smart/ratings/*',route=>route.fulfill({status:503,json:{error:'Временная ошибка сохранения.'}}),{times:1});
   await saveRating.click();
   await page.getByText('Временная ошибка сохранения.',{exact:true}).waitFor();
-  assert(await anotherGoal.isHidden() && await returnToSkills.isHidden());
+  assert(await anotherGoal.isVisible() && await returnToSkills.isVisible());
   await saveRating.click();await page.getByText('Спасибо! Ответы сохранены.',{exact:true}).waitFor();
   assert(await anotherGoal.isVisible() && await returnToSkills.isVisible() && await saveRating.isHidden());
   assert.deepEqual(await Promise.all(['#another-goal-after-rating','#topics-after-rating'].map(buttonBackground)),[
     'rgb(237, 244, 248)','rgb(35, 70, 93)'
   ]);
   await page.locator('#ease-scores label').first().click();
-  assert(await anotherGoal.isHidden() && await returnToSkills.isHidden() && await saveRating.isVisible());
+  assert(await anotherGoal.isVisible() && await returnToSkills.isVisible() && await saveRating.isVisible());
   await page.reload();
   await page.getByText('Анкета сохранена.',{exact:true}).waitFor();
   assert(await page.locator('input[name="recommendation"][value="0"]').isChecked());
@@ -912,7 +928,10 @@ try{
   await messageInput.waitFor({state:'visible'});
   assert.equal(await messageInput.getAttribute('placeholder'),'Какую рабочую цель ты хочешь поставить?');
   await send('Моя корректная рабочая цель',1);
-  assert.equal(await page.locator('#chat-guide .smart-met').count(),5);assert(await messageInput.isVisible());await page.locator('#finish-conversation').click();await page.locator('#rating-section').waitFor({state:'visible'});assert.equal(await page.locator('#chat-complete').count(),0);
+  await page.locator('#rating-section').waitFor({state:'visible'});
+  assert.equal(await page.locator('#chat-guide .smart-met').count(),5);
+  assert(await messageInput.isHidden());
+  assert(await page.locator('#finish-conversation').isHidden());
   await page.locator('#recommendation-scores label').last().click();
   await page.locator('#satisfaction-scores label').last().click();
   await page.locator('#ease-scores label').last().click();
@@ -947,8 +966,8 @@ try{
   assert(finalFeedback.startsWith('Что хорошо:'));
   assert.match(finalFeedback,/Цель сформулирована корректно по SMART\. Дорабатывать её дальше не требуется\./);
   assert.doesNotMatch(finalFeedback,/Привет!|Что стоит доработать/);
-  assert(await finishConversation.isVisible());
-  assert(await page.locator('#rating-section').isHidden());
+  assert(await finishConversation.isHidden());
+  assert(await page.locator('#rating-section').isVisible());
   assert.equal(reportRequests.length,2);
   assert(reportRequests.every(({name,instruction})=>name==='trainer_smart' && instruction.startsWith(fixtureMethodology+'\n\n')));
   const [firstRequest,secondRequest]=reportRequests.map(request=>request.input);
@@ -959,6 +978,7 @@ try{
   assert.equal(secondRequest.history[2].text,reportRevision);
 
   const member={fullName:'Петров Иван Сергеевич'};
+  await saveRequiredSurvey(page);
   const beforeTransfer=app.stats.practiceCheckpoints(member,'browser');
   assert.equal(beforeTransfer.smart.ready,false);
   app.stats.db.prepare("UPDATE trainings SET finished_at=? WHERE employee_id=? AND status='completed'")
@@ -994,6 +1014,7 @@ try{
   await page.locator('#practice-comparison').waitFor();
   assert.match((await page.locator('#practice-comparison').innerText()).replace(/\u00a0/g,' '),/Первая попытка на новом кейсе/);
   assert.equal(app.stats.practiceCheckpoints(member,'browser').smart.completed,true);
+  await saveRequiredSurvey(page);
   await page.getByRole('button',{name:'Выбор навыка'}).click();
   await restoreTransfer('time');
   await page.locator('#skill-practice-case').waitFor();
@@ -1004,6 +1025,7 @@ try{
   await page.locator('#skill-finish').click();
   await page.locator('#practice-comparison').waitFor();
   assert.equal(app.stats.practiceCheckpoints(member,'browser').time.completed,true);
+  await saveRequiredSurvey(page);
 
   const resetPage=await context.newPage();
   await resetPage.goto(new URL('/#/admin',page.url()).href);

@@ -317,6 +317,7 @@ export async function createApp(options={}){
             concept: 'smart-goal', guide: smartGuide, csrf: owners.get(owner),
             connection: safeConnection(connection), hosting: {managed: hosted},
             hasSmartTraining: stats.hasTraining(employee, owner),
+            pendingSurvey: stats.pendingSurvey(employee,owner),
             ...(employeeId ? {introTourKey:createHash('sha256').update(employeeId).digest('hex'),introTourRevision} : {}),
             ...(employeeId && historySecret ? {historyCacheKey:createHmac('sha256',historySecret).update('neurotrainer:history-cache:v2:'+statisticsGeneration+':'+employeeId).digest('base64url')} : {}),
             ...(feedbackInstruction ? {skillProgress:skillPractice.progress()} : {}),
@@ -345,6 +346,7 @@ export async function createApp(options={}){
               if (skillMatch[2] === 'finish') {
                 const finished=skillPractice.finish(session);
                 const comparison=stats.recordPracticeCheck(session,session.topic);
+                stats.requireSurvey(session.id,employee,owner,'skills',session.topic);
                 if (comparison) session.comparison=finished.comparison=comparison;
                 return send(employee ? {...finished,historyEntry:historyEntry(session.id,employee)} : finished);
               }
@@ -397,7 +399,8 @@ export async function createApp(options={}){
           const [,scope,id] = ratingMatch;
           if(req.method==='GET')return send({rating:stats.rating(id,access.current(owner),owner,scope)});
           if(req.method==='POST'){
-            send(stats.rate(id,access.current(owner),owner,await body(req),scope));
+            const employee=access.current(owner);
+            send({...stats.rate(id,employee,owner,await body(req),scope),pendingSurvey:stats.pendingSurvey(employee,owner)});
             void deliverRatingAlerts();
             return;
           }
@@ -425,11 +428,13 @@ export async function createApp(options={}){
             const input=await body(req);
             if (!smartTrainer.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
             const finishing=smartMatch[2]==='finish';
-            const result=finishing ? smartTrainer.finish(session) : await smartTrainer.turn(session,input.message,input.requestId,input.assignee);
+            let result=finishing ? smartTrainer.finish(session) : await smartTrainer.turn(session,input.message,input.requestId,input.assignee);
             if (!smartTrainer.sessions.has(session.id)) throw httpError('Тренировка больше недоступна.',404);
+            if (!finishing && result.accepted) result=smartTrainer.finish(session);
             stats.capture(session);
-            if (!finishing) return send(result);
+            if (!result.complete) return send(result);
             const comparison=stats.recordPracticeCheck(session,'smart');
+            stats.requireSurvey(session.id,session.employee,owner,'smart','smart');
             if (comparison) session.comparison=result.comparison=comparison;
             if (feedbackInstruction) result.skillProgress=skillPractice.progress();
             if (session.employee) result.historyEntry=historyEntry(session.id,session.employee);

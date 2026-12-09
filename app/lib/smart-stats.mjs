@@ -6,7 +6,7 @@ import {skillTranscript} from '../public/skill-transcript.js';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const average=values=>values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length*100)/100:null;
 const statisticsTables=['ratings','skill_ratings','rating_alerts','practice_checks','trainings','skill_attempts',
-  'skill_completions','intro_tour_visits','site_visits','site_visit_exports','performance_samples'];
+  'skill_completions','required_surveys','intro_tour_visits','site_visits','site_visit_exports','performance_samples'];
 function periodStart(period) {
   if (!['7','30','90','all'].includes(period)) throw fail('Неизвестный период');
   return period === 'all' ? 0 : Date.now()-Number(period)*86400000;
@@ -49,6 +49,10 @@ export class SmartStats{
       next_attempt_at INTEGER NOT NULL, sent_at INTEGER,
       PRIMARY KEY (scope, session_id)
     );
+    CREATE TABLE IF NOT EXISTS required_surveys (
+      id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, scope TEXT NOT NULL, topic TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS required_surveys_employee ON required_surveys(employee_id);
     CREATE TABLE IF NOT EXISTS intro_tour_visits (
       employee_id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 1
     );
@@ -347,6 +351,17 @@ export class SmartStats{
     const table = scope === 'skills' ? 'skill_ratings' : 'ratings';
     return this.db.prepare(`SELECT usefulness,feedback_quality AS feedbackQuality,recommendation,satisfaction,ease,improvement,saved_at AS savedAt FROM ${table} WHERE session_id=?`).get(id)||null;
   }
+  requireSurvey(id,employee,owner,scope,topic){
+    const table = scope==='smart' ? 'ratings' : 'skill_ratings';
+    this.db.prepare(`INSERT OR IGNORE INTO required_surveys(id,employee_id,scope,topic)
+      SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE session_id=?
+        AND recommendation IS NOT NULL AND satisfaction IS NOT NULL AND ease IS NOT NULL)`)
+      .run(id,this.identity(employee,owner).id,scope,topic,id);
+  }
+  pendingSurvey(employee,owner){
+    return this.db.prepare('SELECT id,scope,topic FROM required_surveys WHERE employee_id=? ORDER BY rowid LIMIT 1')
+      .get(this.identity(employee,owner).id) || null;
+  }
   rate(id,employee,owner,input,scope='smart'){
     const record=this.own(id,employee,owner,scope);
     if(record.status!=='completed')throw fail('Оцени тренажёр после завершения тренировки',409);
@@ -378,6 +393,9 @@ export class SmartStats{
           VALUES(?,?,?,?,?,?) ON CONFLICT(scope,session_id) DO NOTHING`)
           .run(scope,id,record.topic||'smart',input.usefulness,input.feedbackQuality,savedAt);
       }
+      this.db.prepare(`DELETE FROM required_surveys WHERE id=? AND scope=? AND EXISTS
+        (SELECT 1 FROM ${table} WHERE session_id=? AND recommendation IS NOT NULL AND satisfaction IS NOT NULL AND ease IS NOT NULL)`)
+        .run(id,scope,id);
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');

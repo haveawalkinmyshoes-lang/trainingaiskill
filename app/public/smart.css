@@ -869,6 +869,24 @@ body button:enabled:not(#sidebar-toggle, #nav-statistics, #sign-out, #copy-admin
   font-weight: 600;
 }
 
+#rating-leave-dialog {
+  max-width: 430px;
+}
+
+.rating-navigation-pending :is(#another-goal-after-rating, #topics-after-rating) {
+  opacity: .75;
+}
+
+.rating-next-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.rating-navigation-pending .rating-next-actions {
+  flex-basis: 100%;
+}
+
 body button:hover:not(:disabled):not(:focus-visible) {
   outline: none;
   box-shadow: none;

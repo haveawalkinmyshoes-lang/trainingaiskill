@@ -451,7 +451,6 @@
       <section id="rating-section" class="aside-card rating-section" hidden aria-labelledby="rating-title">
         <h2 id="rating-title" tabindex="-1">Поделись впечатлениями</h2>
         <p id="practice-comparison" hidden></p>
-        <p>Ответь на все три вопроса.</p>
         <form id="rating-form" novalidate>
           <fieldset>
             <legend>Насколько вероятно, что ты посоветуешь коллеге потренировать рабочие навыки в «Твоём Нейротренере»? <span aria-hidden="true">*</span></legend>
@@ -474,8 +473,10 @@
           <div class="rating-actions">
             <button id="save-rating" type="submit" class="primary-button">Сохранить ответы</button>
             <span id="rating-shortcuts" class="composer-shortcuts">Enter - сохранить<br>Shift + Enter - новая строка</span>
-            <button id="another-goal-after-rating" type="button" class="secondary-button" hidden>Выбрать другую цель</button>
-            <button id="topics-after-rating" type="button" class="secondary-button" hidden>Практиковать другой навык</button>
+            <div id="rating-next-actions" class="rating-next-actions" hidden>
+              <button id="another-goal-after-rating" type="button" class="secondary-button">Выбрать другую цель</button>
+              <button id="topics-after-rating" type="button" class="secondary-button">Практиковать другой навык</button>
+            </div>
           </div>
           <p id="rating-status" role="status"></p>
         </form>
@@ -483,6 +484,7 @@
       </div>
       <aside class="session-aside"><div class="aside-card"><h2>Твоя шпаргалка по SMART</h2><div id="chat-guide"></div></div></aside></div>
     </section>
+    <section id="survey-view" class="view" hidden aria-labelledby="survey-exercise"><h1 id="survey-exercise"></h1></section>
     <section id="statistics-view" class="view" hidden aria-labelledby="statistics-title"><div class="eyebrow">ДЛЯ ОРГАНИЗАТОРА</div><h1 id="statistics-title">Статистика упражнений</h1>
       <form id="statistics-login" class="aside-card stats-login"><h2>Посмотреть успеваемость</h2><label for="statistics-code">Код администратора</label><input id="statistics-code" type="password" autocomplete="off" required maxlength="200"><button type="submit" class="primary-button">Открыть статистику</button></form>
       <p id="statistics-status" role="status"></p>
@@ -593,6 +595,13 @@
     <div class="dialog-actions">
       <button id="intro-tour-skip" type="button" class="text-button">Пропустить</button>
       <button id="intro-tour-next" type="button" class="primary-button">Далее</button>
+    </div>
+  </dialog>
+  <dialog id="rating-leave-dialog" aria-labelledby="rating-leave-title" aria-describedby="rating-leave-description">
+    <h2 id="rating-leave-title">Заполни опрос</h2>
+    <p id="rating-leave-description">Пожалуйста, ответь на три обязательных вопроса и нажми «Сохранить ответы».</p>
+    <div class="dialog-actions">
+      <button id="rating-leave-return" class="primary-button" type="button" autofocus>Ответить</button>
     </div>
   </dialog>
   <dialog id="exercise-result" aria-labelledby="exercise-result-title">

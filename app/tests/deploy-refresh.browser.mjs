@@ -44,6 +44,7 @@ try {
   await login();
   await page.locator('#intro-tour-skip').click();
   await page.locator('#enter-smart').click();
+  await page.locator('#smart-assignee').selectOption('self');
   await draft.fill('Сократить время подготовки отчёта.');
 
   await page.route(origin+'/healthz',route=>route.fulfill({json:{ok:true,revision:revisions[1]}}));
@@ -57,6 +58,7 @@ try {
   await reloaded;
   await draft.waitFor();
   assert.equal(await draft.inputValue(),'Сократить время подготовки отчёта.');
+  assert.equal(await page.locator('#smart-assignee').inputValue(),'self');
   assert(await page.locator('#recovered-draft').isHidden());
 
   await page.locator('#send-message').click();
