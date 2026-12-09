@@ -1101,7 +1101,7 @@ function renderExerciseTime(people) {
 }
 const moscowDate = new Intl.DateTimeFormat('ru',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'});
 function renderSiteVisits(people) {
-  const rows = people.map(person=>{
+  const rows = people.filter(person=>person.count>0).map(person=>{
     const row = el('tr');
     const name = el('th','',person.name);
     name.scope = 'row';
@@ -1113,7 +1113,7 @@ function renderSiteVisits(people) {
     return row;
   });
   $('site-visits-rows').replaceChildren(...rows);
-  $('site-visits-empty').hidden = people.length>0;
+  $('site-visits-empty').hidden = rows.length>0;
 }
 function renderAnalytics({totals,analytics,siteVisitSummary}) {
   const {completionsByTopic,byExerciseCount,participants,recommendationAverage,npsGroups} = analytics;

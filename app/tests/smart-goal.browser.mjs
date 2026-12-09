@@ -161,7 +161,7 @@ try{
   await page.setViewportSize({width:390,height:844});
   assert.deepEqual(await loginCardAppearance(),{backgroundColor:'rgba(255, 255, 255, 0.76)',opacity:'1'});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'outputs/smart-goal-2026-12-02/login-mobile.png',fullPage:true,animations:'disabled'});await page.setViewportSize({width:1440,height:1050});
-  assert.match(await page.locator('#login-view').evaluate(node=>node.textContent.replace(/\u00a0/g,' ')),/Достаточно фамилии и имени. Порядок любой./);
+  assert.equal((await page.locator('#login-name-hint').innerText()).replace(/\s+/gu,' '),'Введите фамилию и имя кириллицей. Порядок любой.');
   assert.equal(await page.getByText('Начните тренировку',{exact:true}).isVisible(),true);
   assert.doesNotMatch(await page.locator('#login-view').innerText(),/одобренном\sсписке/);
   const buttonBackground=selector=>page.locator(selector).evaluate(node=>getComputedStyle(node).backgroundColor);
@@ -888,15 +888,16 @@ try{
   assert.equal((await statisticsPage.locator('.employee-suggestion-text').innerText()).replace(/\s+/gu,' ').trim(),'Добавь больше примеров.');
   await auditTypography(statisticsPage,'statistics');
   const download=statisticsPage.waitForEvent('download');await statisticsPage.locator('#statistics-excel').click();await (await download).saveAs('outputs/smart-goal-2026-12-02/statistics.xlsx');
-  assert.equal(await visits.count(),4);
-  assert.equal(await visits.filter({hasText:'Зотов Максим'}).locator('td').last().innerText(),'0');
+  assert.equal(await visits.filter({hasText:'Зотов Максим'}).count(),0);
+  assert((await visits.locator('td:last-child').allTextContents()).every(count=>Number(count)>0));
   assert.equal(await visits.filter({hasText:'Петров Иван Сергеевич'}).locator('td').last().innerText(),'1');
   const visitExport=statisticsPage.waitForEvent('download');
   statisticsPage.once('dialog',dialog=>dialog.accept());
   await visitsButton.click();
   assert.equal((await visitExport).suggestedFilename(),'site-visits.xlsx');
   await statisticsPage.getByText('Excel скачан. Статистика посещений сброшена.').waitFor();
-  assert.deepEqual(await visits.locator('td:last-child').allTextContents(),['0','0','0','0']);
+  await siteVisits.getByText('После последнего сброса входов пока нет.').waitFor();
+  assert.equal(await visits.count(),0);
   assert.equal(app.stats.report().totals.ratings,1);
   assert.equal(await statisticsPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await statisticsPage.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-mobile.png',fullPage:true,animations:'disabled'});
   await statisticsPage.setViewportSize({width:1440,height:1050});await statisticsPage.screenshot({path:'outputs/smart-goal-2026-12-02/statistics-desktop.png',fullPage:true,animations:'disabled'});
